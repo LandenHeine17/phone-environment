@@ -25,4 +25,13 @@ class SearchShortcutTest {
         assertEquals(emptyList<SearchShortcut>(), SearchShortcut.forQuery("adobe"))
         assertEquals(emptyList<SearchShortcut>(), SearchShortcut.forQuery("s"))
     }
+
+    @Test
+    fun feedbackAndPrivateSpace() {
+        assertTrue(SearchShortcut.OpenFeedback in SearchShortcut.forQuery("feedback"))
+        assertTrue(SearchShortcut.OpenFeedback in SearchShortcut.forQuery("bug"))
+        assertTrue(SearchShortcut.UnlockPrivateSpace !in SearchShortcut.forQuery("private"))
+        assertTrue(SearchShortcut.UnlockPrivateSpace in SearchShortcut.forQuery("private", privateLocked = true))
+        assertTrue(SearchShortcut.UnlockPrivateSpace in SearchShortcut.forQuery("priv", privateLocked = true))
+    }
 }

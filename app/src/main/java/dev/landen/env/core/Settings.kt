@@ -32,6 +32,21 @@ data class EnvSettings(
     val useCelsius: Boolean = false,
     /** Set by hand if auto-detect by name doesn't find it. */
     val lockPartyPackage: String? = null,
+    // --- M9 ---
+    /** Small vibrations for swipes, saves and mode switches. */
+    val haptics: Boolean = true,
+    /** Tint buttons and highlights with the current mode's color. */
+    val modeTint: Boolean = true,
+    /** Edge handle that pulls the Feed down over any app. Needs "Display over other apps". */
+    val feedHandle: Boolean = false,
+    val feedHandleRight: Boolean = false,
+    /** Where the handle sits, as a fraction of screen height from the top. */
+    val feedHandleY: Float = 0.18f,
+    /** Gmail personal inbox in the Feed (opt-in, needs a one-time Google sign-in). */
+    val gmailOn: Boolean = false,
+    val gmailEmail: String? = null,
+    /** Show Private Space apps in search (they still need unlocking). */
+    val showPrivateSpace: Boolean = true,
 )
 
 class SettingsStore(context: Context) {
@@ -57,6 +72,14 @@ class SettingsStore(context: Context) {
         weatherLon = prefs.getString("weather_lon", null)?.toDoubleOrNull(),
         useCelsius = prefs.getBoolean("use_celsius", false),
         lockPartyPackage = prefs.getString("lock_party_package", null),
+        haptics = prefs.getBoolean("haptics", true),
+        modeTint = prefs.getBoolean("mode_tint", true),
+        feedHandle = prefs.getBoolean("feed_handle", false),
+        feedHandleRight = prefs.getBoolean("feed_handle_right", false),
+        feedHandleY = prefs.getFloat("feed_handle_y", 0.18f).coerceIn(0.05f, 0.9f),
+        gmailOn = prefs.getBoolean("gmail_on", false),
+        gmailEmail = prefs.getString("gmail_email", null),
+        showPrivateSpace = prefs.getBoolean("show_private_space", true),
     )
 
     fun update(block: (EnvSettings) -> EnvSettings) {
@@ -95,6 +118,14 @@ class SettingsStore(context: Context) {
             putString("weather_lon", s.weatherLon?.toString())
             putBoolean("use_celsius", s.useCelsius)
             putString("lock_party_package", s.lockPartyPackage)
+            putBoolean("haptics", s.haptics)
+            putBoolean("mode_tint", s.modeTint)
+            putBoolean("feed_handle", s.feedHandle)
+            putBoolean("feed_handle_right", s.feedHandleRight)
+            putFloat("feed_handle_y", s.feedHandleY)
+            putBoolean("gmail_on", s.gmailOn)
+            putString("gmail_email", s.gmailEmail)
+            putBoolean("show_private_space", s.showPrivateSpace)
         }
     }
 }

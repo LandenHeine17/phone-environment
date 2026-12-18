@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -70,7 +71,8 @@ fun AppRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .combinedClickable(onClick = onOpen, onLongClick = { menuOpen = true })
-                .padding(vertical = 8.dp, horizontal = 4.dp),
+                .heightIn(min = 52.dp)
+                .padding(vertical = 6.dp, horizontal = 4.dp),
         ) {
             AppIcon(app.key, iconSize)
             Spacer(Modifier.width(16.dp))
@@ -82,8 +84,8 @@ fun AppRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            if (app.isWorkProfile) {
-                Text("Work", color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelMedium)
+            if (app.isWorkProfile || app.isPrivate) {
+                Text(if (app.isPrivate) "Private" else "Work", color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.labelMedium)
             }
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {

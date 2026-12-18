@@ -111,6 +111,10 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.android)
+    // M9 extras, all optional at runtime: Google sign-in for the Gmail inbox, Shizuku for the system extras.
+    implementation(libs.play.services.auth)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

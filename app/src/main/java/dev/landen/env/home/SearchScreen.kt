@@ -46,6 +46,7 @@ fun SearchScreen(
     onTogglePin: (String) -> Unit,
     onAppInfo: (String) -> Unit,
     onShortcut: (SearchShortcut) -> Unit = {},
+    privateLocked: Boolean = false,
 ) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -81,13 +82,15 @@ fun SearchScreen(
             ),
             keyboardActions = KeyboardActions(onGo = {
                 val top = state.results.firstOrNull()
-                val shortcut = SearchShortcut.forQuery(state.query).firstOrNull()
+                val shortcut = SearchShortcut.forQuery(state.query, privateLocked).firstOrNull()
                 when {
                     shortcut is SearchShortcut.AddTodo -> onShortcut(shortcut)
                     top != null -> onLaunch(top.key)
                     shortcut != null -> onShortcut(shortcut)
                 }
             }),
+            shape = RoundedCornerShape(28.dp),
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 18.sp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = Color.White,
                 unfocusedTextColor = Color.White,
@@ -103,7 +106,7 @@ fun SearchScreen(
         )
         Spacer(Modifier.height(8.dp))
 
-        val shortcuts = remember(state.query) { SearchShortcut.forQuery(state.query) }
+        val shortcuts = remember(state.query, privateLocked) { SearchShortcut.forQuery(state.query, privateLocked) }
         shortcuts.forEach { sc ->
             Text(
                 sc.label,
@@ -111,11 +114,11 @@ fun SearchScreen(
                 fontSize = 16.sp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 2.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .padding(vertical = 3.dp)
+                    .clip(RoundedCornerShape(20.dp))
                     .background(Color.White.copy(alpha = 0.12f))
                     .clickable { onShortcut(sc) }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 18.dp, vertical = 15.dp),
             )
         }
 
@@ -142,13 +145,17 @@ sealed class SearchShortcut(val label: String) {
     data object OpenSettings : SearchShortcut("Phone Env settings")
     data object OpenModes : SearchShortcut("Phone Env modes")
     data class AddTodo(val text: String) : SearchShortcut("Add to-do: $text")
+    data object OpenFeedback : SearchShortcut("Send feedback about Phone Env")
+    data object UnlockPrivateSpace : SearchShortcut("Private space is locked · tap to unlock")
 
     companion object {
         private val SETTINGS_WORDS = listOf("settings", "phone env", "phoneenv", "developer", "setup")
         private val MODE_WORDS = listOf("modes", "mode")
+        private val FEEDBACK_WORDS = listOf("feedback", "bug", "idea")
+        private val PRIVATE_WORDS = listOf("private", "private space")
         private val TODO_PREFIX = Regex("^(todo|to-do|add|remind me to)[:\\s]+(.+)$", RegexOption.IGNORE_CASE)
 
-        fun forQuery(raw: String): List<SearchShortcut> {
+        fun forQuery(raw: String, privateLocked: Boolean = false): List<SearchShortcut> {
             val q = raw.trim()
             if (q.length < 2) return emptyList()
             TODO_PREFIX.find(q)?.let { m ->
@@ -159,6 +166,8 @@ sealed class SearchShortcut(val label: String) {
             return buildList {
                 if (SETTINGS_WORDS.any { it.startsWith(lower) || lower.startsWith(it) }) add(OpenSettings)
                 if (MODE_WORDS.any { it.startsWith(lower) && lower.length >= 3 || lower == it }) add(OpenModes)
+                if (FEEDBACK_WORDS.any { it.startsWith(lower) && lower.length >= 3 || lower == it }) add(OpenFeedback)
+                if (privateLocked && PRIVATE_WORDS.any { it.startsWith(lower) && lower.length >= 3 }) add(UnlockPrivateSpace)
             }
         }
     }

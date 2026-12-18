@@ -1,19 +1,16 @@
 package dev.landen.env.todo
 
 import android.text.format.DateFormat
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,15 +20,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -44,7 +38,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +48,34 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import dev.landen.env.core.ui.Dimens
+import dev.landen.env.core.ui.EmptyState
+import dev.landen.env.core.ui.EnvCard
+import dev.landen.env.core.ui.EnvIcons
+import dev.landen.env.core.ui.EnvPanel
+import dev.landen.env.core.ui.Notice
+import dev.landen.env.core.ui.RowShape
+import dev.landen.env.core.ui.SectionLabel
+import dev.landen.env.core.ui.Tone
+import dev.landen.env.core.ui.rememberHaptics
 import dev.landen.env.data.TodoEntity
 import dev.landen.env.home.swipeGestures
 import java.time.Instant
@@ -62,26 +83,24 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 
-private val Dim = Color.White.copy(alpha = 0.6f)
-private val Faint = Color.White.copy(alpha = 0.4f)
-private val CardColor = Color(0xFF1C1C21)
-private val CardShape = RoundedCornerShape(16.dp)
 private val Overdue = Color(0xFFFF8A80)
 
 /**
- * To-do: quick add at the top, then Suggested (check to keep, X to drop), Active by due date,
- * and Done folded away. Tap a to-do for its details and where it came from.
- * The look is a placeholder: your call.
+ * To-do: Suggested (keep or drop), Active by due date and Done folded away, with the quick-add
+ * box pinned to the bottom where your thumb is. Tap a to-do for details and where it came from.
+ * Swipe left to go back Home.
  */
 @Composable
-fun TodoScreen(viewModel: TodoViewModel, onClose: () -> Unit) {
+fun TodoScreen(viewModel: TodoViewModel, onClose: () -> Unit, onOpenFeedback: () -> Unit = {}) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var openId by remember { mutableStateOf<Long?>(null) }
     var dateFor by remember { mutableStateOf<TodoEntity?>(null) }
     val context = LocalContext.current
+    val haptics = rememberHaptics()
     val is24h = remember { DateFormat.is24HourFormat(context) }
     val zone = remember { ZoneId.systemDefault() }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    var menuOpen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
             kotlinx.coroutines.delay(60_000)
@@ -90,70 +109,101 @@ fun TodoScreen(viewModel: TodoViewModel, onClose: () -> Unit) {
     }
     fun due(t: TodoEntity) = TodoFormat.due(t.dueAt, t.hasTime, now, zone, is24h)
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.82f))
-            .swipeGestures(onSwipeLeft = onClose)
-            .safeDrawingPadding()
-            .imePadding(),
-    ) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("To-do", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-            TextButton(onClick = onClose) { Text("Home") }
-        }
-        QuickAdd(onAdd = viewModel::add)
+    val subtitle = buildList {
+        if (state.active.isNotEmpty()) add("${state.active.size} to do")
+        val overdue = state.active.count { TodoFormat.isOverdue(it.dueAt, now) }
+        if (overdue > 0) add("$overdue overdue")
+        if (state.suggested.isNotEmpty()) add("${state.suggested.size} suggested")
+    }.joinToString(" · ").ifEmpty { null }
 
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
-            state.error?.let { e -> item("error") { Note(e) } }
+    EnvPanel(
+        title = "To-do",
+        onBack = onClose,
+        modifier = Modifier.swipeGestures(onSwipeLeft = onClose).imePadding(),
+        subtitle = subtitle,
+        actions = {
+            Box {
+                IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(if (state.showDone) "Hide done" else "Show done") },
+                        onClick = { menuOpen = false; viewModel.toggleDone() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Send feedback") },
+                        leadingIcon = { Icon(EnvIcons.Feedback, contentDescription = null) },
+                        onClick = { menuOpen = false; onOpenFeedback() },
+                    )
+                }
+            }
+        },
+        bottomBar = { QuickAdd(onAdd = { haptics.confirm(); viewModel.add(it) }) },
+    ) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp)) {
+            state.error?.let { e -> item("error") { Notice(e, tone = Tone.Error) } }
             if (state.paused) {
                 item("paused") {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).clip(CardShape).background(Color(0xFF5A1F1F)).padding(14.dp)) {
-                        Text("Safe mode is on after repeated crashes, so new suggestions are paused. Your list still works.", color = Color.White, fontSize = 14.sp)
-                        Spacer(Modifier.height(8.dp))
-                        Button(onClick = viewModel::resumeFromSafeMode) { Text("Turn everything back on") }
-                    }
+                    Notice(
+                        "Safe mode is on after repeated crashes, so new suggestions are paused. Your list still works.",
+                        tone = Tone.Warning,
+                        action = "Turn everything back on",
+                        onAction = viewModel::resumeFromSafeMode,
+                    )
                 }
             }
             if (state.loaded && state.suggested.isEmpty() && state.active.isEmpty() && state.done.isEmpty()) {
                 item("empty") {
-                    Text(
-                        "Nothing to do. Type above to add one (\"buy batteries friday\" sets the date), " +
-                            "or tasks spotted in your notifications show up here to keep or drop.",
-                        color = Dim, fontSize = 15.sp, modifier = Modifier.padding(20.dp),
+                    EmptyState(
+                        icon = Icons.Filled.Check,
+                        title = "Nothing to do",
+                        body = "Type below to add one. \"buy batteries friday\" sets the date for you. " +
+                            "Tasks spotted in your notifications show up here to keep or drop.",
                     )
                 }
             }
             if (state.suggested.isNotEmpty()) {
-                item("sug-h") { Header("Suggested", "${state.suggested.size} to check") }
+                item("sug-h") { SectionLabel("Suggested", trailing = "${state.suggested.size} to check") }
                 items(state.suggested, key = { "s${it.id}" }) { t ->
                     SuggestionCard(
                         t, due(t), state.appLabels[t.sourcePackage],
-                        onAccept = { viewModel.accept(t) },
-                        onDismiss = { viewModel.dismiss(t) },
+                        onAccept = { haptics.confirm(); viewModel.accept(t) },
+                        onDismiss = { haptics.tick(); viewModel.dismiss(t) },
                         onDate = { dateFor = t },
                         onOpen = { openId = t.id },
                     )
                 }
             }
             if (state.active.isNotEmpty()) {
-                item("act-h") { Header("Active", null) }
+                item("act-h") { SectionLabel("Active") }
                 items(state.active, key = { "a${it.id}" }) { t ->
-                    TodoRow(t, due(t), TodoFormat.isOverdue(t.dueAt, now), done = false, onCheck = { viewModel.setDone(t, true) }, onOpen = { openId = t.id })
+                    TodoRow(
+                        t, due(t), TodoFormat.isOverdue(t.dueAt, now), done = false,
+                        onCheck = { haptics.confirm(); viewModel.setDone(t, true) },
+                        onOpen = { openId = t.id },
+                    )
                 }
             }
             if (state.done.isNotEmpty()) {
                 item("done-h") {
-                    Row(Modifier.fillMaxWidth().clickable { viewModel.toggleDone() }.padding(horizontal = 20.dp, vertical = 16.dp)) {
-                        Text("DONE", color = Dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
-                        Spacer(Modifier.width(8.dp))
-                        Text("${state.done.size}", color = Faint, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                        Text(if (state.showDone) "Hide" else "Show", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = Dimens.Touch)
+                            .clickable { viewModel.toggleDone() }
+                            .padding(horizontal = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Done · ${state.done.size}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        Icon(
+                            if (state.showDone) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                            contentDescription = if (state.showDone) "Hide done" else "Show done",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
                 if (state.showDone) {
                     items(state.done, key = { "d${it.id}" }) { t ->
-                        TodoRow(t, due(t), false, done = true, onCheck = { viewModel.setDone(t, false) }, onOpen = { openId = t.id })
+                        TodoRow(t, due(t), false, done = true, onCheck = { haptics.tick(); viewModel.setDone(t, false) }, onOpen = { openId = t.id })
                     }
                 }
             }
@@ -184,47 +234,37 @@ fun TodoScreen(viewModel: TodoViewModel, onClose: () -> Unit) {
 private fun QuickAdd(onAdd: (String) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     fun submit() {
-        if (text.isNotBlank()) onAdd(text)
+        if (text.isNotBlank()) onAdd(text.trim())
         text = ""
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
-            singleLine = true,
-            placeholder = { Text("Add a to-do (\"essay draft tue 5pm\")") },
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-                focusedBorderColor = Color.White.copy(alpha = 0.6f),
-                unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
-                cursorColor = Color.White,
-                focusedPlaceholderColor = Faint,
-                unfocusedPlaceholderColor = Faint,
-            ),
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        FilledTonalButton(onClick = { submit() }, enabled = text.isNotBlank()) { Text("Add") }
-    }
-}
-
-@Composable
-private fun Header(title: String, detail: String?) {
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 4.dp)) {
-        Text(title.uppercase(), color = Dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
-        if (detail != null) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                placeholder = { Text("Add a to-do, like \"essay draft tue 5pm\"") },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                shape = RoundedCornerShape(28.dp),
+                textStyle = MaterialTheme.typography.bodyLarge,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
+                modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+            )
             Spacer(Modifier.width(8.dp))
-            Text(detail, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+            FilledIconButton(onClick = { submit() }, enabled = text.isNotBlank(), modifier = Modifier.size(52.dp)) {
+                Icon(Icons.Filled.Add, contentDescription = "Add")
+            }
         }
     }
-}
-
-@Composable
-private fun Note(text: String) {
-    Text(text, color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).clip(CardShape).background(Color(0xFF5A1F1F)).padding(14.dp))
 }
 
 @Composable
@@ -237,57 +277,63 @@ private fun SuggestionCard(
     onDate: () -> Unit,
     onOpen: () -> Unit,
 ) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-            .clip(CardShape)
-            .background(CardColor)
-            .clickable(onClick = onOpen)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+    EnvCard(
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        onClick = onOpen,
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
     ) {
-        Text(t.title, color = Color.White, fontSize = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(t.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
         val bits = listOfNotNull(
             due ?: "No date",
             t.datePhrase?.let { "from \"$it\"" },
             appLabel?.let { "via $it" },
         )
-        Text(bits.joinToString(" · "), color = Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onAccept) { Text("✓ Keep") }
-            OutlinedButton(onClick = onDismiss) { Text("✕ Drop") }
-            TextButton(onClick = onDate) { Text(if (t.dueAt == null) "Set date" else "Change date") }
+        Text(bits.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = onAccept) {
+                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Keep")
+            }
+            OutlinedButton(onClick = onDismiss) {
+                Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Drop")
+            }
+            TextButton(onClick = onDate) { Text(if (t.dueAt == null) "Set date" else "Date") }
         }
     }
 }
 
 @Composable
 private fun TodoRow(t: TodoEntity, due: String?, overdue: Boolean, done: Boolean, onCheck: () -> Unit, onOpen: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-            .clip(CardShape)
-            .background(CardColor)
-            .clickable(onClick = onOpen)
-            .padding(end = 14.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    EnvCard(
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+        onClick = onOpen,
+        shape = RowShape,
+        color = if (done) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentPadding = PaddingValues(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
     ) {
-        Checkbox(
-            checked = done,
-            onCheckedChange = { onCheck() },
-            colors = CheckboxDefaults.colors(uncheckedColor = Dim),
-        )
-        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            Text(
-                t.title,
-                color = if (done) Faint else Color.White,
-                fontSize = 16.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textDecoration = if (done) TextDecoration.LineThrough else null,
-            )
-            if (due != null && !done) Text(due, color = if (overdue) Overdue else Dim, fontSize = 13.sp)
+        Row(Modifier.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = done, onCheckedChange = { onCheck() })
+            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                Text(
+                    t.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textDecoration = if (done) TextDecoration.LineThrough else null,
+                )
+                if (due != null && !done) {
+                    Text(
+                        due,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (overdue) FontWeight.Medium else null,
+                    )
+                }
+            }
         }
     }
 }

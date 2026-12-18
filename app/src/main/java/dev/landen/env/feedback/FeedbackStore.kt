@@ -1,0 +1,69 @@
+package dev.landen.env.feedback
+
+import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.File
+
+/**
+ * Your feedback notes, in a small JSON file in the app's private storage. Not in the database on
+ * purpose: it never needs a migration and survives a storage reset. Newest first.
+ */
+class FeedbackStore(context: Context, private val scope: CoroutineScope) {
+    private val file = File(context.filesDir, "feedback.json")
+    private val writeLock = Mutex()
+
+    private val _entries = MutableStateFlow(read())
+    val entries: StateFlow<List<FeedbackEntry>> = _entries.asStateFlow()
+
+    fun add(text: String, spoken: Boolean, mode: String?, screen: String?, appVersion: String): FeedbackEntry? {
+        val clean = text.trim().take(FeedbackFormat.MAX_TEXT)
+        if (clean.isEmpty()) return null
+        val now = System.currentTimeMillis()
+        val id = maxOf(now, (_entries.value.maxOfOrNull { it.id } ?: 0L) + 1)
+        val entry = FeedbackEntry(id, now, clean, spoken, mode, screen, appVersion)
+        update { listOf(entry) + it }
+        return entry
+    }
+
+    fun delete(id: Long) = update { list -> list.filterNot { it.id == id } }
+
+    fun clearAll() = update { emptyList() }
+
+    fun markSent(ids: Set<Long>, at: Long = System.currentTimeMillis()) =
+        update { list -> list.map { if (it.id in ids) it.copy(sentAt = at) else it } }
+
+    /** From a backup: adds notes you don't already have. */
+    fun merge(incoming: List<FeedbackEntry>) = update { list ->
+        val have = list.map { it.id }.toSet()
+        (list + incoming.filter { it.id !in have }).sortedByDescending { it.time }
+    }
+
+    private fun update(block: (List<FeedbackEntry>) -> List<FeedbackEntry>) {
+        synchronized(this) { _entries.value = block(_entries.value) }
+        scope.launch(Dispatchers.IO) {
+            writeLock.withLock {
+                // Always write the newest list, so writes that finish out of order can't save an old one.
+                val next = _entries.value
+                runCatching {
+                    val tmp = File(file.parentFile, file.name + ".tmp")
+                    tmp.writeText(FeedbackFormat.encode(next))
+                    if (!tmp.renameTo(file)) {
+                        file.writeText(FeedbackFormat.encode(next))
+                        tmp.delete()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun read(): List<FeedbackEntry> = runCatching {
+        if (!file.exists()) emptyList() else FeedbackFormat.decode(file.readText()).sortedByDescending { it.time }
+    }.getOrDefault(emptyList())
+}

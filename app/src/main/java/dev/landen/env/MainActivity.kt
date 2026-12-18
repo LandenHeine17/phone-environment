@@ -27,6 +27,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import dev.landen.env.core.ui.LocalHapticsOn
+import dev.landen.env.feedback.FeedbackScreen
+import dev.landen.env.gmail.GmailClient
+import dev.landen.env.looks.Backdrop
+import dev.landen.env.looks.ModeLook
 import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -102,6 +112,8 @@ class MainActivity : ComponentActivity() {
     private var settingsOpen by mutableStateOf(false)
     private var modePickerOpen by mutableStateOf(false)
     private var editingModeId by mutableStateOf<Long?>(null)
+    /** The screen you were on when you opened Feedback, saved with each note. */
+    private var feedbackFrom by mutableStateOf(Screen.Home)
     private var system by mutableStateOf(SystemState())
 
     private val bannerPrefs by lazy { getSharedPreferences("home_banners", MODE_PRIVATE) }
@@ -122,15 +134,34 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         batteryBannerDismissed = bannerPrefs.getBoolean("battery_dismissed", false)
+        openFromIntent(intent)
 
         setContent {
-            EnvTheme {
-                CompositionLocalProvider(LocalIconCache provides container.icons) {
+            val settings by container.settings.state.collectAsStateWithLifecycle()
+            val active by container.modes.active.collectAsStateWithLifecycle()
+            val safeMode by container.safeMode.on.collectAsStateWithLifecycle()
+            val looks by container.looks.looks.collectAsStateWithLifecycle()
+            val photoVersion by container.looks.photoVersion.collectAsStateWithLifecycle()
+            val fastAnimations by container.extras.fastAnimations.collectAsStateWithLifecycle()
+            val look = looks[active.mode.id] ?: ModeLook()
+            val maxPx = remember { resources.displayMetrics.let { maxOf(it.widthPixels, it.heightPixels) } }
+            val photo by produceState<ImageBitmap?>(null, active.mode.id, photoVersion, look.backdrop) {
+                value = if (look.backdrop == Backdrop.Photo) {
+                    withContext(Dispatchers.IO) { container.looks.loadPhoto(active.mode.id, maxPx)?.asImageBitmap() }
+                } else null
+            }
+            // Shizuku extras (grayscale, quiet status bar, animation speed) follow the mode. No-op unless set up.
+            LaunchedEffect(active.mode.id, look, safeMode, fastAnimations) {
+                withContext(Dispatchers.IO) { runCatching { container.extras.applyFor(look, safeMode) } }
+            }
+            LaunchedEffect(settings.showPrivateSpace) { container.apps.refresh() }
+
+            EnvTheme(accent = if (settings.modeTint) Color(active.mode.accent) else null) {
+                CompositionLocalProvider(LocalIconCache provides container.icons, LocalHapticsOn provides settings.haptics) {
                     val state by viewModel.state.collectAsStateWithLifecycle()
                     val update by container.updates.state.collectAsStateWithLifecycle()
-                    val settings by container.settings.state.collectAsStateWithLifecycle()
-                    val active by container.modes.active.collectAsStateWithLifecycle()
-                    val safeMode by container.safeMode.on.collectAsStateWithLifecycle()
+                    val gmail by container.gmail.state.collectAsStateWithLifecycle()
+                    val privateSpace by container.apps.privateSpace.collectAsStateWithLifecycle()
                     val dbReset by container.dbHolder.wasReset.collectAsStateWithLifecycle()
                     val dbDown by container.dbHolder.unavailable.collectAsStateWithLifecycle()
                     val rules by remember { container.modeRepository.observeRules().catch { emit(emptyList()) } }
@@ -172,6 +203,9 @@ class MainActivity : ComponentActivity() {
                                 onAppInfo = container.apps::openAppInfo,
                                 mode = active,
                                 onOpenModePicker = { modePickerOpen = true },
+                                onOpenFeedback = { openFeedback(Screen.Home) },
+                                look = look,
+                                photo = photo,
                             )
                             Screen.Search -> SearchScreen(
                                 state = state,
@@ -183,14 +217,22 @@ class MainActivity : ComponentActivity() {
                                 onTogglePin = viewModel::togglePin,
                                 onAppInfo = container.apps::openAppInfo,
                                 onShortcut = { shortcut -> onSearchShortcut(shortcut) },
+                                privateLocked = privateSpace.exists && privateSpace.locked && settings.showPrivateSpace,
                             )
-                            Screen.Feed -> FeedScreen(
-                                viewModel = feedViewModel,
-                                onClose = back,
-                                onOpenDismissed = { screen = Screen.Dismissed },
-                                onOpenAccessSettings = { screen = Screen.Setup },
-                            )
-                            Screen.Todo -> TodoScreen(viewModel = todoViewModel, onClose = back)
+                            Screen.Feed -> {
+                                LaunchedEffect(Unit) { container.gmail.refresh() }
+                                FeedScreen(
+                                    viewModel = feedViewModel,
+                                    onClose = back,
+                                    onOpenDismissed = { screen = Screen.Dismissed },
+                                    onOpenAccessSettings = { screen = Screen.Setup },
+                                    gmail = gmail,
+                                    onOpenGmail = { container.launchPackage(GmailClient.GMAIL_PACKAGE) },
+                                    onFixGmail = { screen = Screen.Setup },
+                                )
+                            }
+                            Screen.Todo -> TodoScreen(viewModel = todoViewModel, onClose = back, onOpenFeedback = { openFeedback(Screen.Todo) })
+                            Screen.Feedback -> FeedbackScreen(container, fromScreen = feedbackFrom.title, onBack = back)
                             Screen.Dismissed -> DismissedScreen(container, onBack = back)
                             Screen.Setup -> SetupScreen(container, onBack = back, onOpenCardSettings = { screen = Screen.CardSettings })
                             Screen.FeedSettings -> FeedSettingsScreen(container, onBack = back)
@@ -215,11 +257,13 @@ class MainActivity : ComponentActivity() {
                     if (settingsOpen) {
                         SettingsSheet(
                             updateState = update,
+                            settings = settings,
+                            onChangeSettings = { block -> container.settings.update(block) },
                             onCheckForUpdates = { container.updates.check() },
                             onInstallUpdate = { installIfAvailable(update) },
                             onOpen = { target ->
                                 settingsOpen = false
-                                screen = target
+                                if (target == Screen.Feedback) openFeedback(Screen.Home) else screen = target
                             },
                             onSwitchHomeApp = { openHomeAppSettings() },
                             onDismiss = { settingsOpen = false },
@@ -266,22 +310,44 @@ class MainActivity : ComponentActivity() {
             settingsOpen = false
             modePickerOpen = false
         }
+        openFromIntent(intent)
+    }
+
+    /** The Feed-over-apps window can send you to a screen here (Setup, Recently dismissed). */
+    private fun openFromIntent(intent: Intent?) {
+        when (intent?.getStringExtra(EXTRA_SCREEN)) {
+            SCREEN_SETUP -> screen = Screen.Setup
+            SCREEN_DISMISSED -> screen = Screen.Dismissed
+            SCREEN_FEED -> screen = Screen.Feed
+            else -> return
+        }
+        intent.removeExtra(EXTRA_SCREEN)
+        settingsOpen = false
+        modePickerOpen = false
+    }
+
+    private fun openFeedback(from: Screen) {
+        feedbackFrom = from
+        screen = Screen.Feedback
     }
 
     override fun onStart() {
         super.onStart()
         runCatching { container.music.start() }
+        runCatching { container.edgeHandle.screenVisible("home", true) }
     }
 
     override fun onStop() {
         super.onStop()
         runCatching { container.music.stop() }
+        runCatching { container.edgeHandle.screenVisible("home", false) }
     }
 
     override fun onResume() {
         super.onResume()
         container.updates.checkIfDue() // runs in the background after a delay
         refreshSystem()
+        runCatching { container.extras.refresh() }
         if (screen == Screen.Feed) feedViewModel.refreshAccess()
         container.appScope.launch {
             runCatching { if (container.weather.isConfigured()) container.weather.refresh() }
@@ -295,6 +361,10 @@ class MainActivity : ComponentActivity() {
                 settingsOpen = true
             }
             SearchShortcut.OpenModes -> screen = Screen.Modes
+            SearchShortcut.OpenFeedback -> openFeedback(Screen.Search)
+            SearchShortcut.UnlockPrivateSpace -> {
+                if (!container.apps.unlockPrivateSpace()) screen = Screen.Setup
+            }
             is SearchShortcut.AddTodo -> {
                 container.appScope.launch { runCatching { container.todos.addManual(shortcut.text) } }
                 screen = Screen.Todo
@@ -413,6 +483,13 @@ class MainActivity : ComponentActivity() {
         return null
     }
 
+    companion object {
+        const val EXTRA_SCREEN = "dev.landen.env.SCREEN"
+        const val SCREEN_SETUP = "setup"
+        const val SCREEN_DISMISSED = "dismissed"
+        const val SCREEN_FEED = "feed"
+    }
+
     private fun requestDefaultHome() {
         val req = SystemChecks.requestDefaultHomeIntent(this)
         if (req != null) runCatching { homeRoleLauncher.launch(req) }.onFailure { startSafely(SystemChecks.homeSettingsIntent()) }
@@ -445,6 +522,8 @@ private fun transitionFor(from: Screen, to: Screen): ContentTransform {
         from == Screen.Feed && to == Screen.Home -> fadeIn(tween(duration)) togetherWith slideOutVertically(spec) { -it } + fadeOut()
         to == Screen.Todo && from == Screen.Home -> slideInHorizontally(spec) { -it } + fadeIn() togetherWith fadeOut(tween(duration))
         from == Screen.Todo && to == Screen.Home -> fadeIn(tween(duration)) togetherWith slideOutHorizontally(spec) { -it } + fadeOut()
+        to == Screen.Feedback -> slideInHorizontally(spec) { it } + fadeIn() togetherWith fadeOut(tween(duration))
+        from == Screen.Feedback -> fadeIn(tween(duration)) togetherWith slideOutHorizontally(spec) { it } + fadeOut()
         else -> fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))
     }
 }

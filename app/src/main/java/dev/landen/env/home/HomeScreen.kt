@@ -30,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +46,18 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import dev.landen.env.R
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.ImageBitmap
+import dev.landen.env.core.ui.rememberHaptics
+import dev.landen.env.looks.HomeBackdrop
+import dev.landen.env.looks.ModeLook
+import dev.landen.env.modes.ModeSummary
 import dev.landen.env.modes.ActiveMode
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
@@ -55,9 +66,9 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /**
- * Home: clock, banners, cards (weather, Now, music), pinned apps, search bar. Placeholder layout; the look is your call.
- * Gestures: swipe up = Search, swipe down = Feed, swipe right = To-do, long-press empty space = settings.
- * The gear (top right) also opens settings; the chip under the clock shows and switches the mode.
+ * Home: clock, the mode chip, banners, cards, pinned apps and the search bar.
+ * Gestures: swipe up = Search, swipe down = Feed, swipe right = To-do, swipe left = Feedback,
+ * long-press empty space = settings. The gear (top right) also opens settings.
  */
 @Composable
 fun HomeScreen(
@@ -73,86 +84,154 @@ fun HomeScreen(
     onAppInfo: (String) -> Unit,
     mode: ActiveMode? = null,
     onOpenModePicker: () -> Unit = {},
+    onOpenFeedback: () -> Unit = {},
+    look: ModeLook = ModeLook(),
+    photo: ImageBitmap? = null,
 ) {
     val openSettings by rememberUpdatedState(onOpenSettings)
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Transparent, Color.Black.copy(alpha = 0.45f))))
-            .pointerInput(Unit) { detectTapGestures(onLongPress = { openSettings() }) }
-            .swipeGestures(onSwipeUp = onOpenSearch, onSwipeDown = onOpenFeed, onSwipeRight = onOpenTodo)
-            .safeDrawingPadding()
-            .padding(horizontal = 24.dp),
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            // Settings is always one tap away (long-press on empty space still works too).
-            Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White.copy(alpha = 0.75f))
-                }
-            }
-            Clock()
-            if (mode != null) ModeChip(mode, onOpenModePicker)
-            HomeBanners(banners)
-            Spacer(Modifier.height(12.dp))
-            cards()
-            Spacer(Modifier.weight(1f))
+    val haptics = rememberHaptics()
+    val accent = mode?.let { Color(it.mode.accent) } ?: Color(0xFF6E8BFF)
 
-            if (state.pinned.isEmpty()) {
-                Text(
-                    text = "Swipe up to find any app. Long-press one there to pin it here.",
-                    color = Color.White.copy(alpha = 0.7f),
-                    fontSize = 15.sp,
+    // When the mode changes while Home is up, say so for a few seconds: what changed and why.
+    var note by remember { mutableStateOf<ActiveMode?>(null) }
+    var lastModeId by remember { mutableStateOf(mode?.mode?.id) }
+    LaunchedEffect(mode?.mode?.id) {
+        val id = mode?.mode?.id
+        if (id != null && lastModeId != null && id != lastModeId) {
+            note = mode
+            haptics.confirm()
+            lastModeId = id
+            delay(5_000)
+            note = null
+        } else {
+            lastModeId = id
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        HomeBackdrop(look = look, accent = accent, photo = photo)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) { detectTapGestures(onLongPress = { haptics.longPress(); openSettings() }) }
+                .swipeGestures(
+                    onSwipeUp = onOpenSearch,
+                    onSwipeDown = onOpenFeed,
+                    onSwipeLeft = { haptics.tick(); onOpenFeedback() },
+                    onSwipeRight = onOpenTodo,
                 )
-            } else {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.Bottom,
-                ) {
-                    state.pinned.forEach { app ->
-                        AppRow(
-                            app = app,
-                            isPinned = true,
-                            onOpen = { onLaunch(app.key) },
-                            onTogglePin = { onTogglePin(app.key) },
-                            onAppInfo = { onAppInfo(app.key) },
-                            iconSize = 44.dp,
-                            textSize = 20.sp,
-                        )
+                .safeDrawingPadding()
+                .padding(horizontal = 20.dp),
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (mode != null) ModeChip(mode, accent) { haptics.tick(); onOpenModePicker() }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White.copy(alpha = 0.8f))
                     }
                 }
-            }
+                Spacer(Modifier.height(8.dp))
+                Clock()
+                AnimatedVisibility(
+                    visible = note != null,
+                    enter = fadeIn(tween(250)) + expandVertically(tween(250)),
+                    exit = fadeOut(tween(250)) + shrinkVertically(tween(250)),
+                ) {
+                    note?.let { ModeOnNote(it, accent) { note = null } }
+                }
+                HomeBanners(banners)
+                Spacer(Modifier.height(14.dp))
+                cards()
+                Spacer(Modifier.weight(1f))
 
-            Spacer(Modifier.height(20.dp))
-            SearchBarButton(onClick = onOpenSearch)
-            Spacer(Modifier.height(16.dp))
+                if (state.pinned.isEmpty()) {
+                    Text(
+                        text = "Swipe up to find any app. Long-press one there to pin it here.",
+                        color = Color.White.copy(alpha = 0.75f),
+                        fontSize = 16.sp,
+                        lineHeight = 22.sp,
+                    )
+                } else {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.Bottom,
+                    ) {
+                        state.pinned.forEach { app ->
+                            AppRow(
+                                app = app,
+                                isPinned = true,
+                                onOpen = { onLaunch(app.key) },
+                                onTogglePin = { onTogglePin(app.key) },
+                                onAppInfo = { onAppInfo(app.key) },
+                                iconSize = 44.dp,
+                                textSize = 20.sp,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+                SearchBarButton(onClick = onOpenSearch)
+                Spacer(Modifier.height(12.dp))
+            }
         }
     }
 }
 
-/** The current mode under the clock. Tap to pick another or go back to automatic. */
+/**
+ * The current mode, top left. Tinted with the mode's color so you can tell at a glance which one
+ * is on. Tap to pick another or go back to automatic.
+ */
 @Composable
-private fun ModeChip(active: ActiveMode, onClick: () -> Unit) {
-    val accent by animateColorAsState(Color(active.mode.accent), animationSpec = tween(600), label = "accent")
+private fun ModeChip(active: ActiveMode, accent: Color, onClick: () -> Unit) {
+    val tint by animateColorAsState(accent, animationSpec = tween(600), label = "accent")
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .padding(top = 8.dp)
+            .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.12f))
+            .background(tint.copy(alpha = 0.32f))
+            .border(1.dp, tint.copy(alpha = 0.6f), RoundedCornerShape(50))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(start = 12.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
     ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(accent))
+        Box(Modifier.size(12.dp).clip(CircleShape).background(tint))
+        Spacer(Modifier.width(10.dp))
+        Text(active.mode.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(8.dp))
-        Text(active.mode.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-        if (active.manual) {
-            Spacer(Modifier.width(6.dp))
-            Text("· picked", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+        Text(if (active.manual) "Picked" else "Auto", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+        Text("  ▾", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+    }
+}
+
+/** "Wind-down is on" with what changed, shown for a few seconds after a switch. */
+@Composable
+private fun ModeOnNote(active: ActiveMode, accent: Color, onDismiss: () -> Unit) {
+    Row(
+        Modifier
+            .padding(top = 12.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color.Black.copy(alpha = 0.45f))
+            .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
+            .clickable(onClick = onDismiss)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(width = 4.dp, height = 40.dp).clip(RoundedCornerShape(2.dp)).background(accent))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text("${active.mode.name} is on", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                ModeSummary.oneLine(active.mode),
+                color = Color.White.copy(alpha = 0.8f),
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+            )
         }
     }
 }
@@ -163,14 +242,16 @@ private fun SearchBarButton(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.16f))
+            .background(Color.Black.copy(alpha = 0.34f))
+            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(50))
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
         Image(painterResource(R.drawable.ic_search), contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
-        Text("Search apps", color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp)
+        Text("Search apps", color = Color.White.copy(alpha = 0.85f), fontSize = 17.sp)
     }
 }
 
@@ -189,6 +270,6 @@ private fun Clock() {
     val is24h = DateFormat.is24HourFormat(context)
     val timeFormat = remember(is24h) { DateTimeFormatter.ofPattern(if (is24h) "HH:mm" else "h:mm", Locale.getDefault()) }
     val dateFormat = remember { DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault()) }
-    Text(now.format(timeFormat), color = Color.White, fontSize = 72.sp, fontWeight = FontWeight.Light)
-    Text(now.format(dateFormat), color = Color.White.copy(alpha = 0.85f), fontSize = 18.sp)
+    Text(now.format(timeFormat), color = Color.White, fontSize = 76.sp, fontWeight = FontWeight.Light, lineHeight = 80.sp)
+    Text(now.format(dateFormat), color = Color.White.copy(alpha = 0.88f), fontSize = 18.sp, fontWeight = FontWeight.Medium)
 }

@@ -1,5 +1,7 @@
 package dev.landen.env.backup
 
+import dev.landen.env.feedback.FeedbackEntry
+import dev.landen.env.feedback.FeedbackFormat
 import dev.landen.env.modes.HomeCard
 import dev.landen.env.modes.Mode
 import dev.landen.env.modes.Rule
@@ -18,15 +20,21 @@ data class BackupTodo(
     val doneAt: Long?,
 )
 
-data class Backup(val modes: List<Mode>, val rules: List<Rule>, val todos: List<BackupTodo>)
+data class Backup(
+    val modes: List<Mode>,
+    val rules: List<Rule>,
+    val todos: List<BackupTodo>,
+    /** Your feedback notes (added in version 2; empty when restoring a version 1 file). */
+    val feedback: List<FeedbackEntry> = emptyList(),
+)
 
 /**
- * The backup file: modes, their rules, and to-dos you typed yourself. Nothing from notifications
+ * The backup file: modes, their rules, to-dos you typed yourself and your feedback notes. Nothing from notifications
  * goes in it (no Feed, no suggested to-dos, nothing added from a notification), because the file
  * is something you can move off the phone.
  */
 object BackupFormat {
-    const val VERSION = 1
+    const val VERSION = 2
 
     fun encode(b: Backup, now: Long): String {
         val o = JSONObject()
@@ -78,6 +86,7 @@ object BackupFormat {
                 })
             }
         })
+        o.put("feedback", JSONArray().apply { b.feedback.forEach { put(FeedbackFormat.toJson(it)) } })
         return o.toString(2)
     }
 
@@ -139,7 +148,8 @@ object BackupFormat {
                 doneAt = if (t.isNull("doneAt") || !t.has("doneAt")) null else t.optLong("doneAt"),
             )
         }
-        return Backup(modes, rules, todos)
+        val feedback = o.optJSONArray("feedback").objects().mapNotNull { FeedbackFormat.fromJson(it) }
+        return Backup(modes, rules, todos, feedback)
     }
 
     private fun JSONArray?.objects(): List<JSONObject> =

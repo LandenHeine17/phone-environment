@@ -41,4 +41,16 @@ class BackupFormatTest {
         assertEquals(0, BackupFormat.decode(text).rules.size)
         assertNull(BackupFormat.decode(text).modes.single().pinnedApps)
     }
+
+    @Test
+    fun feedbackRoundTripsAndOldFilesStillLoad() {
+        val note = dev.landen.env.feedback.FeedbackEntry(11, 22, "Bigger buttons", false, "Free", "Home", "0.1.11")
+        val text = BackupFormat.encode(Backup(listOf(free), emptyList(), emptyList(), listOf(note)), 5L)
+        assertEquals(listOf(note), BackupFormat.decode(text).feedback)
+        // A version 1 file (no feedback key) still restores.
+        val v1 = org.json.JSONObject(text).put("version", 1).apply { remove("feedback") }.toString()
+        val old = BackupFormat.decode(v1)
+        assertEquals(listOf(free), old.modes)
+        assertEquals(emptyList<dev.landen.env.feedback.FeedbackEntry>(), old.feedback)
+    }
 }

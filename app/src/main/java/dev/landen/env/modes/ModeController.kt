@@ -67,10 +67,22 @@ class ModeController(
         }.onFailure { problems.add("modes", it) }
     }
 
-    /** From the mode chip. null = back to automatic. */
-    fun choose(modeId: Long?) {
+    /**
+     * From the mode chip. Switches right away (Home recolors in the same frame), then works out
+     * how long the pick lasts in the background.
+     */
+    fun choose(mode: Mode) {
+        if (safeMode.isOn) return
+        val picked = ActiveMode(mode, manual = true, reason = "you picked it")
+        _active.value = picked
+        // Saved straight away (with the last known matches) so a check running right now keeps it.
+        prefs.edit {
+            putLong("override_id", mode.id)
+            putString("override_sig", prefs.getString("last_matched", "").orEmpty())
+        }
         scope.launch {
-            if (modeId == null) clearOverride() else mutex.withLock {
+            mutex.withLock {
+                writeCache(picked)
                 // Fresh read, so the pick lasts until the rules matching right now change.
                 val signature = runCatching {
                     val modes = repo.modes()
@@ -78,8 +90,24 @@ class ModeController(
                     ModeEngine.pick(modes, rules, sensors.read(ModeSensors.Needs.of(rules)))?.matchedRules
                 }.getOrNull() ?: parseIds(prefs.getString("last_matched", ""))
                 prefs.edit {
-                    putLong("override_id", modeId)
+                    putLong("override_id", mode.id)
                     putString("override_sig", signature.joinToString(","))
+                }
+            }
+            evaluate()
+        }
+    }
+
+    /** null = back to automatic. */
+    fun choose(modeId: Long?) {
+        scope.launch {
+            if (modeId == null) {
+                clearOverride()
+            } else {
+                val mode = runCatching { repo.modes().firstOrNull { it.id == modeId } }.getOrNull()
+                if (mode != null) {
+                    choose(mode)
+                    return@launch
                 }
             }
             evaluate()

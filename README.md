@@ -115,6 +115,14 @@ If Home is broken or crashing:
   after 3 crashes in 2 minutes (plain Home, no cards, Feed paused, banner to turn it back off).
   Problem log in Developer (error types only, never notification text). Back up and restore
   modes and typed to-dos to a file you pick. Settings gear on Home.
+- **M9:** extras and a design pass. Every screen redone phone-first (Material 3, the current mode's
+  color, bigger touch targets, haptics). Picking a mode recolors Home right away and shows what
+  changed. Each mode has a Look (wallpaper, tinted, color gradient or your own photo, plus shade).
+  Feedback panel: swipe left on Home, talk or type, notes are saved on the phone with the time,
+  version, mode and screen; copy, share, or open a prefilled GitHub issue (you press Submit).
+  Optional extras in Setup, all off by default: a Feed handle you pull down over any app, your
+  personal Gmail inbox in the Feed (read-only), Shizuku extras (gray screen and quiet status bar
+  per mode, faster animations), and Private Space apps in search. Backups now include feedback.
 
 ## Where things are
 
@@ -123,6 +131,8 @@ If Home is broken or crashing:
 - **Developer** (samples, raw log, problem log, failure tests): Settings → Developer.
 - **Modes:** tap the mode name under the clock → Edit modes, or Settings → Modes.
 - **To-do:** swipe right on Home, or type "todo buy milk" in search to add one.
+- **Feedback:** swipe left on Home, type "feedback" in search, or Settings → Send feedback.
+- **Optional extras:** Settings → Setup → Optional extras.
 
 ## Setup on the phone (M2+)
 
@@ -138,7 +148,20 @@ Gear on Home → **Setup checklist**. It shows a ✓ for each:
 
 Mode rules ask for what they need when you save them: precise location for Wi-Fi and place
 rules (Android only shows Wi-Fi names to apps with it), Nearby devices for Bluetooth rules,
-calendar for class rules. Home shows a banner if one is missing.
+calendar for calendar keyword rules. Home shows a banner if one is missing.
+
+### Optional extras (M9)
+
+- **Feed handle:** allow "Display over other apps", then turn it on. Long-press the handle to hide
+  it for an hour. It never shows on the lock screen.
+- **Personal Gmail:** needs your own free Google Cloud project with the Gmail API, an OAuth consent
+  screen left in Testing (add yourself as a test user) and an Android OAuth client with the package
+  name and SHA-1 that Setup shows (copy buttons). The dev build needs its own client. Then tap
+  Connect. Only your address is saved; mail is read when the Feed opens and kept in memory.
+- **Shizuku extras:** install Shizuku, start it, allow Phone Env, tap Grant. After that Shizuku
+  isn't needed. Everything the app changes is put back when the mode ends, in safe mode, or from
+  "Put every setting back".
+- **Private Space:** apps show in search marked Private and still need your lock.
 
 ## Lock Party
 

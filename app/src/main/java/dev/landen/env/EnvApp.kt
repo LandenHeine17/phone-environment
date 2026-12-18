@@ -23,6 +23,10 @@ class EnvApp : Application(), Configuration.Provider {
             runCatching { SafeModeStore(this).recordCrash() }
             previous?.uncaughtException(thread, error)
         }
+        // M9: if the edge handle is on, start it (it hides itself if the permission is gone).
+        runCatching {
+            if (getSharedPreferences("env_settings", MODE_PRIVATE).getBoolean("feed_handle", false)) container.edgeHandle.sync()
+        }
     }
 
     // WorkManager starts on demand (not at app start), so it never slows Home down.

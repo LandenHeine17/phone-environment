@@ -3,6 +3,7 @@ package dev.landen.env.home
 import android.text.format.DateFormat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,25 +63,26 @@ fun HomeBanners(banners: List<HomeBanner>) {
         Spacer(Modifier.height(8.dp))
         Row(
             Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .background(if (b.urgent) Color(0xCCB3261E) else Color.White.copy(alpha = 0.15f)),
+                .clip(RoundedCornerShape(20.dp))
+                .background(if (b.urgent) Color(0xD9B3261E) else Color.Black.copy(alpha = 0.38f)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = b.text,
                 color = Color.White,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .clickable(onClick = b.onClick)
-                    .padding(start = 14.dp, end = if (b.onDismiss == null) 14.dp else 4.dp, top = 8.dp, bottom = 8.dp),
+                    .padding(start = 16.dp, end = if (b.onDismiss == null) 16.dp else 4.dp, top = 12.dp, bottom = 12.dp),
             )
             b.onDismiss?.let { dismiss ->
                 Text(
                     "✕",
                     color = Color.White.copy(alpha = 0.8f),
                     fontSize = 14.sp,
-                    modifier = Modifier.clickable(onClick = dismiss).padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.clickable(onClick = dismiss).padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }
         }
@@ -203,13 +205,15 @@ private fun WeatherLine(w: Weather, onClick: () -> Unit) {
 
 @Composable
 private fun CardShell(onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    // See-through so the wallpaper (or the mode's color) shows behind it.
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color.White.copy(alpha = 0.12f))
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color.Black.copy(alpha = 0.34f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
             .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-            .padding(16.dp),
+            .padding(horizontal = 18.dp, vertical = 16.dp),
     ) { content() }
 }
 
@@ -237,8 +241,9 @@ private fun MusicStrip(np: MusicController.NowPlaying, music: MusicController, o
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color.White.copy(alpha = 0.12f))
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color.Black.copy(alpha = 0.34f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
             .clickable { music.open(onOpenApp) }
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -260,7 +265,7 @@ private fun MusicStrip(np: MusicController.NowPlaying, music: MusicController, o
 @Composable
 private fun IconButtonish(icon: Int, label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(40.dp).clip(RoundedCornerShape(50)).clickable(onClick = onClick),
+        Modifier.size(48.dp).clip(RoundedCornerShape(50)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Image(painterResource(icon), contentDescription = label, modifier = Modifier.size(24.dp))

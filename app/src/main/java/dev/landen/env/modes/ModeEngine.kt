@@ -26,7 +26,7 @@ enum class HomeCard(val title: String) {
 
 enum class RuleType(val title: String) {
     Time("Time and days"),
-    Calendar("Calendar event"),
+    Calendar("Calendar keywords"),
     Wifi("Wi-Fi network"),
     Location("Place"),
     Bluetooth("Bluetooth device"),
@@ -158,7 +158,9 @@ object ModeEngine {
 
     fun describe(r: Rule): String = when (r.type) {
         RuleType.Time -> "${daysText(r.days)} ${clock(r.startMinute)}–${clock(r.endMinute)}"
-        RuleType.Calendar -> "event \"${r.text.orEmpty()}\""
+        RuleType.Calendar -> r.text.orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }.let { words ->
+            if (words.isEmpty()) "during any timed calendar event" else "during an event named with " + words.joinToString(", ")
+        }
         RuleType.Wifi -> "on Wi-Fi ${r.text.orEmpty()}"
         RuleType.Location -> "near ${r.text?.ifBlank { null } ?: "a saved place"} (${r.radiusMeters} m)"
         RuleType.Bluetooth -> "connected to ${r.text.orEmpty()}"

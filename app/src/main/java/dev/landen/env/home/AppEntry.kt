@@ -11,6 +11,8 @@ data class AppEntry(
     val label: String,
     val packageName: String,
     val isWorkProfile: Boolean = false,
+    /** From Android's Private Space (only listed while it's unlocked). */
+    val isPrivate: Boolean = false,
 )
 
 object AppKey {

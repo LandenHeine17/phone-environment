@@ -26,6 +26,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import dev.landen.env.core.ui.rememberHaptics
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,7 +62,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.landen.env.core.AppContainer
 import dev.landen.env.core.SubScreen
+import dev.landen.env.extras.ExtrasStatus
 import dev.landen.env.home.AppEntry
+import dev.landen.env.looks.Backdrop
+import dev.landen.env.looks.ModeLook
 import dev.landen.env.notifications.model.Section
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -76,47 +84,83 @@ fun ModePickerSheet(container: AppContainer, onDismiss: () -> Unit, onEditModes:
     val active by container.modes.active.collectAsStateWithLifecycle()
     val modes by remember { container.modeRepository.observeModes().catch { emit(emptyList()) } }.collectAsStateWithLifecycle(emptyList())
     val safe by container.safeMode.on.collectAsStateWithLifecycle()
+    val haptics = rememberHaptics()
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
-            Text("Mode", style = MaterialTheme.typography.headlineSmall)
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Text("Pick a mode", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 8.dp))
             Text(
-                if (safe) "Safe mode is on, so modes are paused." else "Now: ${active.mode.name} (${active.reason})",
+                if (safe) "Safe mode is on, so modes are paused." else "${active.mode.name} is on now (${active.reason}).",
                 style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
-            Spacer(Modifier.height(16.dp))
-            PickRow("Automatic", null, selected = !active.manual) {
+            Spacer(Modifier.height(12.dp))
+            PickRow(
+                name = "Automatic",
+                detail = "Switches by your rules (time, calendar, Wi-Fi, place)",
+                color = null,
+                selected = !active.manual,
+                enabled = !safe,
+            ) {
+                haptics.confirm()
                 container.modes.choose(null)
                 onDismiss()
             }
-            modes.sortedByDescending { it.priority }.forEach { m ->
-                PickRow(m.name, Color(m.accent), selected = active.manual && active.mode.id == m.id) {
-                    container.modes.choose(m.id)
+            modes.sortedWith(compareByDescending<Mode> { it.priority }.thenBy { it.sortOrder }).forEach { m ->
+                PickRow(
+                    name = m.name,
+                    detail = ModeSummary.oneLine(m),
+                    color = Color(m.accent),
+                    selected = active.manual && active.mode.id == m.id,
+                    enabled = !safe,
+                ) {
+                    haptics.confirm()
+                    container.modes.choose(m)
                     onDismiss()
                 }
             }
             Text(
-                "A mode you pick stays until what's matching changes (a class ends, you leave a Wi-Fi network).",
+                "A mode you pick stays until what's matching changes, like a class ending or leaving a Wi-Fi network.",
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 8.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
             )
-            Spacer(Modifier.height(16.dp))
-            OutlinedButton(onClick = onEditModes, modifier = Modifier.fillMaxWidth()) { Text("Edit modes") }
+            OutlinedButton(onClick = onEditModes, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Edit modes") }
         }
     }
 }
 
 @Composable
-private fun PickRow(name: String, color: Color?, selected: Boolean, onClick: () -> Unit) {
+private fun PickRow(name: String, detail: String, color: Color?, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val tint = color ?: scheme.primary
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 4.dp),
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (selected) tint.copy(alpha = 0.18f) else scheme.surfaceContainerHigh)
+            .border(if (selected) 2.dp else 0.dp, if (selected) tint else Color.Transparent, RoundedCornerShape(20.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = onClick)
-        if (color != null) {
-            Box(Modifier.size(12.dp).clip(CircleShape).background(color))
-            Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).background(if (color != null) color else scheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Icon(Icons.Filled.Check, contentDescription = "On", tint = if (color != null) Color.Black else scheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
+            } else if (color == null) {
+                Icon(Icons.Filled.Refresh, contentDescription = null, tint = scheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
+            }
         }
-        Text(name, style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -197,6 +241,18 @@ fun ModeEditScreen(container: AppContainer, modeId: Long?, onBack: () -> Unit) {
     var addRuleMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var tempId by remember { mutableStateOf(-1L) }
+    var look by remember { mutableStateOf(ModeLook()) }
+    var photoUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var removePhoto by remember { mutableStateOf(false) }
+    val extrasStatus by container.extras.status.collectAsStateWithLifecycle()
+    val resolver = LocalContext.current.contentResolver
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            photoUri = uri
+            removePhoto = false
+            look = look.copy(backdrop = Backdrop.Photo)
+        }
+    }
 
     // Lives here (not in the rule dialog) so the answer still lands after the dialog closes.
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -218,6 +274,7 @@ fun ModeEditScreen(container: AppContainer, modeId: Long?, onBack: () -> Unit) {
                 sections.addAll(m.breakthrough)
                 cards.addAll(m.cards)
                 rules.addAll(container.modeRepository.rules().filter { it.modeId == m.id })
+                look = container.looks.get(m.id)
             } else {
                 name = "New mode"
                 sections.addAll(listOf(Section.People))
@@ -248,6 +305,14 @@ fun ModeEditScreen(container: AppContainer, modeId: Long?, onBack: () -> Unit) {
                 if (!mode.isDefault) rules.forEach { r ->
                     container.modeRepository.saveRule(r.copy(id = if (r.id < 0) 0 else r.id, modeId = id))
                 }
+                val pickedPhoto = photoUri
+                if (pickedPhoto != null) {
+                    if (!container.looks.savePhoto(id, pickedPhoto, resolver)) error = "Couldn't use that picture."
+                } else if (removePhoto) {
+                    container.looks.deletePhoto(id)
+                }
+                val hasPhoto = container.looks.photoFile(id).exists()
+                container.looks.set(id, if (look.backdrop == Backdrop.Photo && !hasPhoto) look.copy(backdrop = Backdrop.Tinted) else look)
                 container.modes.refreshSoon()
             }.onSuccess { onBack() }.onFailure { error = "Couldn't save (storage problem). Nothing changed." }
         }
@@ -273,6 +338,20 @@ fun ModeEditScreen(container: AppContainer, modeId: Long?, onBack: () -> Unit) {
                     )
                 }
             }
+
+            LookSection(
+                look = look,
+                accent = Color(accent),
+                hasPhoto = photoUri != null || (!removePhoto && original?.let { container.looks.photoFile(it.id).exists() } == true),
+                extrasOn = extrasStatus == ExtrasStatus.On,
+                onLook = { look = it },
+                onPickPhoto = { runCatching { photoPicker.launch("image/*") } },
+                onRemovePhoto = {
+                    photoUri = null
+                    removePhoto = true
+                    if (look.backdrop == Backdrop.Photo) look = look.copy(backdrop = Backdrop.Tinted)
+                },
+            )
 
             if (!isDefault) {
                 Heading("Priority: $priority")
@@ -440,6 +519,78 @@ fun ModeEditScreen(container: AppContainer, modeId: Long?, onBack: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LookSection(
+    look: ModeLook,
+    accent: Color,
+    hasPhoto: Boolean,
+    extrasOn: Boolean,
+    onLook: (ModeLook) -> Unit,
+    onPickPhoto: () -> Unit,
+    onRemovePhoto: () -> Unit,
+) {
+    Heading("Look on Home")
+    Text("What's behind Home while this mode is on.", style = MaterialTheme.typography.bodySmall)
+    Spacer(Modifier.height(8.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Backdrop.entries.forEach { b ->
+            FilterChip(
+                selected = look.backdrop == b,
+                onClick = { if (b == Backdrop.Photo && !hasPhoto) onPickPhoto() else onLook(look.copy(backdrop = b)) },
+                label = { Text(b.title) },
+            )
+        }
+    }
+    Text(look.backdrop.blurb, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+    if (look.backdrop == Backdrop.Photo || hasPhoto) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onPickPhoto) { Text(if (hasPhoto) "Change picture" else "Pick a picture") }
+            if (hasPhoto) TextButton(onClick = onRemovePhoto) { Text("Remove picture") }
+        }
+    }
+    // Small preview of the shade.
+    Box(
+        Modifier
+            .padding(top = 8.dp)
+            .fillMaxWidth()
+            .height(56.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(accent.copy(alpha = if (look.backdrop == Backdrop.Wallpaper) 0.15f else 0.6f), Color.Black.copy(alpha = 0.5f + look.dim / 2f)),
+                ),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("Shade ${(look.dim * 100).roundToInt()}%", color = Color.White, style = MaterialTheme.typography.labelLarge)
+    }
+    Slider(value = look.dim, onValueChange = { onLook(look.copy(dim = (it * 20).roundToInt() / 20f)) }, valueRange = 0f..0.8f)
+
+    Spacer(Modifier.height(4.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("Gray screen", style = MaterialTheme.typography.bodyLarge)
+            Text("Turns the whole phone gray while this mode is on. Less tempting to scroll.", style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = look.grayscale && extrasOn, onCheckedChange = { onLook(look.copy(grayscale = it)) }, enabled = extrasOn)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("Quiet status bar", style = MaterialTheme.typography.bodyLarge)
+            Text("Hides most status bar icons. Some Samsung builds ignore this.", style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = look.quietStatusBar && extrasOn, onCheckedChange = { onLook(look.copy(quietStatusBar = it)) }, enabled = extrasOn)
+    }
+    if (!extrasOn) {
+        Text(
+            "These two need the Shizuku extras. Turn them on in Settings → Setup → Optional extras.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
 @Composable
 private fun Heading(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp))
@@ -556,8 +707,43 @@ private fun RuleDialog(
                         Text("An end before the start runs past midnight. Same start and end = all day.", style = MaterialTheme.typography.bodySmall)
                     }
                     RuleType.Calendar -> {
-                        OutlinedTextField(value = r.text.orEmpty(), onValueChange = { r = r.copy(text = it) }, label = { Text("Words in the event title") }, modifier = Modifier.fillMaxWidth())
-                        Text("Separate with commas, like: CSCE, RAIK, lecture. Any one word matching a timed event happening now is enough. All-day events don't count. Only the calendars ticked in Settings → Home cards are checked (all of them if none are ticked).", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "This mode turns on while you're in a calendar event whose name contains one of these keywords.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = r.text.orEmpty(),
+                            onValueChange = { r = r.copy(text = it) },
+                            label = { Text("Calendar keywords") },
+                            placeholder = { Text("CSCE, Lecture, Lab") },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            "Example: with \"CSCE, Lecture, Lab\", an event named \"CSCE 156 Lecture\" turns this mode on for as long as it runs. " +
+                                "Separate keywords with commas; capital letters don't matter. All-day events don't count. " +
+                                "Only the calendars ticked in Settings → Home cards are checked (all of them if none are ticked).",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                        TextButton(onClick = {
+                            if (askIfNeeded(RuleType.Calendar)) return@TextButton
+                            scope.launch {
+                                val words = r.text.orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                                val now = runCatching {
+                                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { sensors.currentEvents(System.currentTimeMillis()) }
+                                }.getOrNull()
+                                hint = when {
+                                    now == null -> "Couldn't read your calendar just now."
+                                    now.isEmpty() -> "You have no timed event happening right now."
+                                    else -> {
+                                        val hit = now.firstOrNull { (title, _) -> words.isEmpty() || words.any { title.contains(it, ignoreCase = true) } }
+                                        if (hit != null) "Yes: \"${hit.first}\" is happening now, so this rule matches."
+                                        else "Happening now: " + now.joinToString(", ") { "\"${it.first}\"" } + ". None of them contain these keywords."
+                                    }
+                                }
+                            }
+                        }) { Text("Check what's happening now") }
                     }
                     RuleType.Wifi -> {
                         OutlinedTextField(value = r.text.orEmpty(), onValueChange = { r = r.copy(text = it) }, label = { Text("Wi-Fi network names") }, modifier = Modifier.fillMaxWidth())
@@ -600,7 +786,7 @@ private fun RuleDialog(
                         }) { Text("Add what's connected now") }
                     }
                 }
-                hint?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
+                hint?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
             }
         },
         confirmButton = {

@@ -4,32 +4,48 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.landen.env.BuildConfig
 import dev.landen.env.Screen
+import dev.landen.env.core.EnvSettings
+import dev.landen.env.core.ui.EnvIcons
+import dev.landen.env.core.ui.GroupDivider
+import dev.landen.env.core.ui.RowGroup
+import dev.landen.env.core.ui.SectionLabel
+import dev.landen.env.core.ui.SettingRow
+import dev.landen.env.core.ui.SwitchRow
 import dev.landen.env.update.UpdateState
 import dev.landen.env.update.settingsText
 
 /**
  * The gear at the top right of Home opens this (long-press on empty space too, or type
- * "settings" in search). Version, updates, modes, to-do, setup, Feed and card settings, backup,
- * developer tools, and the escape hatch back to One UI Home.
+ * "settings" in search). Version and updates first, then everything else in groups.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsSheet(
     updateState: UpdateState,
+    settings: EnvSettings,
+    onChangeSettings: ((EnvSettings) -> EnvSettings) -> Unit,
     onCheckForUpdates: () -> Unit,
     onInstallUpdate: () -> Unit,
     onOpen: (Screen) -> Unit,
@@ -41,43 +57,75 @@ fun SettingsSheet(
             Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp),
         ) {
             val variant = if (BuildConfig.DEBUG) "dev build" else "stable build"
-            Text("Phone Env", style = MaterialTheme.typography.headlineSmall)
-            Text("Version ${BuildConfig.VERSION_NAME} · $variant", style = MaterialTheme.typography.bodyMedium)
-
-            Spacer(Modifier.height(24.dp))
-            if (updateState is UpdateState.Available) {
-                Button(onClick = onInstallUpdate, modifier = Modifier.fillMaxWidth()) { Text("Install update") }
-            } else {
-                Button(onClick = onCheckForUpdates, modifier = Modifier.fillMaxWidth()) { Text("Check for updates") }
-            }
-            val status = updateState.settingsText()
-            if (status.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Text(status, style = MaterialTheme.typography.bodyMedium)
-            }
-
-            Spacer(Modifier.height(16.dp))
-            OutlinedButton(onClick = { onOpen(Screen.Modes) }, modifier = Modifier.fillMaxWidth()) { Text("Modes") }
-            OutlinedButton(onClick = { onOpen(Screen.Todo) }, modifier = Modifier.fillMaxWidth()) { Text("To-do") }
-            OutlinedButton(onClick = { onOpen(Screen.Setup) }, modifier = Modifier.fillMaxWidth()) { Text("Setup checklist") }
-            OutlinedButton(onClick = { onOpen(Screen.FeedSettings) }, modifier = Modifier.fillMaxWidth()) { Text("Feed settings") }
-            OutlinedButton(onClick = { onOpen(Screen.CardSettings) }, modifier = Modifier.fillMaxWidth()) { Text("Home cards") }
-            OutlinedButton(onClick = { onOpen(Screen.Backup) }, modifier = Modifier.fillMaxWidth()) { Text("Back up and restore") }
-            OutlinedButton(onClick = { onOpen(Screen.Developer) }, modifier = Modifier.fillMaxWidth()) { Text("Developer (samples, problem log, tests)") }
-
-            Spacer(Modifier.height(16.dp))
-            OutlinedButton(onClick = onSwitchHomeApp, modifier = Modifier.fillMaxWidth()) {
-                Text("Switch Home app (back to One UI Home)")
+            Column(Modifier.padding(horizontal = 24.dp)) {
+                Text("Phone Env", style = MaterialTheme.typography.headlineSmall)
+                Text("Version ${BuildConfig.VERSION_NAME} · $variant", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(16.dp))
+                if (updateState is UpdateState.Available) {
+                    Button(onClick = onInstallUpdate, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Install update") }
+                } else {
+                    Button(onClick = onCheckForUpdates, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Check for updates") }
+                }
+                val status = updateState.settingsText()
+                if (status.isNotEmpty()) {
+                    Text(status, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+                }
             }
 
-            Spacer(Modifier.height(24.dp))
+            SectionLabel("Your phone")
+            RowGroup {
+                SettingRow("Modes", subtitle = "What Home shows and when", icon = EnvIcons.Palette, onClick = { onOpen(Screen.Modes) })
+                GroupDivider()
+                SettingRow("To-do", icon = Icons.Filled.Check, onClick = { onOpen(Screen.Todo) })
+                GroupDivider()
+                SettingRow("Feed", subtitle = "Sections, quiet apps, quick replies", icon = Icons.Filled.Notifications, onClick = { onOpen(Screen.FeedSettings) })
+                GroupDivider()
+                SettingRow("Home cards", subtitle = "Weather, calendar, music", icon = Icons.Filled.Star, onClick = { onOpen(Screen.CardSettings) })
+            }
+
+            SectionLabel("Look and feel")
+            RowGroup {
+                SwitchRow(
+                    "Color everything by mode",
+                    checked = settings.modeTint,
+                    onCheckedChange = { on -> onChangeSettings { it.copy(modeTint = on) } },
+                    subtitle = "Buttons and highlights take the current mode's color",
+                    icon = EnvIcons.Palette,
+                )
+                GroupDivider()
+                SwitchRow(
+                    "Haptics",
+                    checked = settings.haptics,
+                    onCheckedChange = { on -> onChangeSettings { it.copy(haptics = on) } },
+                    subtitle = "Small vibrations for swipes and confirmations",
+                    icon = EnvIcons.Bolt,
+                )
+            }
+
+            SectionLabel("Setup and extras")
+            RowGroup {
+                SettingRow("Setup", subtitle = "Permissions, Feed handle, Gmail, Shizuku, Private Space", icon = Icons.Filled.Settings, onClick = { onOpen(Screen.Setup) })
+                GroupDivider()
+                SettingRow("Send feedback", subtitle = "Or swipe left on Home", icon = EnvIcons.Feedback, onClick = { onOpen(Screen.Feedback) })
+                GroupDivider()
+                SettingRow("Back up and restore", icon = Icons.Filled.Refresh, onClick = { onOpen(Screen.Backup) })
+                GroupDivider()
+                SettingRow("Developer", subtitle = "Samples, problem log, tests", icon = Icons.Filled.Info, onClick = { onOpen(Screen.Developer) })
+            }
+
+            SectionLabel("Escape hatch")
+            RowGroup {
+                SettingRow("Switch Home app", subtitle = "Go back to One UI Home", icon = Icons.Filled.Home, iconTint = MaterialTheme.colorScheme.error, onClick = onSwitchHomeApp)
+            }
+
             Text(
-                "Swipe up: search · Swipe down: Feed · Swipe right: To-do · Tap the mode name under the clock to switch modes",
+                "Swipe up: search · Swipe down: Feed · Swipe right: To-do · Swipe left: feedback · Tap the mode chip to switch modes",
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
             )
         }
     }

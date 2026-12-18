@@ -5,6 +5,11 @@ import dev.landen.env.cards.CalendarSource
 import dev.landen.env.cards.MusicController
 import dev.landen.env.cards.WeatherRepository
 import dev.landen.env.data.DbHolder
+import dev.landen.env.extras.ShizukuExtras
+import dev.landen.env.feedback.FeedbackStore
+import dev.landen.env.gmail.GmailClient
+import dev.landen.env.handle.EdgeHandle
+import dev.landen.env.looks.ModeLooksStore
 import dev.landen.env.data.EnvDatabase
 import dev.landen.env.modes.ModeController
 import dev.landen.env.modes.ModeRepository
@@ -44,7 +49,7 @@ class AppContainer(context: Context) {
     val ingestScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     val apps: LauncherAppRepository by lazy {
-        LauncherAppRepository(appContext, appScope).also { it.start() }
+        LauncherAppRepository(appContext, appScope) { settings.current.showPrivateSpace }.also { it.start() }
     }
 
     val icons: IconCache by lazy {
@@ -55,6 +60,14 @@ class AppContainer(context: Context) {
     val pins: PinStore by lazy { PinStore(appContext) }
 
     val updates: UpdateManager by lazy { UpdateManager(appContext, appScope) }
+
+    // --- M9: feedback, looks and the optional extras. None of these touch the database. ---
+
+    val feedback: FeedbackStore by lazy { FeedbackStore(appContext, appScope) }
+    val looks: ModeLooksStore by lazy { ModeLooksStore(appContext) }
+    val extras: ShizukuExtras by lazy { ShizukuExtras(appContext, appScope) }
+    val edgeHandle: EdgeHandle by lazy { EdgeHandle(appContext, settings, safeMode, appScope) }
+    val gmail: GmailClient by lazy { GmailClient(appContext, settings, appScope) }
 
     // --- M2/M3: notifications ---
 

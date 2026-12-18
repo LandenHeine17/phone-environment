@@ -50,7 +50,9 @@ jobs:
           fi
 
       - name: Unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
+        # One retry: Robolectric downloads an Android jar the first time and that download can flake.
+        # A real test failure fails both times.
+        run: ./gradlew --no-daemon testDebugUnitTest || { echo "Retrying once"; ./gradlew --no-daemon testDebugUnitTest; }
 
       - name: Build stable and dev APKs
         run: ./gradlew --no-daemon assembleRelease assembleDebug

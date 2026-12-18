@@ -73,23 +73,48 @@ If Home is broken or crashing:
 - **M0:** project setup, `.dev` debug build, CI builds + GitHub releases, in-app updater, no backups
   (`allowBackup=false` + `dataExtractionRules`), escape hatch.
 - **M1:** skeleton Home. Clock and date, pinned apps with real icons, search bar.
-  Swipe up for Search (filters as you type, Enter opens the top result, long-press to pin/unpin or
-  open App info). Swipe down for the Feed placeholder, swipe right for the To-do placeholder.
+  Swipe up for Search, swipe down for the Feed, swipe right for To-do (placeholder until M6).
   Back on Home does nothing; Home button always returns to Home. Apps open through Android's normal
-  launcher API, so app blockers like Lock Party still apply.
-  Home never touches a database on startup.
+  launcher API, so app blockers like Lock Party still apply. Home never touches a database on startup.
+- **M2:** notification capture. A `NotificationListenerService` copies each notification into plain
+  data, redacts sign-in codes first (4–8 digits near words like "code"/"verification" become
+  `[code]`), then saves it in Room on the phone. Denylisted apps (banks, authenticators, password
+  managers, wallets) are dropped before anything is saved. Raw log and sample injector under
+  Settings → Developer. Notification text never goes to logcat.
+- **M3:** the Feed. Per-app handlers (Messages, GroupMe, Snapchat, Instagram, Outlook, Gmail, Canvas,
+  plus a fallback), one row per conversation, sections People / School / Clubs & work / Updates /
+  Noise (Noise collapsed). Unread counts don't double-count re-posted messages. Long-press a row to
+  move it to another section (remembered) or make the app quiet. Swipe to dismiss; Dismissed list
+  can restore. Hide previews toggle. Codes show as their own card for 60 seconds (copy clears the
+  clipboard after 60 s); the digits are never saved.
+- **M4:** acting from the Feed. Quick reply (through the app's own reply action), the app's own
+  buttons (Mark as read, etc.), Open. Replies are handed to the app; the row says so, it doesn't
+  pretend to know it was delivered. "Take over the shade" is off by default, per app, and never
+  touches calls, alarms, emergency alerts, codes, system/Samsung apps or Lock Party. It turns
+  itself off if the app crashes or loses notification access.
+- **M5:** Home cards. Now card from your calendars (current/next event, nearest deadline, all-day
+  events), weather from Open-Meteo (rough location rounded to ~1 km, or a city you type), music
+  strip with play/pause/next/previous. Setup checklist (default Home, notification access, battery,
+  calendar, weather) and Home banners when something needs fixing.
 
-## Testing M1
+## Setup on the phone (M2+)
 
-- Set as default Home; pressing Home always returns to it.
-- Every installed app is in Search; install something new and it appears without a restart.
-- 2–3 letters finds the app you want.
-- Cold start (adb): `adb shell am start -W -n dev.landen.env/.MainActivity` → `TotalTime` under ~500 ms.
-  Test the stable build: debug Compose builds are much slower.
-- Smooth scrolling and swiping.
-- Samsung gesture check: with gesture navigation on, swipe-home and back work and look OK.
-- Lock Party check: apps it blocks are still blocked when opened from this Home.
-- Daily driver for 2+ days; jot annoyances in `NOTES.md`.
+Long-press Home → **Setup checklist**. It shows a ✓ for each:
+
+1. **Default Home app.** Without it, swiping up from the bottom in an app goes to One UI Home.
+2. **Notification access.** If the switch is greyed out ("Restricted setting"): App info → ⋮ →
+   **Allow restricted settings**, then try again. Sideloaded apps need this once.
+3. **Battery.** Allow the exemption, then Settings → Battery → Background usage limits →
+   **Never sleeping apps** → add Phone Env.
+4. **Calendar** (optional, for the Now card).
+5. **Weather location** (optional): rough location, or type a city in Home cards settings.
+
+## Lock Party
+
+Lock Party's notifications are shown as-is and never cleared. Open from the Feed goes through the
+app's own intent or the normal launcher, which Lock Party sees like any other launch. For apps you
+want fully walled off, mark them **quiet** (long-press a row, or Feed settings): no preview, no
+reply box, no buttons. The quiet list starts empty (your call).
 
 ## Layout
 
@@ -97,10 +122,14 @@ If Home is broken or crashing:
 app/src/main/java/dev/landen/env/
   core/       AppContainer (manual DI), theme
   home/       Home, Search, app list (LauncherApps), icons, pins (DataStore)
-  feed/       Feed placeholder (M2–M3)
+  notifications/  listener, extractor, Feed repository, actions; model/ (pure logic), handlers/
+  data/       Room database (raw log, Feed rows, messages)
+  feed/       Feed screen + view model, Dismissed list
+  cards/      Now card, calendar, weather, music, background workers
+  debug/      Raw log, sample injector (samples in assets/samples.json)
   todo/       To-do placeholder (M6)
   update/     GitHub release checker + installer
-  settings/   Settings sheet (version, updates, escape hatch)
+  settings/   Settings sheet, setup checklist, Feed / card / developer settings
 ```
 
 Full plan: see the build plan doc (M0–M9).

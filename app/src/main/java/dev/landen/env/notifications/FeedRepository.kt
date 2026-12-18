@@ -150,9 +150,9 @@ class FeedRepository(
                         time = m.time,
                         isSelf = m.isSelf,
                         textHash = Grouping.stableHash(m.text),
-                    ),
-                )
-            }
+                    )
+                },
+            )
         }
         IngestResult(true, draft.threadKey, id, hadCode, c, draft.passThrough)
     }

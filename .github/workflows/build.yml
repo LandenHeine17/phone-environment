@@ -68,6 +68,14 @@ jobs:
           "${BT}apksigner" verify --print-certs "out/phone-env-${CI_VERSION_CODE}.apk" | tee sig.txt
           echo "CERT_SHA256=$(grep -m1 'SHA-256 digest' sig.txt | awk '{print $NF}')" >> "$GITHUB_ENV"
 
+      - name: Upload Room schemas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: room-schemas
+          path: app/schemas/
+          if-no-files-found: ignore
+
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4

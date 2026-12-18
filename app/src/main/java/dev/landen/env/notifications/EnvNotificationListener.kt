@@ -1,0 +1,89 @@
+package dev.landen.env.notifications
+
+import android.content.ComponentName
+import android.content.Context
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import android.util.Log
+import dev.landen.env.EnvApp
+import dev.landen.env.notifications.model.TakeoverPolicy
+import kotlinx.coroutines.launch
+
+/**
+ * Sees every notification. Bound by the system (not a foreground service).
+ * Work happens on the container's single-file "ingest" dispatcher; this class only hands off.
+ */
+class EnvNotificationListener : NotificationListenerService() {
+
+    private val container get() = (application as EnvApp).container
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        val c = container
+        c.health.lastConnected = System.currentTimeMillis()
+        c.health.everGranted = true
+        c.listener = this
+        c.live.clear()
+        val active = runCatching { activeNotifications?.toList().orEmpty() }.getOrDefault(emptyList())
+        Log.i(TAG, "connected, ${active.size} active")
+        c.ingestScope.launch {
+            for (sbn in active) handle(sbn, source = "active")
+        }
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        val c = container
+        c.health.lastDisconnected = System.currentTimeMillis()
+        if (c.listener === this) c.listener = null
+        c.live.clear()
+        // Safety: takeover never runs blind.
+        c.settings.turnOffTakeoverNow("the notification listener disconnected")
+        Log.i(TAG, "disconnected, asking to rebind")
+        runCatching { requestRebind(componentName(this)) }
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        sbn ?: return
+        container.health.lastPost = System.currentTimeMillis()
+        container.ingestScope.launch { handle(sbn, source = "listener") }
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
+        sbn ?: return
+        val c = container
+        // We cleared it ourselves (takeover / dismiss): keep it live and unread, so open and reply
+        // can still try, and your Feed still shows it as new.
+        if (reason == REASON_LISTENER_CANCEL) return
+        c.live.remove(sbn.key)
+        // Your copy stays in the Feed; it's just marked read.
+        c.ingestScope.launch { c.feedRepository.markRemoved(sbn.key) }
+    }
+
+    private suspend fun handle(sbn: StatusBarNotification, source: String) {
+        val c = container
+        try {
+            val captured = c.extractor.extract(sbn)
+            val result = c.feedRepository.ingest(captured, source, pinCode = source == "listener")
+            if (result.captured == null) return // denylisted: nothing stored, not even in memory
+            c.live.put(sbn, result.threadKey)
+
+            // Take over the shade: only after the Room write succeeded, only for allowlisted apps.
+            if (result.stored && result.threadKey != null && !result.passThrough) {
+                val s = c.settings.current
+                val ctx = TakeoverPolicy.Context(s.takeoverEnabled, s.takeoverApps, c.lockPartyPackage(), packageName)
+                if (TakeoverPolicy.canDismiss(result.captured, result.hadCode, ctx)) {
+                    runCatching { cancelNotification(sbn.key) }
+                    result.feedItemId?.let { c.db.feed().markOriginalCleared(it) }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "capture failed for ${sbn.packageName}: ${e.javaClass.simpleName}")
+        }
+    }
+
+    companion object {
+        private const val TAG = "EnvListener"
+        fun componentName(context: Context) = ComponentName(context, EnvNotificationListener::class.java)
+    }
+}

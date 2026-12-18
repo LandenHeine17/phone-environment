@@ -1,10 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Only used to check this repo's GitHub releases for updates. Nothing from the phone is sent. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Lets the in-app updater hand a new APK to Android's installer (you still confirm it). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Now card: reads your calendars on the phone. Asked for in Setup, optional. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- Weather: rough location only (rounded to ~1 km before it's sent to Open-Meteo). Optional; you can type a city instead. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Lets Setup ask Samsung not to put the notification listener to sleep. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!-- Without this, LauncherApps results can come back filtered. -->
     <queries>
@@ -32,16 +39,44 @@
             android:excludeFromRecents="true"
             android:stateNotNeeded="true"
             android:resumeWhilePausing="true"
+            android:clearTaskOnLaunch="true"
             android:windowSoftInputMode="adjustResize"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection">
+            <!-- Home. Android sends Home button presses and swipe-up-to-home here once this is the default Home app. -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <!-- Also show up in the normal app list, so the .dev build can be opened without making it Home. -->
+            </intent-filter>
+            <!-- Also an icon in the normal app list, so the .dev build can be opened without making it Home. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Reads notifications for the Feed. Only Android can bind to it (the permission below). -->
+        <service
+            android:name=".notifications.EnvNotificationListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- WorkManager starts on demand (EnvApp is the Configuration.Provider), not at app start. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
 
         <receiver
             android:name=".update.InstallStatusReceiver"

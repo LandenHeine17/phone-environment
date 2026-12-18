@@ -1,0 +1,195 @@
+package dev.landen.env.notifications
+
+import android.util.Log
+import dev.landen.env.data.EnvDatabase
+import dev.landen.env.data.FeedItemEntity
+import dev.landen.env.data.FeedMessageEntity
+import dev.landen.env.data.RawNotificationEntity
+import dev.landen.env.notifications.model.Captured
+import dev.landen.env.notifications.model.CapturedJson
+import dev.landen.env.notifications.model.FeedMerge
+import dev.landen.env.notifications.model.Grouping
+import dev.landen.env.notifications.model.Pipeline
+import dev.landen.env.notifications.model.Section
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * Saves notifications: redact first, then the Raw log, then the Feed row.
+ * One notification at a time (a Mutex), so re-posts merge instead of racing.
+ * Logs package names and ids only, never text.
+ */
+class FeedRepository(
+    private val db: () -> EnvDatabase,
+    private val pipeline: Pipeline,
+    private val codes: CodeStore,
+) {
+    private val mutex = Mutex()
+
+    data class IngestResult(
+        val stored: Boolean,
+        val threadKey: String?,
+        val feedItemId: Long?,
+        val hadCode: Boolean,
+        /** The redacted copy (what was saved), for takeover checks. */
+        val captured: Captured?,
+        val passThrough: Boolean,
+    )
+
+    private val nothing = IngestResult(false, null, null, false, null, false)
+
+    /**
+     * @param source "listener", "active" or "sample".
+     * @param pinCode false when re-reading notifications that are already on the phone.
+     */
+    suspend fun ingest(raw: Captured, source: String, pinCode: Boolean = true): IngestResult = mutex.withLock {
+        // 1. Denylist + code redaction come first, before anything touches storage.
+        val prepared = pipeline.prepare(raw) ?: return nothing
+        val c = prepared.captured
+        val dao = db()
+
+        // 2. Dedupe (on reconnect, getActiveNotifications returns things we already have).
+        if (source != "sample" && dao.raw().countSame(c.key, c.postTime) > 0) {
+            val existing = existingThreadKey(c)
+            return IngestResult(false, existing, null, prepared.code != null || prepared.codeRedactedBySystem, c, false)
+        }
+
+        val hadCode = prepared.code != null || prepared.codeRedactedBySystem
+        if (hadCode && pinCode) codes.add(c.label, c.packageName, prepared.code, c.key)
+
+        // 3. Normalize: handler + sorting. Failures fall back to the default handler.
+        val normalized = runCatching { pipeline.normalize(prepared) }.getOrElse {
+            Log.w(TAG, "normalize failed for ${c.packageName}: ${it.javaClass.simpleName}")
+            Pipeline.Normalized(null, "pipeline: ${it.javaClass.simpleName}")
+        }
+        val draft = normalized.draft
+
+        dao.raw().insert(
+            RawNotificationEntity(
+                key = c.key,
+                packageName = c.packageName,
+                appLabel = c.appLabel,
+                postTime = c.postTime,
+                receivedAt = System.currentTimeMillis(),
+                title = c.title,
+                json = CapturedJson.encode(c).toString(),
+                hadCode = hadCode,
+                codeRedactedBySystem = prepared.codeRedactedBySystem,
+                handler = draft?.handler,
+                handlerError = normalized.handlerError,
+                source = source,
+                skippedFromFeed = draft == null,
+            ),
+        )
+        if (draft == null) return IngestResult(true, null, null, hadCode, c, false)
+
+        // 4. Merge into the Feed row.
+        val feed = dao.feed()
+        val existing = feed.byThread(draft.threadKey)
+        val merged = FeedMerge.merge(
+            existing?.let { FeedMerge.RowState(it.unreadCount, it.totalCount, it.latestTime, it.lastMessageTime, it.preview, it.title) },
+            draft,
+            c.postTime,
+        )
+        val s = merged.state
+        val id: Long
+        if (existing == null) {
+            id = feed.insert(
+                FeedItemEntity(
+                    threadKey = draft.threadKey,
+                    packageName = c.packageName,
+                    appLabel = c.label,
+                    section = draft.section.name,
+                    sender = draft.sender,
+                    conversationId = draft.conversationId,
+                    title = s.title,
+                    preview = s.preview,
+                    isConversation = draft.isConversation,
+                    isGroup = draft.isGroup,
+                    unreadCount = s.unreadCount,
+                    totalCount = s.totalCount,
+                    latestTime = s.latestTime,
+                    lastMessageTime = s.lastMessageTime,
+                    lastKey = c.key,
+                    passThrough = draft.passThrough,
+                    isSample = source == "sample",
+                    firstSeen = System.currentTimeMillis(),
+                ),
+            )
+        } else {
+            id = existing.id
+            val revived = merged.newMessages.any { !it.isSelf }
+            feed.update(
+                existing.copy(
+                    appLabel = c.label,
+                    section = draft.section.name,
+                    sender = draft.sender ?: existing.sender,
+                    title = s.title,
+                    preview = s.preview,
+                    isGroup = draft.isGroup || existing.isGroup,
+                    unreadCount = s.unreadCount,
+                    totalCount = s.totalCount,
+                    latestTime = s.latestTime,
+                    lastMessageTime = s.lastMessageTime,
+                    lastKey = c.key,
+                    passThrough = draft.passThrough,
+                    // A new message brings a dismissed conversation back.
+                    isDismissed = existing.isDismissed && !revived,
+                    dismissedAt = if (revived) null else existing.dismissedAt,
+                    originalCleared = existing.originalCleared && !revived,
+                ),
+            )
+        }
+        if (merged.newMessages.isNotEmpty()) {
+            feed.insertMessages(
+                merged.newMessages.map { m ->
+                    FeedMessageEntity(
+                        feedItemId = id,
+                        sender = if (m.isSelf) "You" else (m.sender ?: draft.sender ?: c.label),
+                        text = m.text,
+                        time = m.time,
+                        isSelf = m.isSelf,
+                        textHash = Grouping.stableHash(m.text),
+                    ),
+                )
+            }
+        }
+        IngestResult(true, draft.threadKey, id, hadCode, c, draft.passThrough)
+    }
+
+    /** Thread key for a notification we've already saved (used to rebuild the live map on reconnect). */
+    private fun existingThreadKey(c: Captured): String? = runCatching {
+        pipeline.prepare(c)?.let { pipeline.normalize(it).draft?.threadKey }
+    }.getOrNull()
+
+    suspend fun threadKeyFor(c: Captured): String? = mutex.withLock { existingThreadKey(c) }
+
+    suspend fun markRemoved(key: String) = runCatching { db().feed().markReadByKey(key) }
+
+    suspend fun resection(pkg: String, sender: String?, section: Section) =
+        db().feed().resection(pkg, sender, section.name)
+
+    suspend fun purgeAll() {
+        db().raw().deleteAll()
+        db().feed().deleteAll()
+        codes.clear()
+    }
+
+    suspend fun purgeRawLog() = db().raw().deleteAll()
+
+    suspend fun clearSamples() {
+        db().raw().deleteSamples()
+        db().feed().deleteSamples()
+    }
+
+    /** Raw log 7 days, Feed 30 days. */
+    suspend fun cleanup(now: Long = System.currentTimeMillis()) {
+        db().raw().deleteOlderThan(now - 7 * DAY)
+        db().feed().deleteOlderThan(now - 30 * DAY)
+    }
+
+    private companion object {
+        const val TAG = "EnvFeed"
+        const val DAY = 24 * 60 * 60_000L
+    }
+}

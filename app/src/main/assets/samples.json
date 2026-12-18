@@ -1,0 +1,157 @@
+[
+  {
+    "name": "Outlook: homework email",
+    "sample": {
+      "packageName": "com.microsoft.office.outlook",
+      "appLabel": "Outlook",
+      "category": "email",
+      "title": "Prof. Rivera",
+      "text": "HW3 posted",
+      "bigText": "HW3 posted\nHW3 is due Friday at 11:59pm. Submit it on Canvas.",
+      "subText": "student@example.edu",
+      "actions": [
+        {"title": "Archive", "hasRemoteInput": false},
+        {"title": "Reply", "hasRemoteInput": true, "semantic": 1}
+      ],
+      "hasContentIntent": true
+    }
+  },
+  {
+    "name": "GroupMe: club chat, 5 new messages",
+    "sample": {
+      "packageName": "com.groupme.android",
+      "appLabel": "GroupMe",
+      "category": "msg",
+      "title": "Robotics Club",
+      "conversationTitle": "Robotics Club",
+      "isGroupConversation": true,
+      "shortcutId": "gm-sample-club",
+      "messages": [
+        {"sender": "Avery", "text": "Meeting moved to 7", "time": -300000},
+        {"sender": "Jordan", "text": "Same room?", "time": -240000},
+        {"sender": "Avery", "text": "Yep, lab 2", "time": -180000},
+        {"sender": "Sam", "text": "I'll bring the batteries", "time": -120000},
+        {"sender": "Riley", "text": "See you there", "time": -60000}
+      ],
+      "actions": [{"title": "Reply", "hasRemoteInput": true, "semantic": 1}]
+    }
+  },
+  {
+    "name": "GroupMe: plain text style (Name: message)",
+    "sample": {
+      "packageName": "com.groupme.android",
+      "appLabel": "GroupMe",
+      "title": "Study Group",
+      "text": "Taylor: anyone have the notes from today?"
+    }
+  },
+  {
+    "name": "Instagram: like",
+    "sample": {"packageName": "com.instagram.android", "appLabel": "Instagram", "title": "Instagram", "text": "alex_k liked your photo."}
+  },
+  {
+    "name": "Instagram: follow",
+    "sample": {"packageName": "com.instagram.android", "appLabel": "Instagram", "title": "Instagram", "text": "sam.r started following you."}
+  },
+  {
+    "name": "Instagram: comment like",
+    "sample": {"packageName": "com.instagram.android", "appLabel": "Instagram", "title": "Instagram", "text": "jordan liked your comment: nice!"}
+  },
+  {
+    "name": "Instagram: DM",
+    "sample": {
+      "packageName": "com.instagram.android",
+      "appLabel": "Instagram",
+      "category": "msg",
+      "title": "riley",
+      "shortcutId": "ig-sample-thread",
+      "messages": [{"sender": "riley", "text": "did you see the game last night", "time": -30000}]
+    }
+  },
+  {
+    "name": "Snapchat: content-free chat",
+    "sample": {"packageName": "com.snapchat.android", "appLabel": "Snapchat", "title": "Casey", "text": "sent you a Chat"}
+  },
+  {
+    "name": "Snapchat: lol see you friday",
+    "sample": {
+      "packageName": "com.snapchat.android",
+      "appLabel": "Snapchat",
+      "category": "msg",
+      "title": "Casey",
+      "shortcutId": "snap-sample-casey",
+      "messages": [{"sender": "Casey", "text": "lol see you friday", "time": -10000}]
+    }
+  },
+  {
+    "name": "Messages: text from a friend",
+    "sample": {
+      "packageName": "com.samsung.android.messaging",
+      "appLabel": "Messages",
+      "category": "msg",
+      "title": "Morgan",
+      "shortcutId": "sms-sample-morgan",
+      "messages": [{"sender": "Morgan", "text": "Call me when you're out of class", "time": -20000}],
+      "actions": [{"title": "Reply", "hasRemoteInput": true, "semantic": 1}, {"title": "Mark as read", "hasRemoteInput": false, "semantic": 2}]
+    }
+  },
+  {
+    "name": "Sign-in code (SMS)",
+    "sample": {
+      "packageName": "com.google.android.apps.messaging",
+      "appLabel": "Messages",
+      "category": "msg",
+      "title": "22395",
+      "messages": [{"sender": "22395", "text": "Your Example verification code is 482913. Don't share it with anyone.", "time": -5000}]
+    }
+  },
+  {
+    "name": "Sign-in code hidden by Android",
+    "sample": {
+      "packageName": "com.google.android.apps.messaging",
+      "appLabel": "Messages",
+      "title": "22395",
+      "text": "Sensitive notification content hidden"
+    }
+  },
+  {
+    "name": "Canvas: assignment due",
+    "sample": {
+      "packageName": "com.instructure.candroid",
+      "appLabel": "Canvas",
+      "title": "Assignment due soon",
+      "text": "Lab 4: Linked Lists is due tomorrow at 11:59 PM"
+    }
+  },
+  {
+    "name": "Gmail: newsletter",
+    "sample": {
+      "packageName": "com.google.android.gm",
+      "appLabel": "Gmail",
+      "category": "email",
+      "title": "Example Store",
+      "text": "Your weekly deals are here",
+      "bigText": "Your weekly deals are here\n20% off everything this weekend only."
+    }
+  },
+  {
+    "name": "Missed call",
+    "sample": {
+      "packageName": "com.samsung.android.dialer",
+      "appLabel": "Phone",
+      "category": "missed_call",
+      "title": "Missed call",
+      "text": "Morgan"
+    }
+  },
+  {
+    "name": "Malformed (should not crash)",
+    "sample": {
+      "packageName": "com.groupme.android",
+      "flags": "not a number",
+      "messages": [{"sender": null}, {"text": ""}, 42],
+      "actions": "nope",
+      "textLines": [null, 5]
+    }
+  }
+]

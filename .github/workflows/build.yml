@@ -1,0 +1,88 @@
+name: Build and release APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks"
+              echo "SIGNING_STORE_PASSWORD=$STORE_PASSWORD"
+              echo "SIGNING_KEY_ALIAS=$KEY_ALIAS"
+              echo "SIGNING_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "SIGNED_WITH=release key" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No signing secrets set. Building with a temporary debug key, so this APK won't update in place."
+            echo "SIGNED_WITH=temporary debug key (add the signing secrets to fix)" >> "$GITHUB_ENV"
+          fi
+
+      - name: Unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Build stable and dev APKs
+        run: ./gradlew --no-daemon assembleRelease assembleDebug
+
+      - name: Collect APKs
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/phone-env-${CI_VERSION_CODE}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "out/phone-env-dev-${CI_VERSION_CODE}.apk"
+          ls -la out
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: app/build/reports/tests/
+
+      - name: Publish GitHub release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v0.1.${CI_VERSION_CODE}"
+          {
+            echo "Build ${CI_VERSION_CODE} from ${GITHUB_SHA::7}"
+            echo
+            git log -1 --pretty=%B
+            echo
+            echo "- phone-env-${CI_VERSION_CODE}.apk: stable build (your daily Home)"
+            echo "- phone-env-dev-${CI_VERSION_CODE}.apk: .dev build, installs next to stable"
+            echo
+            echo "Signed with: ${SIGNED_WITH}"
+          } > notes.md
+          gh release create "$TAG" out/*.apk --title "Build ${CI_VERSION_CODE}" --notes-file notes.md --target "$GITHUB_SHA"

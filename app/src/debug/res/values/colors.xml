@@ -1,0 +1,4 @@
+<resources>
+    <!-- Orange icon so the .dev build is easy to tell apart. -->
+    <color name="ic_launcher_background">#A34E00</color>
+</resources>

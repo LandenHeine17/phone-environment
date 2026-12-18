@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,11 +63,12 @@ fun HomeScreen(
     onTogglePin: (String) -> Unit,
     onAppInfo: (String) -> Unit,
 ) {
+    val openSettings by rememberUpdatedState(onOpenSettings)
     Box(
         Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.35f), Color.Transparent, Color.Black.copy(alpha = 0.45f))))
-            .pointerInput(Unit) { detectTapGestures(onLongPress = { onOpenSettings() }) }
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { openSettings() }) }
             .swipeGestures(onSwipeUp = onOpenSearch, onSwipeDown = onOpenFeed, onSwipeRight = onOpenTodo)
             .safeDrawingPadding()
             .padding(horizontal = 24.dp),

@@ -62,6 +62,12 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk "out/phone-env-dev-${CI_VERSION_CODE}.apk"
           ls -la out
 
+      - name: Check signature
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "${BT}apksigner" verify --print-certs "out/phone-env-${CI_VERSION_CODE}.apk" | tee sig.txt
+          echo "CERT_SHA256=$(grep -m1 'SHA-256 digest' sig.txt | awk '{print $NF}')" >> "$GITHUB_ENV"
+
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4
@@ -84,5 +90,6 @@ jobs:
             echo "- phone-env-dev-${CI_VERSION_CODE}.apk: .dev build, installs next to stable"
             echo
             echo "Signed with: ${SIGNED_WITH}"
+            echo "Certificate SHA-256: ${CERT_SHA256}"
           } > notes.md
           gh release create "$TAG" out/*.apk --title "Build ${CI_VERSION_CODE}" --notes-file notes.md --target "$GITHUB_SHA"

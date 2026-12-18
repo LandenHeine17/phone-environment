@@ -6,6 +6,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
@@ -21,7 +23,12 @@ fun Modifier.swipeGestures(
     onSwipeRight: (() -> Unit)? = null,
 ): Modifier {
     val threshold = with(LocalDensity.current) { 80.dp.toPx() }
-    return this.pointerInput(onSwipeUp, onSwipeDown, onSwipeLeft, onSwipeRight) {
+    // Latest callbacks without restarting the gesture detector on every recomposition.
+    val up by rememberUpdatedState(onSwipeUp)
+    val down by rememberUpdatedState(onSwipeDown)
+    val left by rememberUpdatedState(onSwipeLeft)
+    val right by rememberUpdatedState(onSwipeRight)
+    return this.pointerInput(threshold) {
         var total = Offset.Zero
         detectDragGestures(
             onDragStart = { total = Offset.Zero },
@@ -29,11 +36,11 @@ fun Modifier.swipeGestures(
             onDragEnd = {
                 val (dx, dy) = total
                 if (abs(dy) >= abs(dx)) {
-                    if (dy < -threshold) onSwipeUp?.invoke()
-                    else if (dy > threshold) onSwipeDown?.invoke()
+                    if (dy < -threshold) up?.invoke()
+                    else if (dy > threshold) down?.invoke()
                 } else {
-                    if (dx > threshold) onSwipeRight?.invoke()
-                    else if (dx < -threshold) onSwipeLeft?.invoke()
+                    if (dx > threshold) right?.invoke()
+                    else if (dx < -threshold) left?.invoke()
                 }
                 total = Offset.Zero
             },

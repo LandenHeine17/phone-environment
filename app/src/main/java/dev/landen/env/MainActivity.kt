@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenTodo = { screen = Screen.Todo },
                                 onOpenSettings = { settingsOpen = true },
                                 onUpdateBannerClick = { installIfAvailable(update) },
-                                onLaunch = ::launch,
+                                onLaunch = { key -> launch(key) },
                                 onTogglePin = viewModel::togglePin,
                                 onAppInfo = container.apps::openAppInfo,
                             )
@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
                             updateState = update,
                             onCheckForUpdates = { container.updates.check() },
                             onInstallUpdate = { installIfAvailable(update) },
-                            onSwitchHomeApp = ::openHomeAppSettings,
+                            onSwitchHomeApp = { openHomeAppSettings() },
                             onDismiss = { settingsOpen = false },
                         )
                     }

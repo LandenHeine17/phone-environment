@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -15,12 +17,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.landen.env.BuildConfig
+import dev.landen.env.Screen
 import dev.landen.env.update.UpdateState
 import dev.landen.env.update.settingsText
 
 /**
- * Long-press on Home opens this. Holds the version, the update button and the escape hatch
- * back to One UI Home.
+ * Long-press on Home opens this. Version, updates, the setup checklist, Feed and card settings,
+ * developer tools, and the escape hatch back to One UI Home.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -28,6 +31,7 @@ fun SettingsSheet(
     updateState: UpdateState,
     onCheckForUpdates: () -> Unit,
     onInstallUpdate: () -> Unit,
+    onOpen: (Screen) -> Unit,
     onSwitchHomeApp: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -35,6 +39,7 @@ fun SettingsSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp),
         ) {
@@ -53,6 +58,12 @@ fun SettingsSheet(
                 Spacer(Modifier.height(8.dp))
                 Text(status, style = MaterialTheme.typography.bodyMedium)
             }
+
+            Spacer(Modifier.height(16.dp))
+            OutlinedButton(onClick = { onOpen(Screen.Setup) }, modifier = Modifier.fillMaxWidth()) { Text("Setup checklist") }
+            OutlinedButton(onClick = { onOpen(Screen.FeedSettings) }, modifier = Modifier.fillMaxWidth()) { Text("Feed settings") }
+            OutlinedButton(onClick = { onOpen(Screen.CardSettings) }, modifier = Modifier.fillMaxWidth()) { Text("Home cards") }
+            OutlinedButton(onClick = { onOpen(Screen.Developer) }, modifier = Modifier.fillMaxWidth()) { Text("Developer (raw log, samples)") }
 
             Spacer(Modifier.height(16.dp))
             OutlinedButton(onClick = onSwitchHomeApp, modifier = Modifier.fillMaxWidth()) {

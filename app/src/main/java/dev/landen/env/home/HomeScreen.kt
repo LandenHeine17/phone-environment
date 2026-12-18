@@ -47,18 +47,18 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /**
- * Home: clock, pinned apps, search bar. Placeholder layout; the look is your call.
+ * Home: clock, banners, cards (weather, Now, music), pinned apps, search bar. Placeholder layout; the look is your call.
  * Gestures: swipe up = Search, swipe down = Feed, swipe right = To-do, long-press empty space = settings.
  */
 @Composable
 fun HomeScreen(
     state: HomeUiState,
-    updateBanner: String?,
+    banners: List<HomeBanner>,
+    cards: @Composable () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenFeed: () -> Unit,
     onOpenTodo: () -> Unit,
     onOpenSettings: () -> Unit,
-    onUpdateBannerClick: () -> Unit,
     onLaunch: (String) -> Unit,
     onTogglePin: (String) -> Unit,
     onAppInfo: (String) -> Unit,
@@ -76,19 +76,9 @@ fun HomeScreen(
         Column(Modifier.fillMaxSize()) {
             Spacer(Modifier.height(48.dp))
             Clock()
-            if (updateBanner != null) {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = updateBanner,
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.15f))
-                        .clickable(onClick = onUpdateBannerClick)
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                )
-            }
+            HomeBanners(banners)
+            Spacer(Modifier.height(12.dp))
+            cards()
             Spacer(Modifier.weight(1f))
 
             if (state.pinned.isEmpty()) {

@@ -106,6 +106,18 @@ fun FeedScreen(
                 }
             }
             state.error?.let { err -> item("error") { Banner(err, null) {} } }
+            if (state.paused) {
+                item("paused") {
+                    Banner(
+                        text = "Safe mode is on after repeated crashes, so the Feed has stopped collecting. Home still works.",
+                        button = "Turn the Feed back on",
+                        onClick = viewModel::resumeFromSafeMode,
+                    )
+                }
+            }
+            state.notice?.let { n ->
+                item("notice") { Text(n, color = MaterialTheme.colorScheme.primary, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) }
+            }
             items(state.codes, key = { "code-${it.id}" }) { code ->
                 CodeCard(code, onCopy = { viewModel.copyCode(code) }, onOpen = { viewModel.openCode(code) })
             }
@@ -141,6 +153,30 @@ fun FeedScreen(
                     }
                 }
             }
+            if (state.held.isNotEmpty()) {
+                item("held-header") {
+                    HeldHeader(state.held, state.modeName, expanded = state.heldExpanded, onClick = viewModel::toggleHeld)
+                }
+                if (state.heldExpanded) {
+                    items(state.held, key = { "held-${it.item.id}" }) { row ->
+                        SwipeRow(onDismiss = { viewModel.dismiss(row) }) {
+                            FeedRowView(
+                                row = row,
+                                hidePreviews = state.hidePreviews,
+                                expanded = state.expandedId == row.item.id,
+                                messages = if (state.expandedId == row.item.id) messages else emptyList(),
+                                reply = state.replies[row.item.id],
+                                onClick = { viewModel.toggleExpand(row.item) },
+                                onLongClick = { menuFor = row },
+                                onOpen = { viewModel.open(row) },
+                                onAction = { viewModel.runAction(row, it) },
+                                onReply = { viewModel.reply(row, it) },
+                                onClearReply = { viewModel.clearReplyStatus(row.item.id) },
+                            )
+                        }
+                    }
+                }
+            }
             item("footer") {
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = onOpenDismissed) { Text("Recently dismissed") }
@@ -157,6 +193,7 @@ fun FeedScreen(
             onMove = { section, wholeApp -> viewModel.moveTo(row.item, section, wholeApp); menuFor = null },
             onToggleQuiet = { viewModel.toggleQuiet(row.item.packageName); menuFor = null },
             onDismissRow = { viewModel.dismiss(row); menuFor = null },
+            onAddTodo = { viewModel.addToTodo(row); menuFor = null },
         )
     }
 }
@@ -230,6 +267,28 @@ private fun NoiseHeader(sec: FeedSection, expanded: Boolean, onClick: () -> Unit
     }
 }
 
+/** Each Feed row is its own rounded card, with a little space between rows. */
+private val RowShape = RoundedCornerShape(16.dp)
+private val RowColor = Color(0xFF1C1C21)
+private val RowColorOpen = Color(0xFF26262D)
+
+@Composable
+private fun HeldHeader(rows: List<FeedRow>, modeName: String?, expanded: Boolean, onClick: () -> Unit) {
+    val unread = rows.sumOf { it.item.unreadCount }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+    ) {
+        Text("HELD FOR LATER", color = Dim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+        Spacer(Modifier.width(8.dp))
+        val what = "${rows.size} while in ${modeName ?: "this mode"}" + if (unread > 0) " · $unread new" else ""
+        Text(what, color = Faint, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(if (expanded) "Hide" else "Show", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeRow(onDismiss: () -> Unit, content: @Composable () -> Unit) {
@@ -241,15 +300,22 @@ private fun SwipeRow(onDismiss: () -> Unit, content: @Composable () -> Unit) {
             } else false
         },
     )
-    SwipeToDismissBox(
-        state = state,
-        backgroundContent = {
-            Box(Modifier.fillMaxSize().padding(horizontal = 24.dp), contentAlignment = Alignment.CenterStart) {
-                Text("Dismiss", color = Dim)
-            }
-        },
-        content = { content() },
-    )
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        SwipeToDismissBox(
+            state = state,
+            backgroundContent = {
+                // Only drawn while you're actually swiping, so nothing shows through under the text.
+                if (state.dismissDirection != SwipeToDismissBoxValue.Settled) {
+                    val alignStart = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
+                    Box(
+                        Modifier.fillMaxSize().clip(RowShape).background(Color(0xFF5A1F1F)).padding(horizontal = 20.dp),
+                        contentAlignment = if (alignStart) Alignment.CenterStart else Alignment.CenterEnd,
+                    ) { Text("Dismiss", color = Color.White) }
+                }
+            },
+            content = { content() },
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
@@ -272,9 +338,10 @@ private fun FeedRowView(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = if (expanded) 0.6f else 0.01f))
+            .clip(RowShape)
+            .background(if (expanded) RowColorOpen else RowColor)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
             val key = row.iconKey
@@ -388,6 +455,7 @@ private fun RowMenu(
     onMove: (Section, Boolean) -> Unit,
     onToggleQuiet: () -> Unit,
     onDismissRow: () -> Unit,
+    onAddTodo: () -> Unit,
 ) {
     val item = row.item
     val who = item.sender ?: item.title
@@ -406,6 +474,7 @@ private fun RowMenu(
                 TextButton(onClick = onToggleQuiet) {
                     Text(if (row.quiet) "Stop keeping ${item.appLabel} quiet" else "Keep ${item.appLabel} quiet (no preview or reply)")
                 }
+                TextButton(onClick = onAddTodo) { Text("Add to To-do") }
                 TextButton(onClick = onDismissRow) { Text("Dismiss") }
             }
         },

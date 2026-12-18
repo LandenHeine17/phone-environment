@@ -1,0 +1,28 @@
+package dev.landen.env.home
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SearchShortcutTest {
+    @Test
+    fun settingsWordsOpenSettings() {
+        assertTrue(SearchShortcut.OpenSettings in SearchShortcut.forQuery("settings"))
+        assertTrue(SearchShortcut.OpenSettings in SearchShortcut.forQuery("sett"))
+        assertTrue(SearchShortcut.OpenSettings in SearchShortcut.forQuery("phone env"))
+        assertTrue(SearchShortcut.OpenModes in SearchShortcut.forQuery("modes"))
+    }
+
+    @Test
+    fun todoPrefixAddsATodo() {
+        assertEquals(listOf(SearchShortcut.AddTodo("buy milk tomorrow")), SearchShortcut.forQuery("todo buy milk tomorrow"))
+        assertEquals(listOf(SearchShortcut.AddTodo("email Dr. Lee")), SearchShortcut.forQuery("add: email Dr. Lee"))
+    }
+
+    @Test
+    fun appNamesDontTrigger() {
+        assertEquals(emptyList<SearchShortcut>(), SearchShortcut.forQuery("spotify"))
+        assertEquals(emptyList<SearchShortcut>(), SearchShortcut.forQuery("adobe"))
+        assertEquals(emptyList<SearchShortcut>(), SearchShortcut.forQuery("s"))
+    }
+}

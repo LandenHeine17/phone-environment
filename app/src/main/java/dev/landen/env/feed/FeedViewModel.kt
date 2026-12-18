@@ -8,6 +8,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.landen.env.core.AppContainer
+import dev.landen.env.core.EnvSettings
+import dev.landen.env.modes.ActiveMode
 import dev.landen.env.data.FeedItemEntity
 import dev.landen.env.data.FeedMessageEntity
 import dev.landen.env.notifications.CodeStore
@@ -21,6 +23,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -54,11 +58,20 @@ data class FeedUiState(
     val expandedId: Long? = null,
     val noiseExpanded: Boolean = false,
     val replies: Map<Long, ReplyStatus> = emptyMap(),
+    /** M7: rows from sections the current mode holds back, shown collapsed at the bottom. */
+    val held: List<FeedRow> = emptyList(),
+    val heldExpanded: Boolean = false,
+    val modeName: String? = null,
+    /** M8 safe mode: the Feed is paused. */
+    val paused: Boolean = false,
+    val notice: String? = null,
 )
 
 private data class Local(
     val expandedId: Long? = null,
     val noiseExpanded: Boolean = false,
+    val heldExpanded: Boolean = false,
+    val notice: String? = null,
     val replies: Map<Long, ReplyStatus> = emptyMap(),
     val error: String? = null,
     val accessOn: Boolean = true,
@@ -69,13 +82,19 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
 
     private val local = MutableStateFlow(Local(accessOn = accessEnabled()))
 
-    private val items = c.db.feed().observeVisible()
+    /** Opened off the main thread, only when the Feed is looked at. */
+    private val items = flow { emitAll(c.database().feed().observeVisible()) }
         .catch { e ->
             local.update { it.copy(error = "Couldn't open the Feed's storage (${e.javaClass.simpleName}). Home still works.") }
             emit(emptyList())
         }
 
-    val state: StateFlow<FeedUiState> = combine(items, c.settings.state, c.live.version, c.codes.codes, local) { list, s, _, codes, l ->
+    private data class Ctx(val settings: EnvSettings, val mode: ActiveMode, val paused: Boolean)
+
+    private val ctx = combine(c.settings.state, c.modes.active, c.safeMode.on) { s, m, p -> Ctx(s, m, p) }
+
+    val state: StateFlow<FeedUiState> = combine(items, ctx, c.live.version, c.codes.codes, local) { list, x, _, codes, l ->
+        val s = x.settings
         val iconKeys = c.apps.apps.value.groupBy { it.packageName }.mapValues { it.value.first().key }
         val rows = list.map { item ->
             val quiet = item.packageName in s.quietApps
@@ -86,11 +105,19 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
                 iconKey = iconKeys[item.packageName],
             )
         }
+        val breakthrough = x.mode.mode.breakthrough
+        fun sectionOf(r: FeedRow) = Section.parse(r.item.section) ?: Section.Updates
+        val (shown, held) = rows.partition { sectionOf(it) == Section.Noise || sectionOf(it) in breakthrough }
         val sections = Section.entries.mapNotNull { sec ->
-            val r = rows.filter { (Section.parse(it.item.section) ?: Section.Updates) == sec }
+            val r = shown.filter { sectionOf(it) == sec }
             if (r.isEmpty()) null else FeedSection(sec, r, r.sumOf { it.item.unreadCount })
         }
         FeedUiState(
+            held = held,
+            heldExpanded = l.heldExpanded,
+            modeName = x.mode.mode.name.takeIf { held.isNotEmpty() },
+            paused = x.paused,
+            notice = l.notice,
             loaded = true,
             error = l.error,
             sections = sections,
@@ -105,7 +132,7 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
 
     /** The open row's message history, newest last. */
     val messages: StateFlow<List<FeedMessageEntity>> = local.map { it.expandedId }
-        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else c.db.feed().observeMessages(id).map { it.reversed() } }
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else flow { emitAll(c.database().feed().observeMessages(id)) }.map { it.reversed() } }
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -117,14 +144,33 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
     fun toggleExpand(item: FeedItemEntity) {
         val open = local.value.expandedId != item.id
         local.update { it.copy(expandedId = if (open) item.id else null) }
-        if (open && item.unreadCount > 0) io { c.db.feed().markRead(item.id) }
+        if (open && item.unreadCount > 0) io { c.database().feed().markRead(item.id) }
     }
 
     fun toggleNoise() = local.update { it.copy(noiseExpanded = !it.noiseExpanded) }
 
+    fun toggleHeld() = local.update { it.copy(heldExpanded = !it.heldExpanded) }
+
+    fun resumeFromSafeMode() {
+        c.safeMode.set(false)
+        c.modes.refreshSoon()
+    }
+
+    /** Long-press menu: "Add to To-do". Quiet apps get a plain title (no preview text). */
+    fun addToTodo(row: FeedRow) {
+        val item = row.item
+        val title = if (row.quiet) "Check ${item.appLabel}" else listOf(item.title, item.preview).filter { it.isNotBlank() }.distinct().joinToString(": ").take(140)
+        viewModelScope.launch(Dispatchers.IO) {
+            val ok = runCatching { c.todos.addManual(title, item.id, item.packageName) }.getOrNull() != null
+            local.update { it.copy(notice = if (ok) "Added to To-do" else "Couldn't add that to To-do") }
+            kotlinx.coroutines.delay(3_000)
+            local.update { it.copy(notice = null) }
+        }
+    }
+
     fun open(row: FeedRow) {
         if (row.quiet) c.launchPackage(row.item.packageName) else c.actions.open(row.item)
-        io { c.db.feed().markRead(row.item.id) }
+        io { c.database().feed().markRead(row.item.id) }
     }
 
     fun reply(row: FeedRow, text: String) {
@@ -138,7 +184,7 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
             }
             local.update { it.copy(replies = it.replies + (id to status)) }
         }
-        io { c.db.feed().markRead(id) }
+        io { c.database().feed().markRead(id) }
     }
 
     fun clearReplyStatus(id: Long) = local.update { it.copy(replies = it.replies - id) }
@@ -146,21 +192,21 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
     fun runAction(row: FeedRow, index: Int) {
         if (row.quiet) return
         c.actions.runAction(row.item, index)
-        io { c.db.feed().markRead(row.item.id) }
+        io { c.database().feed().markRead(row.item.id) }
     }
 
     fun dismiss(row: FeedRow) {
         val item = row.item
         io {
-            c.db.feed().dismiss(item.id, System.currentTimeMillis())
+            c.database().feed().dismiss(item.id, System.currentTimeMillis())
             if (c.settings.current.clearOriginalOnDismiss &&
                 c.actions.clearOriginal(item, c.listener, c.lockPartyPackage())
-            ) c.db.feed().markOriginalCleared(item.id)
+            ) c.database().feed().markOriginalCleared(item.id)
         }
         if (local.value.expandedId == item.id) local.update { it.copy(expandedId = null) }
     }
 
-    fun markAllRead() = io { c.db.feed().markAllRead() }
+    fun markAllRead() = io { c.database().feed().markAllRead() }
 
     fun toggleHidePreviews() = c.settings.update { it.copy(hidePreviews = !it.hidePreviews) }
 

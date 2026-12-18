@@ -3,6 +3,8 @@ package dev.landen.env
 import android.app.Application
 import androidx.work.Configuration
 import dev.landen.env.core.AppContainer
+import dev.landen.env.core.ProblemLog
+import dev.landen.env.core.SafeModeStore
 import dev.landen.env.core.SettingsStore
 
 class EnvApp : Application(), Configuration.Provider {
@@ -14,8 +16,11 @@ class EnvApp : Application(), Configuration.Provider {
         // If the app crashes, "take over the shade" turns itself off before the process dies,
         // so a broken build can never leave notifications being cleared.
         val previous = Thread.getDefaultUncaughtExceptionHandler()
+        // M8: every crash is noted (class + line, never text), and 3 crashes in 2 minutes turn on safe mode.
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching { SettingsStore(this).turnOffTakeoverNow("the app crashed") }
+            runCatching { ProblemLog(this).add("crash (${thread.name})", error, sync = true) }
+            runCatching { SafeModeStore(this).recordCrash() }
             previous?.uncaughtException(thread, error)
         }
     }

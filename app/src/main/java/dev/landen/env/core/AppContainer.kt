@@ -4,7 +4,12 @@ import android.content.Context
 import dev.landen.env.cards.CalendarSource
 import dev.landen.env.cards.MusicController
 import dev.landen.env.cards.WeatherRepository
+import dev.landen.env.data.DbHolder
 import dev.landen.env.data.EnvDatabase
+import dev.landen.env.modes.ModeController
+import dev.landen.env.modes.ModeRepository
+import dev.landen.env.modes.ModeSensors
+import dev.landen.env.todo.TodoRepository
 import dev.landen.env.home.IconCache
 import dev.landen.env.home.LauncherAppRepository
 import dev.landen.env.home.PinStore
@@ -24,8 +29,9 @@ import kotlinx.coroutines.SupervisorJob
 
 /**
  * Everything the app shares, wired by hand. Everything is lazy: Home's startup path builds the
- * app list and pins only. The database opens the first time the Feed or the listener needs it,
- * so Home opens even if the database is broken.
+ * app list, pins and the cached mode only. The database opens (off the main thread, through
+ * [DbHolder]) the first time the Feed, To-do, modes or the listener need it, so Home opens even if
+ * the database is broken.
  */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -54,7 +60,14 @@ class AppContainer(context: Context) {
 
     val settings: SettingsStore by lazy { SettingsStore(appContext) }
     val health: ListenerHealth by lazy { ListenerHealth(appContext) }
-    val db: EnvDatabase by lazy { EnvDatabase.build(appContext) }
+    // --- M8: reliability ---
+    val problems: ProblemLog by lazy { ProblemLog(appContext) }
+    val safeMode: SafeModeStore by lazy { SafeModeStore(appContext) }
+    val devFlags: DevFlags by lazy { DevFlags(appContext) }
+    val dbHolder: DbHolder by lazy { DbHolder(appContext, problems, devFlags) }
+
+    /** The database, opened (and migrated) off the main thread. Throws [dev.landen.env.data.DbUnavailable] if it can't open. */
+    suspend fun database(): EnvDatabase = dbHolder.get()
     val extractor: NotificationExtractor by lazy { NotificationExtractor(appContext.packageManager) }
     val live: LiveNotifications by lazy { LiveNotifications() }
     val codes: CodeStore by lazy { CodeStore(appContext, appScope) }
@@ -68,7 +81,24 @@ class AppContainer(context: Context) {
         Pipeline(handlers, denylist = { settings.current.denylist }, userRules = { settings.current.userRules })
     }
 
-    val feedRepository: FeedRepository by lazy { FeedRepository({ db }, pipeline, codes) }
+    val feedRepository: FeedRepository by lazy {
+        FeedRepository(
+            db = ::database,
+            pipeline = pipeline,
+            codes = codes,
+            todos = todos,
+            skipTodos = { pkg -> safeMode.isOn || pkg in settings.current.quietApps || pkg == lockPartyPackage() },
+            problems = problems,
+        )
+    }
+
+    // --- M6: To-do ---
+    val todos: TodoRepository by lazy { TodoRepository(::database) }
+
+    // --- M7: Modes ---
+    val modeRepository: ModeRepository by lazy { ModeRepository(::database) }
+    val modeSensors: ModeSensors by lazy { ModeSensors(appContext, calendar) }
+    val modes: ModeController by lazy { ModeController(appContext, modeRepository, modeSensors, safeMode, problems, appScope) }
 
     // --- M4: acting on notifications ---
 
@@ -82,6 +112,20 @@ class AppContainer(context: Context) {
     val weather: WeatherRepository by lazy { WeatherRepository(appContext, settings) }
     val music: MusicController by lazy {
         MusicController(appContext, EnvNotificationListener.componentName(appContext))
+    }
+
+    /**
+     * Long-press pin/unpin on Home or Search while the active mode has its own pin list: changes
+     * that mode's list. Returns false when the mode uses your main pins.
+     */
+    suspend fun toggleModePin(key: String): Boolean {
+        val mode = modes.active.value.mode
+        val list = mode.pinnedApps ?: return false
+        if (mode.id <= 0) return false
+        val next = if (key in list) list - key else list + key
+        modeRepository.saveMode(mode.copy(pinnedApps = next))
+        modes.evaluate()
+        return true
     }
 
     /** Lock Party's package: set by hand, or found by its app name. */

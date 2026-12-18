@@ -1,16 +1,21 @@
 package dev.landen.env.notifications
 
 import android.util.Log
+import dev.landen.env.core.ProblemLog
 import dev.landen.env.data.EnvDatabase
 import dev.landen.env.data.FeedItemEntity
 import dev.landen.env.data.FeedMessageEntity
 import dev.landen.env.data.RawNotificationEntity
 import dev.landen.env.notifications.model.Captured
 import dev.landen.env.notifications.model.CapturedJson
+import dev.landen.env.notifications.model.CapturedMessage
+import dev.landen.env.notifications.model.FeedDraft
 import dev.landen.env.notifications.model.FeedMerge
 import dev.landen.env.notifications.model.Grouping
 import dev.landen.env.notifications.model.Pipeline
 import dev.landen.env.notifications.model.Section
+import dev.landen.env.todo.DetectInput
+import dev.landen.env.todo.TodoRepository
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -20,9 +25,13 @@ import kotlinx.coroutines.sync.withLock
  * Logs package names and ids only, never text.
  */
 class FeedRepository(
-    private val db: () -> EnvDatabase,
+    private val db: suspend () -> EnvDatabase,
     private val pipeline: Pipeline,
     private val codes: CodeStore,
+    private val todos: TodoRepository? = null,
+    /** Quiet apps, Lock Party and safe mode: no to-do suggestions from these. */
+    private val skipTodos: (String) -> Boolean = { false },
+    private val problems: ProblemLog? = null,
 ) {
     private val mutex = Mutex()
 
@@ -64,7 +73,7 @@ class FeedRepository(
         }
         val draft = normalized.draft
 
-        dao.raw().insert(
+        val rawId = dao.raw().insert(
             RawNotificationEntity(
                 key = c.key,
                 packageName = c.packageName,
@@ -154,7 +163,51 @@ class FeedRepository(
                 },
             )
         }
+        // 5. To-do suggestions. Never allowed to break saving: a failure is noted in the Raw log.
+        if (todos != null && merged.newMessages.isNotEmpty() && !draft.passThrough && !skipTodos(c.packageName)) {
+            runCatching { suggestTodos(c, draft, merged.newMessages, id) }.onFailure { e ->
+                Log.w(TAG, "to-do check failed for ${c.packageName}: ${e.javaClass.simpleName}")
+                problems?.add("to-do check (${c.packageName})", e)
+                runCatching { dao.raw().setHandlerError(rawId, "todo: ${e.javaClass.simpleName}") }
+            }
+        }
         IngestResult(true, draft.threadKey, id, hadCode, c, draft.passThrough)
+    }
+
+    private suspend fun suggestTodos(c: Captured, draft: FeedDraft, newMessages: List<CapturedMessage>, feedItemId: Long) {
+        val repo = todos ?: return
+        if (draft.isConversation) {
+            for (m in newMessages.filter { !it.isSelf }.takeLast(5)) {
+                repo.consider(
+                    DetectInput(
+                        packageName = c.packageName,
+                        appLabel = c.label,
+                        section = draft.section,
+                        sender = m.sender ?: draft.sender,
+                        title = draft.title,
+                        text = m.text,
+                        postTime = m.time.takeIf { it > 0 } ?: c.postTime,
+                        isConversation = true,
+                    ),
+                    feedItemId,
+                )
+            }
+        } else {
+            val body = c.bigText?.takeIf { it.isNotBlank() } ?: c.text ?: draft.preview
+            repo.consider(
+                DetectInput(
+                    packageName = c.packageName,
+                    appLabel = c.label,
+                    section = draft.section,
+                    sender = draft.sender,
+                    title = c.title ?: draft.title,
+                    text = body,
+                    postTime = c.postTime,
+                    isConversation = false,
+                ),
+                feedItemId,
+            )
+        }
     }
 
     /** Thread key for a notification we've already saved (used to rebuild the live map on reconnect). */
@@ -182,10 +235,11 @@ class FeedRepository(
         db().feed().deleteSamples()
     }
 
-    /** Raw log 7 days, Feed 30 days. */
+    /** Raw log 7 days, Feed 30 days, finished to-dos 30 days. */
     suspend fun cleanup(now: Long = System.currentTimeMillis()) {
         db().raw().deleteOlderThan(now - 7 * DAY)
         db().feed().deleteOlderThan(now - 30 * DAY)
+        runCatching { todos?.cleanup(now) }
     }
 
     private companion object {

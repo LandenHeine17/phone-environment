@@ -1,0 +1,44 @@
+package dev.landen.env.backup
+
+import dev.landen.env.modes.HomeCard
+import dev.landen.env.modes.Mode
+import dev.landen.env.modes.Rule
+import dev.landen.env.modes.RuleType
+import dev.landen.env.notifications.model.Section
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BackupFormatTest {
+    private val free = Mode(1, "Free", 0xFF8AB4F8, 0, null, emptySet(), Section.entries.toSet(), HomeCard.DEFAULT_ORDER, true)
+    private val klass = Mode(7, "Class", 0xFFF28B82, 40, listOf("a/b#0"), setOf("c/d#0"), setOf(Section.People, Section.School), listOf(HomeCard.Now, HomeCard.Todo), false, 2)
+    private val rules = listOf(
+        Rule(3, 7, RuleType.Time, days = setOf(1, 3, 5), startMinute = 600, endMinute = 650),
+        Rule(4, 7, RuleType.Location, text = "Library", lat = 40.8, lon = -96.7, radiusMeters = 300),
+    )
+
+    @Test
+    fun roundTrips() {
+        val todo = BackupTodo("Call mom Friday", 123L, false, false, 99L, null)
+        val text = BackupFormat.encode(Backup(listOf(free, klass), rules, listOf(todo)), 5L)
+        val back = BackupFormat.decode(text)
+        assertEquals(listOf(free, klass), back.modes)
+        assertEquals(rules.map { it.copy(id = 0) }, back.rules)
+        assertEquals(listOf(todo), back.todos)
+    }
+
+    @Test
+    fun rejectsOtherFiles() {
+        val e = runCatching { BackupFormat.decode("{\"hello\":1}") }.exceptionOrNull()
+        assertTrue(e is IllegalArgumentException)
+        assertTrue(runCatching { BackupFormat.decode("not json") }.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    @Test
+    fun dropsRulesForMissingModes() {
+        val text = BackupFormat.encode(Backup(listOf(free), rules, emptyList()), 5L)
+        assertEquals(0, BackupFormat.decode(text).rules.size)
+        assertNull(BackupFormat.decode(text).modes.single().pinnedApps)
+    }
+}

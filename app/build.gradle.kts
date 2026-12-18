@@ -80,7 +80,7 @@ android {
 }
 
 ksp {
-    // Room writes its schema here so changes show up in git (real migrations start in M8).
+    // Room writes its schema here. MigrationTest checks every upgrade against the real generated schema.
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
@@ -118,4 +118,6 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
     testImplementation(libs.org.json)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }

@@ -4,21 +4,78 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [RawNotificationEntity::class, FeedItemEntity::class, FeedMessageEntity::class, TodoEntity::class],
-    version = 1,
+    entities = [
+        RawNotificationEntity::class, FeedItemEntity::class, FeedMessageEntity::class,
+        TodoEntity::class, TodoPatternEntity::class, ModeEntity::class, RuleEntity::class,
+    ],
+    version = 2,
     exportSchema = true,
 )
 abstract class EnvDatabase : RoomDatabase() {
     abstract fun raw(): RawDao
     abstract fun feed(): FeedDao
+    abstract fun todos(): TodoDao
+    abstract fun modes(): ModeDao
 
     companion object {
-        /** Never opened on Home's startup path. Destructive migrations until M8 (wipes data on schema change). */
-        fun build(context: Context): EnvDatabase =
-            Room.databaseBuilder(context.applicationContext, EnvDatabase::class.java, "env.db")
-                .fallbackToDestructiveMigration(dropAllTables = true)
+        const val NAME = "env.db"
+
+        /**
+         * Real migrations from M8 on: updating keeps your Feed, to-dos and modes.
+         * Going back to an older build (downgrade) still wipes, because old code can't read new tables.
+         * Never opened on Home's startup path; DbHolder opens it off the main thread and recovers if it fails.
+         */
+        fun build(context: Context, name: String? = NAME): EnvDatabase {
+            val builder = if (name == null) {
+                Room.inMemoryDatabaseBuilder(context.applicationContext, EnvDatabase::class.java)
+            } else {
+                Room.databaseBuilder(context.applicationContext, EnvDatabase::class.java, name)
+            }
+            return builder
+                .addMigrations(*MIGRATIONS)
+                .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                 .build()
+        }
+
+        /**
+         * v1 (builds 1-5) to v2 (M6/M7): the old `todos` table was an unused sketch, so it's
+         * replaced; to-do patterns, modes and mode rules are new. The Feed tables don't change.
+         */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `todos`")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `todos` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, " +
+                        "`dueAt` INTEGER, `hasTime` INTEGER NOT NULL, `datePhrase` TEXT, `sourceFeedItemId` INTEGER, " +
+                        "`sourcePackage` TEXT, `patternKey` TEXT, `origin` TEXT NOT NULL, `status` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, `doneAt` INTEGER, `dedupeKey` TEXT NOT NULL)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_todos_status` ON `todos` (`status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_todos_dueAt` ON `todos` (`dueAt`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_todos_dedupeKey` ON `todos` (`dedupeKey`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `todo_patterns` (`patternKey` TEXT NOT NULL, `accepted` INTEGER NOT NULL, " +
+                        "`dismissed` INTEGER NOT NULL, PRIMARY KEY(`patternKey`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `modes` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                        "`accent` INTEGER NOT NULL, `priority` INTEGER NOT NULL, `pinnedApps` TEXT, `hiddenApps` TEXT NOT NULL, " +
+                        "`breakthrough` TEXT NOT NULL, `cards` TEXT NOT NULL, `isDefault` INTEGER NOT NULL, `sortOrder` INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `mode_rules` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `modeId` INTEGER NOT NULL, " +
+                        "`type` TEXT NOT NULL, `enabled` INTEGER NOT NULL, `days` TEXT NOT NULL, `startMinute` INTEGER NOT NULL, " +
+                        "`endMinute` INTEGER NOT NULL, `text` TEXT NOT NULL, `calendarId` INTEGER, `lat` REAL, `lon` REAL, " +
+                        "`radiusMeters` INTEGER NOT NULL, FOREIGN KEY(`modeId`) REFERENCES `modes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_mode_rules_modeId` ON `mode_rules` (`modeId`)")
+            }
+        }
+
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
     }
 }

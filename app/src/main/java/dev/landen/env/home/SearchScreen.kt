@@ -1,6 +1,9 @@
 package dev.landen.env.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +45,7 @@ fun SearchScreen(
     onLaunch: (String) -> Unit,
     onTogglePin: (String) -> Unit,
     onAppInfo: (String) -> Unit,
+    onShortcut: (SearchShortcut) -> Unit = {},
 ) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -76,7 +80,13 @@ fun SearchScreen(
                 imeAction = ImeAction.Go,
             ),
             keyboardActions = KeyboardActions(onGo = {
-                state.results.firstOrNull()?.let { onLaunch(it.key) }
+                val top = state.results.firstOrNull()
+                val shortcut = SearchShortcut.forQuery(state.query).firstOrNull()
+                when {
+                    shortcut is SearchShortcut.AddTodo -> onShortcut(shortcut)
+                    top != null -> onLaunch(top.key)
+                    shortcut != null -> onShortcut(shortcut)
+                }
             }),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = Color.White,
@@ -93,7 +103,23 @@ fun SearchScreen(
         )
         Spacer(Modifier.height(8.dp))
 
-        if (state.query.isNotEmpty() && state.results.isEmpty()) {
+        val shortcuts = remember(state.query) { SearchShortcut.forQuery(state.query) }
+        shortcuts.forEach { sc ->
+            Text(
+                sc.label,
+                color = Color.White,
+                fontSize = 16.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .clickable { onShortcut(sc) }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            )
+        }
+
+        if (state.query.isNotEmpty() && state.results.isEmpty() && shortcuts.isEmpty()) {
             Text("No apps match \"${state.query}\"", color = Color.White.copy(alpha = 0.7f), fontSize = 15.sp, modifier = Modifier.padding(8.dp))
         }
 
@@ -106,6 +132,33 @@ fun SearchScreen(
                     onTogglePin = { onTogglePin(app.key) },
                     onAppInfo = { onAppInfo(app.key) },
                 )
+            }
+        }
+    }
+}
+
+/** Extra rows above the apps: open settings, or add a to-do straight from search. */
+sealed class SearchShortcut(val label: String) {
+    data object OpenSettings : SearchShortcut("Phone Env settings")
+    data object OpenModes : SearchShortcut("Phone Env modes")
+    data class AddTodo(val text: String) : SearchShortcut("Add to-do: $text")
+
+    companion object {
+        private val SETTINGS_WORDS = listOf("settings", "phone env", "phoneenv", "developer", "setup")
+        private val MODE_WORDS = listOf("modes", "mode")
+        private val TODO_PREFIX = Regex("^(todo|to-do|add|remind me to)[:\\s]+(.+)$", RegexOption.IGNORE_CASE)
+
+        fun forQuery(raw: String): List<SearchShortcut> {
+            val q = raw.trim()
+            if (q.length < 2) return emptyList()
+            TODO_PREFIX.find(q)?.let { m ->
+                val text = m.groupValues[2].trim()
+                if (text.isNotEmpty()) return listOf(AddTodo(text))
+            }
+            val lower = q.lowercase()
+            return buildList {
+                if (SETTINGS_WORDS.any { it.startsWith(lower) || lower.startsWith(it) }) add(OpenSettings)
+                if (MODE_WORDS.any { it.startsWith(lower) && lower.length >= 3 || lower == it }) add(OpenModes)
             }
         }
     }

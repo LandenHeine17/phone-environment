@@ -30,6 +30,9 @@ interface RawDao {
     @Query("DELETE FROM raw_notifications")
     suspend fun deleteAll()
 
+    @Query("UPDATE raw_notifications SET handlerError = :error WHERE id = :id")
+    suspend fun setHandlerError(id: Long, error: String)
+
     @Query("DELETE FROM raw_notifications WHERE source = 'sample'")
     suspend fun deleteSamples()
 }
@@ -56,6 +59,9 @@ interface FeedDao {
 
     @Query("SELECT * FROM feed_items WHERE isDismissed = 1 ORDER BY dismissedAt DESC LIMIT 200")
     fun observeDismissed(): Flow<List<FeedItemEntity>>
+
+    @Query("SELECT * FROM feed_messages WHERE feedItemId = :id ORDER BY time DESC LIMIT :limit")
+    suspend fun recentMessages(id: Long, limit: Int = 5): List<FeedMessageEntity>
 
     @Query("SELECT * FROM feed_messages WHERE feedItemId = :id ORDER BY time DESC LIMIT :limit")
     fun observeMessages(id: Long, limit: Int = 30): Flow<List<FeedMessageEntity>>
@@ -89,4 +95,90 @@ interface FeedDao {
 
     @Query("DELETE FROM feed_items")
     suspend fun deleteAll()
+}
+
+@Dao
+interface TodoDao {
+    @Query("SELECT * FROM todos WHERE status != 'dismissed' ORDER BY CASE WHEN dueAt IS NULL THEN 1 ELSE 0 END, dueAt, createdAt DESC")
+    fun observeAll(): Flow<List<TodoEntity>>
+
+    @Query("SELECT * FROM todos WHERE status = 'active' ORDER BY CASE WHEN dueAt IS NULL THEN 1 ELSE 0 END, dueAt, createdAt DESC LIMIT :limit")
+    fun observeActive(limit: Int): Flow<List<TodoEntity>>
+
+    @Query("SELECT COUNT(*) FROM todos WHERE status = 'suggested'")
+    fun observeSuggestedCount(): Flow<Int>
+
+    @Query("SELECT * FROM todos WHERE id = :id")
+    suspend fun get(id: Long): TodoEntity?
+
+    @Query("SELECT * FROM todos WHERE dedupeKey = :key")
+    suspend fun byDedupeKey(key: String): TodoEntity?
+
+    @Query("SELECT * FROM todos")
+    suspend fun all(): List<TodoEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(todo: TodoEntity): Long
+
+    @Update
+    suspend fun update(todo: TodoEntity)
+
+    @Query("DELETE FROM todos WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    /** Done 30+ days ago and dismissed 30+ days ago go away (dismissed ones only stop repeats). */
+    @Query("DELETE FROM todos WHERE (status = 'done' AND doneAt < :before) OR (status = 'dismissed' AND createdAt < :before)")
+    suspend fun deleteOld(before: Long): Int
+
+    @Query("SELECT * FROM todo_patterns WHERE patternKey = :key")
+    suspend fun pattern(key: String): TodoPatternEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putPattern(p: TodoPatternEntity)
+}
+
+@Dao
+interface ModeDao {
+    @Query("SELECT * FROM modes ORDER BY sortOrder, id")
+    fun observeModes(): Flow<List<ModeEntity>>
+
+    @Query("SELECT * FROM mode_rules ORDER BY id")
+    fun observeRules(): Flow<List<RuleEntity>>
+
+    @Query("SELECT * FROM modes ORDER BY sortOrder, id")
+    suspend fun modes(): List<ModeEntity>
+
+    @Query("SELECT * FROM mode_rules ORDER BY id")
+    suspend fun rules(): List<RuleEntity>
+
+    @Query("SELECT COUNT(*) FROM modes")
+    suspend fun count(): Int
+
+    @Insert
+    suspend fun insertMode(mode: ModeEntity): Long
+
+    @Update
+    suspend fun updateMode(mode: ModeEntity)
+
+    /** Use ModeRepository.deleteMode, which also removes the rules (don't rely on SQLite foreign keys being on). */
+    @Query("DELETE FROM modes WHERE id = :id AND isDefault = 0")
+    suspend fun deleteModeRow(id: Long): Int
+
+    @Query("DELETE FROM mode_rules WHERE modeId = :modeId AND modeId IN (SELECT id FROM modes WHERE isDefault = 0)")
+    suspend fun deleteRulesForMode(modeId: Long)
+
+    @Insert
+    suspend fun insertRule(rule: RuleEntity): Long
+
+    @Update
+    suspend fun updateRule(rule: RuleEntity)
+
+    @Query("DELETE FROM mode_rules WHERE id = :id")
+    suspend fun deleteRule(id: Long)
+
+    @Query("DELETE FROM mode_rules")
+    suspend fun deleteAllRules()
+
+    @Query("DELETE FROM modes")
+    suspend fun deleteAllModes()
 }

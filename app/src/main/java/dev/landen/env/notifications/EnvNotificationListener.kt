@@ -62,6 +62,8 @@ class EnvNotificationListener : NotificationListenerService() {
 
     private suspend fun handle(sbn: StatusBarNotification, source: String) {
         val c = container
+        // Safe mode: stop processing so a crash here can't loop. Originals stay in the shade.
+        if (c.safeMode.isOn) return
         try {
             val captured = c.extractor.extract(sbn)
             val result = c.feedRepository.ingest(captured, source, pinCode = source == "listener")
@@ -74,11 +76,12 @@ class EnvNotificationListener : NotificationListenerService() {
                 val ctx = TakeoverPolicy.Context(s.takeoverEnabled, s.takeoverApps, c.lockPartyPackage(), packageName)
                 if (TakeoverPolicy.canDismiss(result.captured, result.hadCode, ctx)) {
                     runCatching { cancelNotification(sbn.key) }
-                    result.feedItemId?.let { c.db.feed().markOriginalCleared(it) }
+                    result.feedItemId?.let { c.database().feed().markOriginalCleared(it) }
                 }
             }
         } catch (e: Exception) {
             Log.w(TAG, "capture failed for ${sbn.packageName}: ${e.javaClass.simpleName}")
+            if (e !is dev.landen.env.data.DbUnavailable) runCatching { c.problems.add("capture (${sbn.packageName})", e) }
         }
     }
 

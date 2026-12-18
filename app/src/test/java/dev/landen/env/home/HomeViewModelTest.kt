@@ -104,4 +104,21 @@ class HomeViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test fun modePinsReplaceMainPinsAndHiddenAppsDropOff() = runTest {
+        val mode = MutableStateFlow(ModeHome())
+        val vm = HomeViewModel(
+            FakeApps(listOf(app("a", "Alpha"), app("b", "Bravo"), app("c", "Charlie"))),
+            FakePins(listOf("a", "b")),
+            modeHome = mode,
+        )
+        vm.state.test {
+            assertEquals(listOf("a", "b"), awaitUntil { it.pinned.size == 2 }.pinned.map { it.key })
+            mode.value = ModeHome(pinnedApps = listOf("c", "a"))
+            assertEquals(listOf("c", "a"), awaitUntil { it.pinned.firstOrNull()?.key == "c" }.pinned.map { it.key })
+            mode.value = ModeHome(pinnedApps = null, hiddenApps = setOf("b"))
+            assertEquals(listOf("a"), awaitUntil { it.pinned.size == 1 }.pinned.map { it.key })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 }

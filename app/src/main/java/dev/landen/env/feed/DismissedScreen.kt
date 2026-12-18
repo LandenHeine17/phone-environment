@@ -21,13 +21,14 @@ import dev.landen.env.core.AppContainer
 import dev.landen.env.core.SubScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.remember
 
 /** Rows you dismissed, and rows whose originals were cleared from the shade. Restore puts them back. */
 @Composable
 fun DismissedScreen(container: AppContainer, onBack: () -> Unit) {
-    val flow = remember { container.db.feed().observeDismissed().catch { emit(emptyList()) } }
+    val flow = remember { kotlinx.coroutines.flow.flow { emitAll(container.database().feed().observeDismissed()) }.catch { emit(emptyList()) } }
     val items by flow.collectAsStateWithLifecycle(emptyList())
     val scope = rememberCoroutineScope()
     SubScreen("Recently dismissed", onBack) {
@@ -46,7 +47,7 @@ fun DismissedScreen(container: AppContainer, onBack: () -> Unit) {
                         }
                         Text(note, style = MaterialTheme.typography.bodySmall)
                     }
-                    TextButton(onClick = { scope.launch(Dispatchers.IO) { runCatching { container.db.feed().restore(item.id) } } }) {
+                    TextButton(onClick = { scope.launch(Dispatchers.IO) { runCatching { container.database().feed().restore(item.id) } } }) {
                         Text("Restore")
                     }
                 }

@@ -22,7 +22,8 @@ import dev.landen.env.update.UpdateState
 import dev.landen.env.update.settingsText
 
 /**
- * Long-press on Home opens this. Version, updates, the setup checklist, Feed and card settings,
+ * The gear at the top right of Home opens this (long-press on empty space too, or type
+ * "settings" in search). Version, updates, modes, to-do, setup, Feed and card settings, backup,
  * developer tools, and the escape hatch back to One UI Home.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,10 +61,13 @@ fun SettingsSheet(
             }
 
             Spacer(Modifier.height(16.dp))
+            OutlinedButton(onClick = { onOpen(Screen.Modes) }, modifier = Modifier.fillMaxWidth()) { Text("Modes") }
+            OutlinedButton(onClick = { onOpen(Screen.Todo) }, modifier = Modifier.fillMaxWidth()) { Text("To-do") }
             OutlinedButton(onClick = { onOpen(Screen.Setup) }, modifier = Modifier.fillMaxWidth()) { Text("Setup checklist") }
             OutlinedButton(onClick = { onOpen(Screen.FeedSettings) }, modifier = Modifier.fillMaxWidth()) { Text("Feed settings") }
             OutlinedButton(onClick = { onOpen(Screen.CardSettings) }, modifier = Modifier.fillMaxWidth()) { Text("Home cards") }
-            OutlinedButton(onClick = { onOpen(Screen.Developer) }, modifier = Modifier.fillMaxWidth()) { Text("Developer (raw log, samples)") }
+            OutlinedButton(onClick = { onOpen(Screen.Backup) }, modifier = Modifier.fillMaxWidth()) { Text("Back up and restore") }
+            OutlinedButton(onClick = { onOpen(Screen.Developer) }, modifier = Modifier.fillMaxWidth()) { Text("Developer (samples, problem log, tests)") }
 
             Spacer(Modifier.height(16.dp))
             OutlinedButton(onClick = onSwitchHomeApp, modifier = Modifier.fillMaxWidth()) {
@@ -72,7 +76,7 @@ fun SettingsSheet(
 
             Spacer(Modifier.height(24.dp))
             Text(
-                "Swipe up: search · Swipe down: Feed · Swipe right: To-do",
+                "Swipe up: search · Swipe down: Feed · Swipe right: To-do · Tap the mode name under the clock to switch modes",
                 style = MaterialTheme.typography.bodySmall,
             )
         }

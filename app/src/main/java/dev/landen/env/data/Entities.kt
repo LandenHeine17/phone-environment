@@ -14,8 +14,11 @@ import androidx.room.PrimaryKey
  *        |
  *   FeedMessage      the messages inside a row (chat history, the email body)
  *
- *   Todo             M6. Links back to a FeedItem.
- *   Mode, Rule       M7. Not created yet; destructive migrations until M8 make adding them free.
+ *   Todo             M6. Links back to a FeedItem (no foreign key: the Feed cleans up after 30 days).
+ *   TodoPattern      M6. Keep/dismiss counts per app + task word.
+ *   Mode, Rule       M7. Rules cascade-delete with their mode.
+ *
+ * Schema changes need a Migration in EnvDatabase (M8). Never bump the version without one.
  */
 @Entity(
     tableName = "raw_notifications",
@@ -86,15 +89,80 @@ data class FeedMessageEntity(
     val textHash: String,
 )
 
-/** Sketch for M6 (To-do). Not used yet. */
-@Entity(tableName = "todos", indices = [Index("status")])
+/**
+ * M6. One to-do. Suggested ones come from notifications and wait for a check or an X;
+ * Canvas due dates are added straight to Active. dedupeKey stops the same task being suggested twice.
+ */
+@Entity(
+    tableName = "todos",
+    indices = [Index("status"), Index("dueAt"), Index(value = ["dedupeKey"], unique = true)],
+)
 data class TodoEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
     val dueAt: Long?,
+    val hasTime: Boolean,
+    /** The words the date came from ("Friday 11:59pm"), shown next to the date. */
     val datePhrase: String?,
     val sourceFeedItemId: Long?,
+    val sourcePackage: String?,
+    /** "pkg|word" for learning which suggestions you keep or dismiss. */
+    val patternKey: String?,
+    /** manual / suggested / canvas */
+    val origin: String,
     /** suggested / active / done / dismissed */
     val status: String,
     val createdAt: Long,
+    val doneAt: Long?,
+    val dedupeKey: String,
+)
+
+/** M6. How often you kept or dismissed suggestions of one kind (app + task word). */
+@Entity(tableName = "todo_patterns")
+data class TodoPatternEntity(
+    @PrimaryKey val patternKey: String,
+    val accepted: Int,
+    val dismissed: Int,
+)
+
+/** M7. A mode (Class, Build...). Lists are stored as newline/comma text. */
+@Entity(tableName = "modes")
+data class ModeEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val accent: Long,
+    val priority: Int,
+    /** Newline-separated app keys; null = use your main pins. */
+    val pinnedApps: String?,
+    /** Newline-separated app keys hidden from Home (still in Search). */
+    val hiddenApps: String,
+    /** Comma-separated Feed sections that break through; the rest wait under "Held for later". */
+    val breakthrough: String,
+    /** Comma-separated Home cards, in order. */
+    val cards: String,
+    val isDefault: Boolean,
+    val sortOrder: Int,
+)
+
+/** M7. A rule that turns a mode on: time, calendar, Wi-Fi, place or Bluetooth device. */
+@Entity(
+    tableName = "mode_rules",
+    foreignKeys = [ForeignKey(entity = ModeEntity::class, parentColumns = ["id"], childColumns = ["modeId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("modeId")],
+)
+data class RuleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val modeId: Long,
+    /** Time / Calendar / Wifi / Location / Bluetooth */
+    val type: String,
+    val enabled: Boolean,
+    /** Comma-separated ISO days (1 = Monday); empty = every day. */
+    val days: String,
+    val startMinute: Int,
+    val endMinute: Int,
+    val text: String,
+    val calendarId: Long?,
+    val lat: Double?,
+    val lon: Double?,
+    val radiusMeters: Int,
 )

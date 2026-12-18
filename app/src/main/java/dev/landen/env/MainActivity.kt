@@ -1,5 +1,6 @@
 package dev.landen.env
 
+import android.Manifest
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
@@ -24,9 +25,14 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import dev.landen.env.backup.BackupScreen
 import dev.landen.env.cards.Schedules
 import dev.landen.env.core.EnvSettings
 import dev.landen.env.core.theme.EnvTheme
@@ -41,6 +47,12 @@ import dev.landen.env.home.HomeScreen
 import dev.landen.env.home.HomeViewModel
 import dev.landen.env.home.LocalIconCache
 import dev.landen.env.home.SearchScreen
+import dev.landen.env.home.SearchShortcut
+import dev.landen.env.modes.ModeEditScreen
+import dev.landen.env.modes.ModePickerSheet
+import dev.landen.env.modes.ModesScreen
+import dev.landen.env.modes.Rule
+import dev.landen.env.modes.RuleType
 import dev.landen.env.notifications.EnvNotificationListener
 import dev.landen.env.settings.CardSettingsScreen
 import dev.landen.env.settings.DeveloperScreen
@@ -50,10 +62,14 @@ import dev.landen.env.settings.SetupScreen
 import dev.landen.env.settings.SystemChecks
 import dev.landen.env.settings.startSafely
 import dev.landen.env.todo.TodoScreen
+import dev.landen.env.todo.TodoViewModel
 import dev.landen.env.update.UpdateState
 import dev.landen.env.update.homeBanner
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What Home knows about the phone's setup, re-read on every resume. */
 private data class SystemState(
@@ -61,23 +77,43 @@ private data class SystemState(
     val notificationAccess: Boolean = true,
     val everGranted: Boolean = false,
     val listenerDownLong: Boolean = false,
+    val batteryExempt: Boolean = true,
+    val fineLocation: Boolean = true,
+    val bluetooth: Boolean = true,
+    val calendar: Boolean = true,
+    val locationOn: Boolean = true,
 )
 
 /**
  * The one activity. It's the HOME activity, so pressing Home always lands here.
  * Back on Home does nothing; back anywhere else goes up one level.
+ *
+ * Nothing here waits on the database: Home draws from the app list and small prefs files, and
+ * everything that needs storage is wrapped so a broken database only hides that one part.
  */
 class MainActivity : ComponentActivity() {
 
     private val container get() = (application as EnvApp).container
     private val viewModel: HomeViewModel by viewModels { HomeViewModel.factory(container) }
     private val feedViewModel: FeedViewModel by viewModels { FeedViewModel.factory(container, applicationContext) }
+    private val todoViewModel: TodoViewModel by viewModels { TodoViewModel.factory(container) }
 
     private var screen by mutableStateOf(Screen.Home)
     private var settingsOpen by mutableStateOf(false)
+    private var modePickerOpen by mutableStateOf(false)
+    private var editingModeId by mutableStateOf<Long?>(null)
     private var system by mutableStateOf(SystemState())
 
+    private val bannerPrefs by lazy { getSharedPreferences("home_banners", MODE_PRIVATE) }
+    private var batteryBannerDismissed by mutableStateOf(false)
+
     private val homeRoleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { refreshSystem() }
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        // Android stops showing the prompt after two "Don't allow"s, so fall back to the app's settings page.
+        if (result.isNotEmpty() && result.values.any { !it }) startSafely(SystemChecks.appInfoIntent(this))
+        refreshSystem()
+        container.modes.refreshSoon()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,6 +121,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
+        batteryBannerDismissed = bannerPrefs.getBoolean("battery_dismissed", false)
 
         setContent {
             EnvTheme {
@@ -92,6 +129,12 @@ class MainActivity : ComponentActivity() {
                     val state by viewModel.state.collectAsStateWithLifecycle()
                     val update by container.updates.state.collectAsStateWithLifecycle()
                     val settings by container.settings.state.collectAsStateWithLifecycle()
+                    val active by container.modes.active.collectAsStateWithLifecycle()
+                    val safeMode by container.safeMode.on.collectAsStateWithLifecycle()
+                    val dbReset by container.dbHolder.wasReset.collectAsStateWithLifecycle()
+                    val dbDown by container.dbHolder.unavailable.collectAsStateWithLifecycle()
+                    val rules by remember { container.modeRepository.observeRules().catch { emit(emptyList()) } }
+                        .collectAsStateWithLifecycle(emptyList())
 
                     BackHandler(enabled = true) {
                         if (screen != Screen.Home) screen = screen.parent
@@ -107,13 +150,18 @@ class MainActivity : ComponentActivity() {
                         when (current) {
                             Screen.Home -> HomeScreen(
                                 state = state,
-                                banners = banners(update, settings, system),
+                                banners = banners(update, settings, system, safeMode, dbReset, dbDown, rules),
                                 cards = {
-                                    HomeCards(
-                                        container = container,
-                                        onOpenCardSettings = { screen = Screen.CardSettings },
-                                        onOpenSetup = { screen = Screen.Setup },
-                                    )
+                                    // Safe mode: plain Home, no cards.
+                                    if (!safeMode) {
+                                        HomeCards(
+                                            container = container,
+                                            onOpenCardSettings = { screen = Screen.CardSettings },
+                                            onOpenSetup = { screen = Screen.Setup },
+                                            order = active.mode.cards,
+                                            onOpenTodo = { screen = Screen.Todo },
+                                        )
+                                    }
                                 },
                                 onOpenSearch = { screen = Screen.Search },
                                 onOpenFeed = { screen = Screen.Feed },
@@ -122,6 +170,8 @@ class MainActivity : ComponentActivity() {
                                 onLaunch = { key -> launch(key) },
                                 onTogglePin = viewModel::togglePin,
                                 onAppInfo = container.apps::openAppInfo,
+                                mode = active,
+                                onOpenModePicker = { modePickerOpen = true },
                             )
                             Screen.Search -> SearchScreen(
                                 state = state,
@@ -132,6 +182,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onTogglePin = viewModel::togglePin,
                                 onAppInfo = container.apps::openAppInfo,
+                                onShortcut = { shortcut -> onSearchShortcut(shortcut) },
                             )
                             Screen.Feed -> FeedScreen(
                                 viewModel = feedViewModel,
@@ -139,7 +190,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenDismissed = { screen = Screen.Dismissed },
                                 onOpenAccessSettings = { screen = Screen.Setup },
                             )
-                            Screen.Todo -> TodoScreen(onClose = back)
+                            Screen.Todo -> TodoScreen(viewModel = todoViewModel, onClose = back)
                             Screen.Dismissed -> DismissedScreen(container, onBack = back)
                             Screen.Setup -> SetupScreen(container, onBack = back, onOpenCardSettings = { screen = Screen.CardSettings })
                             Screen.FeedSettings -> FeedSettingsScreen(container, onBack = back)
@@ -152,6 +203,12 @@ class MainActivity : ComponentActivity() {
                             )
                             Screen.RawLog -> RawLogScreen(container, onBack = back)
                             Screen.Injector -> InjectorScreen(container, onBack = back)
+                            Screen.Modes -> ModesScreen(container, onBack = back, onEdit = { id ->
+                                editingModeId = id
+                                screen = Screen.ModeEdit
+                            })
+                            Screen.ModeEdit -> ModeEditScreen(container, editingModeId, onBack = back)
+                            Screen.Backup -> BackupScreen(container, onBack = back)
                         }
                     }
 
@@ -168,6 +225,17 @@ class MainActivity : ComponentActivity() {
                             onDismiss = { settingsOpen = false },
                         )
                     }
+
+                    if (modePickerOpen) {
+                        ModePickerSheet(
+                            container = container,
+                            onDismiss = { modePickerOpen = false },
+                            onEditModes = {
+                                modePickerOpen = false
+                                screen = Screen.Modes
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -177,6 +245,17 @@ class MainActivity : ComponentActivity() {
             delay(5_000)
             runCatching { Schedules.ensure(applicationContext) }
         }
+
+        // Modes: checked when Home comes up and once a minute while the app is on screen. Nothing
+        // runs in the background for modes, so they cost no battery while the phone is in your pocket.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    withContext(Dispatchers.Default) { runCatching { container.modes.evaluate() } }
+                    delay(60_000)
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -185,6 +264,7 @@ class MainActivity : ComponentActivity() {
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             screen = Screen.Home
             settingsOpen = false
+            modePickerOpen = false
         }
     }
 
@@ -208,6 +288,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun onSearchShortcut(shortcut: SearchShortcut) {
+        when (shortcut) {
+            SearchShortcut.OpenSettings -> {
+                screen = Screen.Home
+                settingsOpen = true
+            }
+            SearchShortcut.OpenModes -> screen = Screen.Modes
+            is SearchShortcut.AddTodo -> {
+                container.appScope.launch { runCatching { container.todos.addManual(shortcut.text) } }
+                screen = Screen.Todo
+            }
+        }
+    }
+
     private fun refreshSystem() {
         val access = SystemChecks.hasNotificationAccess(this)
         val health = container.health
@@ -216,15 +310,42 @@ class MainActivity : ComponentActivity() {
             // Access was turned off: the raw log is debug data, so don't keep it around.
             container.appScope.launch { runCatching { container.feedRepository.purgeRawLog() } }
         }
+        val sensors = container.modeSensors
         system = SystemState(
             isDefaultHome = SystemChecks.isDefaultHome(this),
             notificationAccess = access,
             everGranted = health.everGranted,
             listenerDownLong = access && health.disconnectedLong(System.currentTimeMillis()),
+            batteryExempt = SystemChecks.isIgnoringBatteryOptimizations(this),
+            fineLocation = sensors.hasFineLocation,
+            bluetooth = sensors.hasBluetooth,
+            calendar = runCatching { sensors.hasCalendar }.getOrDefault(false),
+            locationOn = sensors.locationOn,
         )
     }
 
-    private fun banners(update: UpdateState, settings: EnvSettings, s: SystemState): List<HomeBanner> = buildList {
+    private fun banners(
+        update: UpdateState,
+        settings: EnvSettings,
+        s: SystemState,
+        safeMode: Boolean,
+        dbReset: Boolean,
+        dbDown: Boolean,
+        rules: List<Rule>,
+    ): List<HomeBanner> = buildList {
+        if (safeMode) {
+            add(HomeBanner("Safe mode is on because the app crashed a few times. Cards, modes and the Feed are paused. Tap to turn everything back on.", urgent = true) {
+                container.safeMode.set(false)
+                container.modes.refreshSoon()
+            })
+        }
+        if (dbDown) {
+            add(HomeBanner("Storage for the Feed and To-do can't open right now. Your apps still work. Tap for details.", urgent = true) { screen = Screen.Developer })
+        } else if (dbReset) {
+            add(HomeBanner("The Feed's storage couldn't open, so it was reset. Your apps and settings are fine; old Feed items, to-dos and modes were cleared.", urgent = false, onDismiss = { container.dbHolder.acknowledgeReset() }) {
+                container.dbHolder.acknowledgeReset()
+            })
+        }
         if (!s.isDefaultHome) {
             add(HomeBanner("Not your default Home yet, so swiping home goes to One UI Home. Tap to fix.", urgent = false) { requestDefaultHome() })
         }
@@ -239,13 +360,57 @@ class MainActivity : ComponentActivity() {
                     refreshSystem()
                 })
         }
+        if (s.notificationAccess && !s.batteryExempt && !batteryBannerDismissed) {
+            add(
+                HomeBanner(
+                    "Samsung may put Phone Env to sleep, and then the Feed misses things. Tap to allow it to run.",
+                    urgent = false,
+                    onDismiss = {
+                        bannerPrefs.edit { putBoolean("battery_dismissed", true) }
+                        batteryBannerDismissed = true
+                    },
+                ) { startSafely(SystemChecks.batteryExemptionIntent(this@MainActivity), SystemChecks.appInfoIntent(this@MainActivity)) },
+            )
+        }
         settings.takeoverOffReason?.let { reason ->
             add(HomeBanner("Take over the shade turned itself off ($reason). Tap to review.", urgent = false) {
                 container.settings.update { it.copy(takeoverOffReason = null) }
                 screen = Screen.FeedSettings
             })
         }
+        modeFixIts(s, rules, safeMode)?.let { add(it) }
         update.homeBanner()?.let { text -> add(HomeBanner(text, urgent = false) { installIfAvailable(update) }) }
+    }
+
+    /** One banner when a mode rule you turned on can't work yet (missing permission or location off). */
+    private fun modeFixIts(s: SystemState, rules: List<Rule>, safeMode: Boolean): HomeBanner? {
+        if (safeMode) return null
+        val types = rules.filter { it.enabled }.map { it.type }.toSet()
+        val needsLocation = RuleType.Wifi in types || RuleType.Location in types
+        val missing = buildList {
+            if (needsLocation && !s.fineLocation) {
+                add(Manifest.permission.ACCESS_FINE_LOCATION)
+                add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            }
+            if (RuleType.Bluetooth in types && !s.bluetooth) add(Manifest.permission.BLUETOOTH_CONNECT)
+            if (RuleType.Calendar in types && !s.calendar) add(Manifest.permission.READ_CALENDAR)
+        }
+        if (missing.isNotEmpty()) {
+            val what = buildList {
+                if (needsLocation && !s.fineLocation) add("precise location (for Wi-Fi and place rules)")
+                if (RuleType.Bluetooth in types && !s.bluetooth) add("nearby devices (for Bluetooth rules)")
+                if (RuleType.Calendar in types && !s.calendar) add("calendar (for class rules)")
+            }.joinToString(", ")
+            return HomeBanner("Your modes need $what. Tap to allow.", urgent = false) {
+                runCatching { permissionLauncher.launch(missing.toTypedArray()) }
+            }
+        }
+        if (needsLocation && !s.locationOn) {
+            return HomeBanner("Location is off, so Wi-Fi and place mode rules can't match. Tap to turn it on.", urgent = false) {
+                startSafely(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            }
+        }
+        return null
     }
 
     private fun requestDefaultHome() {
@@ -278,8 +443,8 @@ private fun transitionFor(from: Screen, to: Screen): ContentTransform {
         from == Screen.Search -> fadeIn(tween(duration)) togetherWith slideOutVertically(spec) { it } + fadeOut()
         to == Screen.Feed && from == Screen.Home -> slideInVertically(spec) { -it } + fadeIn() togetherWith fadeOut(tween(duration))
         from == Screen.Feed && to == Screen.Home -> fadeIn(tween(duration)) togetherWith slideOutVertically(spec) { -it } + fadeOut()
-        to == Screen.Todo -> slideInHorizontally(spec) { -it } + fadeIn() togetherWith fadeOut(tween(duration))
-        from == Screen.Todo -> fadeIn(tween(duration)) togetherWith slideOutHorizontally(spec) { -it } + fadeOut()
+        to == Screen.Todo && from == Screen.Home -> slideInHorizontally(spec) { -it } + fadeIn() togetherWith fadeOut(tween(duration))
+        from == Screen.Todo && to == Screen.Home -> fadeIn(tween(duration)) togetherWith slideOutHorizontally(spec) { -it } + fadeOut()
         else -> fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))
     }
 }

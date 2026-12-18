@@ -32,6 +32,7 @@ import dev.landen.env.core.SubScreen
 import dev.landen.env.data.RawNotificationEntity
 import dev.landen.env.feed.shortTime
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
 import org.json.JSONObject
 
 /**
@@ -40,7 +41,7 @@ import org.json.JSONObject
  */
 @Composable
 fun RawLogScreen(container: AppContainer, onBack: () -> Unit) {
-    val flow = remember { container.db.raw().observeRecent().catch { emit(emptyList()) } }
+    val flow = remember { kotlinx.coroutines.flow.flow { emitAll(container.database().raw().observeRecent()) }.catch { emit(emptyList()) } }
     val items by flow.collectAsStateWithLifecycle(emptyList())
     var selected by remember { mutableStateOf<RawNotificationEntity?>(null) }
 

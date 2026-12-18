@@ -39,7 +39,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import dev.landen.env.R
+import dev.landen.env.modes.ActiveMode
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -49,6 +57,7 @@ import java.util.Locale
 /**
  * Home: clock, banners, cards (weather, Now, music), pinned apps, search bar. Placeholder layout; the look is your call.
  * Gestures: swipe up = Search, swipe down = Feed, swipe right = To-do, long-press empty space = settings.
+ * The gear (top right) also opens settings; the chip under the clock shows and switches the mode.
  */
 @Composable
 fun HomeScreen(
@@ -62,6 +71,8 @@ fun HomeScreen(
     onLaunch: (String) -> Unit,
     onTogglePin: (String) -> Unit,
     onAppInfo: (String) -> Unit,
+    mode: ActiveMode? = null,
+    onOpenModePicker: () -> Unit = {},
 ) {
     val openSettings by rememberUpdatedState(onOpenSettings)
     Box(
@@ -74,8 +85,15 @@ fun HomeScreen(
             .padding(horizontal = 24.dp),
     ) {
         Column(Modifier.fillMaxSize()) {
-            Spacer(Modifier.height(48.dp))
+            // Settings is always one tap away (long-press on empty space still works too).
+            Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White.copy(alpha = 0.75f))
+                }
+            }
             Clock()
+            if (mode != null) ModeChip(mode, onOpenModePicker)
             HomeBanners(banners)
             Spacer(Modifier.height(12.dp))
             cards()
@@ -112,6 +130,29 @@ fun HomeScreen(
             Spacer(Modifier.height(20.dp))
             SearchBarButton(onClick = onOpenSearch)
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+/** The current mode under the clock. Tap to pick another or go back to automatic. */
+@Composable
+private fun ModeChip(active: ActiveMode, onClick: () -> Unit) {
+    val accent by animateColorAsState(Color(active.mode.accent), animationSpec = tween(600), label = "accent")
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(top = 8.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.12f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(accent))
+        Spacer(Modifier.width(8.dp))
+        Text(active.mode.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        if (active.manual) {
+            Spacer(Modifier.width(6.dp))
+            Text("· picked", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
         }
     }
 }

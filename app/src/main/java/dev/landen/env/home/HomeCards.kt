@@ -38,6 +38,9 @@ import dev.landen.env.cards.NowCard
 import dev.landen.env.cards.NowCardLogic
 import dev.landen.env.cards.Weather
 import dev.landen.env.core.AppContainer
+import dev.landen.env.modes.HomeCard
+import dev.landen.env.todo.TodoFormat
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -45,22 +48,42 @@ import java.time.ZoneId
 import java.util.Date
 
 /** A line at the top of Home: setup needed, something broke, an update is ready. */
-data class HomeBanner(val text: String, val urgent: Boolean, val onClick: () -> Unit)
+data class HomeBanner(
+    val text: String,
+    val urgent: Boolean,
+    /** Shows a small ✕ when set. */
+    val onDismiss: (() -> Unit)? = null,
+    val onClick: () -> Unit,
+)
 
 @Composable
 fun HomeBanners(banners: List<HomeBanner>) {
     banners.forEach { b ->
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = b.text,
-            color = Color.White,
-            fontSize = 14.sp,
-            modifier = Modifier
+        Row(
+            Modifier
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (b.urgent) Color(0xCCB3261E) else Color.White.copy(alpha = 0.15f))
-                .clickable(onClick = b.onClick)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-        )
+                .background(if (b.urgent) Color(0xCCB3261E) else Color.White.copy(alpha = 0.15f)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = b.text,
+                color = Color.White,
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .clickable(onClick = b.onClick)
+                    .padding(start = 14.dp, end = if (b.onDismiss == null) 14.dp else 4.dp, top = 8.dp, bottom = 8.dp),
+            )
+            b.onDismiss?.let { dismiss ->
+                Text(
+                    "✕",
+                    color = Color.White.copy(alpha = 0.8f),
+                    fontSize = 14.sp,
+                    modifier = Modifier.clickable(onClick = dismiss).padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
     }
 }
 
@@ -69,7 +92,13 @@ fun HomeBanners(banners: List<HomeBanner>) {
  * own card; Home itself never waits on any of them.
  */
 @Composable
-fun HomeCards(container: AppContainer, onOpenCardSettings: () -> Unit, onOpenSetup: () -> Unit) {
+fun HomeCards(
+    container: AppContainer,
+    onOpenCardSettings: () -> Unit,
+    onOpenSetup: () -> Unit,
+    order: List<HomeCard> = HomeCard.DEFAULT_ORDER,
+    onOpenTodo: () -> Unit = {},
+) {
     val context = LocalContext.current
     val settings by container.settings.state.collectAsStateWithLifecycle()
     val weather by container.weather.weather.collectAsStateWithLifecycle()
@@ -97,17 +126,66 @@ fun HomeCards(container: AppContainer, onOpenCardSettings: () -> Unit, onOpenSet
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { container.weather.loadCache() } } }
 
     Column(Modifier.fillMaxWidth()) {
-        weather?.let { WeatherLine(it, onClick = onOpenCardSettings) }
-        Spacer(Modifier.height(16.dp))
-        when {
-            now != null -> NowCardView(now!!)
-            !hasCalendar -> CardShell(onClick = onOpenSetup) {
-                Text("Allow calendar access to see what's next here.", color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp)
+        order.forEachIndexed { i, card ->
+            val gap = if (i == 0) 0.dp else 12.dp
+            when (card) {
+                HomeCard.Weather -> weather?.let {
+                    Spacer(Modifier.height(gap))
+                    WeatherLine(it, onClick = onOpenCardSettings)
+                }
+                HomeCard.Now -> when {
+                    now != null -> { Spacer(Modifier.height(gap)); NowCardView(now!!) }
+                    !hasCalendar -> {
+                        Spacer(Modifier.height(gap))
+                        CardShell(onClick = onOpenSetup) {
+                            Text("Allow calendar access to see what's next here.", color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp)
+                        }
+                    }
+                }
+                HomeCard.Todo -> TodoCard(container, gap, onOpenTodo)
+                HomeCard.Music -> music?.let {
+                    Spacer(Modifier.height(gap))
+                    MusicStrip(it, container.music, onOpenApp = { pkg -> container.launchPackage(pkg) })
+                }
             }
         }
-        music?.let {
-            Spacer(Modifier.height(12.dp))
-            MusicStrip(it, container.music, onOpenApp = { pkg -> container.launchPackage(pkg) })
+    }
+}
+
+/** Next 3 active to-dos and how many suggestions are waiting. Hidden when there's nothing. */
+@Composable
+private fun TodoCard(container: AppContainer, gap: androidx.compose.ui.unit.Dp, onOpen: () -> Unit) {
+    val active by remember { container.todos.observeActive(3).catch { emit(emptyList()) } }.collectAsStateWithLifecycle(emptyList())
+    val suggested by remember { container.todos.observeSuggestedCount().catch { emit(0) } }.collectAsStateWithLifecycle(0)
+    if (active.isEmpty() && suggested == 0) return
+    val context = LocalContext.current
+    val is24h = remember { DateFormat.is24HourFormat(context) }
+    val zone = remember { ZoneId.systemDefault() }
+    val now = System.currentTimeMillis()
+    Spacer(Modifier.height(gap))
+    CardShell(onClick = onOpen) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("TO-DO", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                if (suggested > 0) {
+                    Text(
+                        "$suggested suggested",
+                        color = Color.Black,
+                        fontSize = 12.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFFFD27A)).padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            active.forEach { t ->
+                Row(Modifier.padding(top = 4.dp)) {
+                    Text(t.title, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    TodoFormat.due(t.dueAt, t.hasTime, now, zone, is24h)?.let { d ->
+                        Spacer(Modifier.width(8.dp))
+                        Text(d, color = if (TodoFormat.isOverdue(t.dueAt, now)) Color(0xFFFF8A80) else Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
+                    }
+                }
+            }
+            if (active.isEmpty()) Text("Tap to check them.", color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }

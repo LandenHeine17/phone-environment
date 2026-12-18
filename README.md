@@ -123,6 +123,14 @@ If Home is broken or crashing:
   Optional extras in Setup, all off by default: a Feed handle you pull down over any app, your
   personal Gmail inbox in the Feed (read-only), Shizuku extras (gray screen and quiet status bar
   per mode, faster animations), and Private Space apps in search. Backups now include feedback.
+- **Learning:** hold any Feed card to teach it: "Don't show ones like this" (skips the Feed, the
+  phone's own notification is left alone), "Always quiet" (Noise) or "Always important" (People).
+  Pick which ones: this kind (a few keywords from the card, names and numbers stripped, tap a word
+  to leave it out), this sender, or the whole app. It reads the rule back in plain words before
+  saving, shows Undo for a few seconds, and fixes the cards already in the Feed. Settings → What
+  I've learned lists every rule with how often it caught something; change or forget any of them.
+  Calls, alarms, sign-in codes and Lock Party are never affected. Rules go in backups (version 3).
+  Class mode now lets every Feed section through (it changes Home only).
 
 ## Where things are
 

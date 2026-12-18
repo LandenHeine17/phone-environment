@@ -91,7 +91,13 @@ class AppContainer(context: Context) {
     private val handlers by lazy { Handlers(lockPartyPackage = ::lockPartyPackage) }
 
     val pipeline: Pipeline by lazy {
-        Pipeline(handlers, denylist = { settings.current.denylist }, userRules = { settings.current.userRules })
+        Pipeline(
+            handlers,
+            denylist = { settings.current.denylist },
+            userRules = { settings.current.userRules },
+            learned = { settings.current.learnedRules },
+            protectedPackage = ::lockPartyPackage,
+        )
     }
 
     val feedRepository: FeedRepository by lazy {
@@ -102,14 +108,25 @@ class AppContainer(context: Context) {
             todos = todos,
             skipTodos = { pkg -> safeMode.isOn || pkg in settings.current.quietApps || pkg == lockPartyPackage() },
             problems = problems,
+            onLearnedHit = { id -> learnedStats.record(id) },
         )
     }
+
+    /** "Caught N times" for each learned rule. */
+    val learnedStats: dev.landen.env.notifications.LearnedStats by lazy { dev.landen.env.notifications.LearnedStats(appContext) }
 
     // --- M6: To-do ---
     val todos: TodoRepository by lazy { TodoRepository(::database) }
 
     // --- M7: Modes ---
-    val modeRepository: ModeRepository by lazy { ModeRepository(::database) }
+    private val oneTime by lazy { appContext.getSharedPreferences("env_one_time", android.content.Context.MODE_PRIVATE) }
+    val modeRepository: ModeRepository by lazy {
+        ModeRepository(
+            ::database,
+            classFixDone = { oneTime.getBoolean("class_all_sections", false) },
+            markClassFixDone = { oneTime.edit().putBoolean("class_all_sections", true).apply() },
+        )
+    }
     val modeSensors: ModeSensors by lazy { ModeSensors(appContext, calendar) { settings.state.value.calendarIds } }
     val modes: ModeController by lazy { ModeController(appContext, modeRepository, modeSensors, safeMode, problems, appScope) }
 

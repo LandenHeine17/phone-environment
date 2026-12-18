@@ -83,6 +83,8 @@ fun SettingsSheet(
                 GroupDivider()
                 SettingRow("Feed", subtitle = "Sections, quiet apps, quick replies", icon = Icons.Filled.Notifications, onClick = { onOpen(Screen.FeedSettings) })
                 GroupDivider()
+                SettingRow("What I've learned", subtitle = "What the Feed hides, quiets or keeps on top", icon = EnvIcons.Inbox, onClick = { onOpen(Screen.Learned) })
+                GroupDivider()
                 SettingRow("Home cards", subtitle = "Weather, calendar, music", icon = Icons.Filled.Star, onClick = { onOpen(Screen.CardSettings) })
             }
 

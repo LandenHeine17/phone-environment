@@ -225,6 +225,7 @@ class MainActivity : ComponentActivity() {
                                     viewModel = feedViewModel,
                                     onClose = back,
                                     onOpenDismissed = { screen = Screen.Dismissed },
+                                    onOpenLearned = { screen = Screen.Learned },
                                     onOpenAccessSettings = { screen = Screen.Setup },
                                     gmail = gmail,
                                     onOpenGmail = { container.launchPackage(GmailClient.GMAIL_PACKAGE) },
@@ -234,6 +235,7 @@ class MainActivity : ComponentActivity() {
                             Screen.Todo -> TodoScreen(viewModel = todoViewModel, onClose = back, onOpenFeedback = { openFeedback(Screen.Todo) })
                             Screen.Feedback -> FeedbackScreen(container, fromScreen = feedbackFrom.title, onBack = back)
                             Screen.Dismissed -> DismissedScreen(container, onBack = back)
+                            Screen.Learned -> dev.landen.env.settings.LearnedScreen(container, onBack = back)
                             Screen.Setup -> SetupScreen(container, onBack = back, onOpenCardSettings = { screen = Screen.CardSettings })
                             Screen.FeedSettings -> FeedSettingsScreen(container, onBack = back)
                             Screen.CardSettings -> CardSettingsScreen(container, onBack = back)

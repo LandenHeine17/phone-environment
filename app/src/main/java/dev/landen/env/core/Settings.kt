@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import dev.landen.env.notifications.model.Denylist
+import dev.landen.env.notifications.model.LearnedRule
 import dev.landen.env.notifications.model.SectionRule
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,6 +48,8 @@ data class EnvSettings(
     val gmailEmail: String? = null,
     /** Show Private Space apps in search (they still need unlocking). */
     val showPrivateSpace: Boolean = true,
+    /** Rules taught by long-pressing a Feed card, newest first. */
+    val learnedRules: List<LearnedRule> = emptyList(),
 )
 
 class SettingsStore(context: Context) {
@@ -80,6 +83,7 @@ class SettingsStore(context: Context) {
         gmailOn = prefs.getBoolean("gmail_on", false),
         gmailEmail = prefs.getString("gmail_email", null),
         showPrivateSpace = prefs.getBoolean("show_private_space", true),
+        learnedRules = LearnedRule.decodeAll(prefs.getString("learned_rules", "")!!),
     )
 
     fun update(block: (EnvSettings) -> EnvSettings) {
@@ -126,6 +130,7 @@ class SettingsStore(context: Context) {
             putBoolean("gmail_on", s.gmailOn)
             putString("gmail_email", s.gmailEmail)
             putBoolean("show_private_space", s.showPrivateSpace)
+            putString("learned_rules", LearnedRule.encodeAll(s.learnedRules))
         }
     }
 }

@@ -32,6 +32,8 @@ class FeedRepository(
     /** Quiet apps, Lock Party and safe mode: no to-do suggestions from these. */
     private val skipTodos: (String) -> Boolean = { false },
     private val problems: ProblemLog? = null,
+    /** A learned rule decided a notification (for the "caught N times" count). Never allowed to throw. */
+    private val onLearnedHit: (String) -> Unit = {},
 ) {
     private val mutex = Mutex()
 
@@ -72,6 +74,7 @@ class FeedRepository(
             Pipeline.Normalized(null, "pipeline: ${it.javaClass.simpleName}")
         }
         val draft = normalized.draft
+        normalized.learnedRuleId?.let { id -> runCatching { onLearnedHit(id) } }
 
         val rawId = dao.raw().insert(
             RawNotificationEntity(
@@ -218,6 +221,8 @@ class FeedRepository(
     suspend fun threadKeyFor(c: Captured): String? = mutex.withLock { existingThreadKey(c) }
 
     suspend fun markRemoved(key: String) = runCatching { db().feed().markReadByKey(key) }
+
+    suspend fun setSection(id: Long, section: Section) = db().feed().setSection(id, section.name)
 
     suspend fun resection(pkg: String, sender: String?, section: Section) =
         db().feed().resection(pkg, sender, section.name)

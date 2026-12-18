@@ -10,6 +10,10 @@ class Pipeline(
     private val handlers: Handlers,
     private val denylist: () -> Set<String>,
     private val userRules: () -> List<SectionRule>,
+    /** Rules taught by long-pressing a Feed card. */
+    private val learned: () -> List<LearnedRule> = { emptyList() },
+    /** Lock Party: never touched by learned rules. */
+    private val protectedPackage: () -> String? = { null },
 ) {
     data class Prepared(
         /** Redacted copy. This, and only this, is what gets saved. */
@@ -21,6 +25,8 @@ class Pipeline(
     data class Normalized(
         val draft: FeedDraft?,
         val handlerError: String?,
+        /** The learned rule that decided this one, if any (for the "caught N times" count). */
+        val learnedRuleId: String? = null,
     )
 
     /** Null = denylisted: store nothing at all. */
@@ -38,7 +44,29 @@ class Pipeline(
         if (c.isOngoing && c.category != Categories.CALL) return Normalized(null, null)
         val outcome = handlers.handle(c)
         val section = Classifier.classify(c, outcome.draft, userRules())
-        return Normalized(outcome.draft.copy(section = section), outcome.error)
+        val draft = outcome.draft.copy(section = section)
+
+        // Learned rules come last, so what you taught wins. Calls, alarms, sign-in codes,
+        // pass-through rows and Lock Party are never touched.
+        val code = p.code != null || p.codeRedactedBySystem
+        if (isProtected(c, draft, code)) return Normalized(draft, outcome.error)
+        val rule = LearnedRules.firstMatch(learned(), c.packageName, draft.sender, draft.title, learnText(c, draft))
+            ?: return Normalized(draft, outcome.error)
+        return when (rule.action) {
+            LearnAction.Hide -> Normalized(null, outcome.error, rule.id)
+            else -> Normalized(draft.copy(section = LearnedRules.sectionFor(rule.action) ?: draft.section), outcome.error, rule.id)
+        }
+    }
+
+    private fun isProtected(c: Captured, draft: FeedDraft, hadCode: Boolean): Boolean =
+        draft.passThrough || hadCode || c.packageName == protectedPackage() ||
+            c.category == Categories.CALL || c.category == Categories.MISSED_CALL || c.category == Categories.ALARM
+
+    companion object {
+        /** The newest text only. A chat notification carries its history; matching that could hide a real chat. */
+        fun learnText(c: Captured, draft: FeedDraft): String = listOfNotNull(
+            draft.title, draft.preview, c.title, c.text, c.bigText, c.messages.lastOrNull()?.text,
+        ).joinToString("\n")
     }
 }
 

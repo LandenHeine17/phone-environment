@@ -37,15 +37,24 @@ To-do pause and Home keeps working. Home never opens the database on its startup
 
 - Sign-in codes: memory only, 60 seconds.
 - Live notification objects (for reply/actions): memory only, lost when the app restarts.
-- Settings (`env_settings`), listener health (`listener_health`), weather cache (`weather`).
+- Settings (`env_settings`, including learned Feed rules), learned rule hit counts (`learned_hits`),
+  one-time fixes (`env_one_time`), listener health (`listener_health`), weather cache (`weather`).
 - Active mode cache and manual pick (`mode_state`), so Home shows the right mode instantly.
 - Problem log (`problem_log`, last 40: error type and code line only), safe mode (`safe_mode`),
   database status (`db_status`), Developer test switches (`dev_flags`).
 
 ## Backup file
 
-Settings → Back up and restore writes a JSON file you choose with your modes, their rules, and
-to-dos you typed yourself. Nothing from notifications goes in it. Android's own backup stays off.
+Settings → Back up and restore writes a JSON file you choose with your modes, their rules,
+to-dos you typed yourself, feedback notes (v2) and learned Feed rules (v3: app, sender name,
+keywords; never notification text). Older files still restore. Android's own backup stays off.
+
+## Learned Feed rules
+
+Kept in `env_settings` (`learned_rules`, one tab-separated line per rule, `v1` first) so the
+listener reads them without the database. Hit counts live in `learned_hits` (count and time only).
+Order: kind of text, then sender, then whole app; newest first within each. Applied after sorting,
+before saving the Feed row; never to calls, alarms, code notifications, pass-through rows or Lock Party.
 
 ## Thread keys
 

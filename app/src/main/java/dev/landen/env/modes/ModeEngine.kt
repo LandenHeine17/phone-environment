@@ -199,7 +199,10 @@ object ModeOverride {
     fun stillValid(signatureAtOverride: Set<Long>, matchedNow: Set<Long>): Boolean = signatureAtOverride == matchedNow
 }
 
-/** Starter modes (rename/cut freely). Only Free has no rules; the others wait for your details. */
+/**
+ * Starter modes (rename/cut freely). Only Free has no rules; the others wait for your details.
+ * Class lets every Feed section through like normal (your call, Dec 18): it changes Home, not the Feed.
+ */
 object StarterModes {
     const val FREE_COLOR = 0xFF8AB4F8
     fun all(): List<Mode> {
@@ -207,7 +210,7 @@ object StarterModes {
         val cards = HomeCard.DEFAULT_ORDER
         return listOf(
             Mode(0, "Free", FREE_COLOR, 0, null, emptySet(), allSections, cards, isDefault = true, sortOrder = 0),
-            Mode(0, "Class", 0xFF81C995, 40, null, emptySet(), setOf(Section.People, Section.School), listOf(HomeCard.Now, HomeCard.Todo, HomeCard.Weather), false, 1),
+            Mode(0, "Class", 0xFF81C995, 40, null, emptySet(), allSections, listOf(HomeCard.Now, HomeCard.Todo, HomeCard.Weather), false, 1),
             Mode(0, "Build", 0xFFFDD663, 30, null, emptySet(), setOf(Section.People, Section.Clubs, Section.School), listOf(HomeCard.Now, HomeCard.Todo, HomeCard.Music), false, 2),
             Mode(0, "Work", 0xFFF28B82, 30, null, emptySet(), setOf(Section.People, Section.Clubs, Section.School), listOf(HomeCard.Now, HomeCard.Todo), false, 3),
             Mode(0, "Wind-down", 0xFFC58AF9, 20, null, emptySet(), setOf(Section.People), listOf(HomeCard.Todo, HomeCard.Music, HomeCard.Weather), false, 4),

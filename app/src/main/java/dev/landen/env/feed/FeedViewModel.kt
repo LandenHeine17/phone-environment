@@ -14,6 +14,12 @@ import dev.landen.env.data.FeedItemEntity
 import dev.landen.env.data.FeedMessageEntity
 import dev.landen.env.notifications.CodeStore
 import dev.landen.env.notifications.NotificationActions
+import dev.landen.env.notifications.model.CodeDetector
+import dev.landen.env.notifications.model.LearnAction
+import dev.landen.env.notifications.model.LearnScope
+import dev.landen.env.notifications.model.LearnText
+import dev.landen.env.notifications.model.LearnedRule
+import dev.landen.env.notifications.model.LearnedRules
 import dev.landen.env.notifications.model.Section
 import dev.landen.env.notifications.model.SectionRule
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +50,38 @@ data class FeedRow(
     val quiet: Boolean,
     val available: NotificationActions.Available,
     val iconKey: String?,
+    /** False for calls, alarms, Lock Party and sign-in codes: the Feed never learns from those. */
+    val teachable: Boolean = true,
 )
+
+/** What "ones like this" can mean for a card, worked out when you long-press it. */
+data class LearnOptions(
+    val keywords: List<String>,
+    val sender: String?,
+    val canKind: Boolean,
+) {
+    val scopes: List<LearnScope>
+        get() = buildList {
+            if (canKind) add(LearnScope.Kind)
+            if (sender != null) add(LearnScope.Sender)
+            add(LearnScope.App)
+        }
+
+    companion object {
+        fun forItem(item: FeedItemEntity, quiet: Boolean): LearnOptions {
+            val text = if (item.isConversation) item.preview else listOf(item.title, item.preview).joinToString("\n")
+            val sender = (item.sender ?: item.title.takeIf { item.isConversation })?.trim()?.takeIf { it.isNotEmpty() }
+            val names = listOf(item.sender, item.appLabel, if (item.isConversation) item.title else null)
+            val kw = if (quiet) emptyList() else LearnText.keywords(text, names)
+            return LearnOptions(kw, sender, canKind = kw.isNotEmpty())
+        }
+    }
+}
+
+/** A card the last pick changed, so Undo can put it back. */
+data class RowChange(val id: Long, val oldSection: String, val dismissed: Boolean)
+
+data class LearnUndo(val rule: LearnedRule, val replaced: LearnedRule?, val message: String, val changed: List<RowChange>)
 
 data class FeedSection(val section: Section, val rows: List<FeedRow>, val unread: Int)
 
@@ -65,6 +102,10 @@ data class FeedUiState(
     /** M8 safe mode: the Feed is paused. */
     val paused: Boolean = false,
     val notice: String? = null,
+    /** Everything the Feed learned (to show "sorted by something you taught" on a card). */
+    val learned: List<LearnedRule> = emptyList(),
+    /** Shown for a few seconds after you teach it something. */
+    val undo: LearnUndo? = null,
 )
 
 private data class Local(
@@ -75,6 +116,7 @@ private data class Local(
     val replies: Map<Long, ReplyStatus> = emptyMap(),
     val error: String? = null,
     val accessOn: Boolean = true,
+    val undo: LearnUndo? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -96,6 +138,7 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
     val state: StateFlow<FeedUiState> = combine(items, ctx, c.live.version, c.codes.codes, local) { list, x, _, codes, l ->
         val s = x.settings
         val iconKeys = c.apps.apps.value.groupBy { it.packageName }.mapValues { it.value.first().key }
+        val lockParty = c.lockPartyPackage()
         val rows = list.map { item ->
             val quiet = item.packageName in s.quietApps
             FeedRow(
@@ -103,6 +146,7 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
                 quiet = quiet,
                 available = if (quiet) NotificationActions.Available(false, null, emptyList(), false) else c.actions.available(item),
                 iconKey = iconKeys[item.packageName],
+                teachable = isTeachable(item, lockParty),
             )
         }
         val breakthrough = x.mode.mode.breakthrough
@@ -127,6 +171,8 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
             expandedId = l.expandedId,
             noiseExpanded = l.noiseExpanded,
             replies = l.replies,
+            learned = s.learnedRules,
+            undo = l.undo,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FeedUiState())
 
@@ -219,6 +265,96 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
             s.copy(userRules = listOf(rule) + others)
         }
         io { c.feedRepository.resection(item.packageName, sender, section) }
+    }
+
+    // --- Long-press learning ---
+
+    private fun isTeachable(item: FeedItemEntity, lockParty: String?): Boolean =
+        !item.passThrough && item.packageName != lockParty &&
+            !item.preview.contains(CodeDetector.PLACEHOLDER) && !item.title.contains(CodeDetector.PLACEHOLDER)
+
+    /**
+     * "Don't show ones like this" and friends: saves a rule (newest wins over an older one for the
+     * same thing), applies it to the cards already in the Feed, and offers Undo for a few seconds.
+     */
+    fun learn(row: FeedRow, action: LearnAction, scope: LearnScope, keywords: List<String>) {
+        val item = row.item
+        if (!row.teachable) return
+        val opts = LearnOptions.forItem(item, row.quiet)
+        val now = System.currentTimeMillis()
+        val rule = LearnedRule(
+            id = "r" + now.toString(36) + (100..999).random(),
+            packageName = item.packageName,
+            appLabel = item.appLabel,
+            scope = scope,
+            sender = opts.sender,
+            keywords = keywords.map { it.lowercase() }.distinct(),
+            action = action,
+            createdAt = now,
+        )
+        if (scope == LearnScope.Kind && rule.keywords.isEmpty()) return
+        if (scope == LearnScope.Sender && rule.sender == null) return
+        var replaced: LearnedRule? = null
+        c.settings.update { s ->
+            replaced = s.learnedRules.firstOrNull { it.sameTarget(rule) }
+            s.copy(learnedRules = listOf(rule) + s.learnedRules.filterNot { it.sameTarget(rule) })
+        }
+        val lockParty = c.lockPartyPackage()
+        val visible = (state.value.sections.flatMap { it.rows } + state.value.held).map { it.item }.distinctBy { it.id }
+        viewModelScope.launch(Dispatchers.IO) {
+            val targets = (visible.filter { other ->
+                other.id != item.id && isTeachable(other, lockParty) &&
+                    rule.matches(other.packageName, other.sender, other.title, listOf(other.title, other.preview).joinToString("\n"))
+            } + item)
+            val section = LearnedRules.sectionFor(action)
+            val changes = targets.map { RowChange(it.id, it.section, dismissed = action == LearnAction.Hide) }
+            runCatching {
+                val dao = c.database().feed()
+                targets.forEach { t ->
+                    if (action == LearnAction.Hide) dao.dismiss(t.id, now) else if (section != null) dao.setSection(t.id, section.name)
+                }
+            }
+            val what = when (action) {
+                LearnAction.Hide -> "won't show in the Feed"
+                LearnAction.Quiet -> "will go to Noise"
+                LearnAction.Important -> "will go to People"
+            }
+            val more = if (changes.size > 1) " ${changes.size} cards changed." else ""
+            val undo = LearnUndo(rule, replaced, "Got it. Ones like this $what.$more", changes)
+            local.update { it.copy(undo = undo, expandedId = if (action == LearnAction.Hide && it.expandedId == item.id) null else it.expandedId) }
+            kotlinx.coroutines.delay(7_000)
+            local.update { if (it.undo?.rule?.id == rule.id) it.copy(undo = null) else it }
+        }
+    }
+
+    fun undoLearn() {
+        val u = local.value.undo ?: return
+        local.update { it.copy(undo = null) }
+        c.settings.update { s ->
+            val without = s.learnedRules.filterNot { it.id == u.rule.id }
+            s.copy(learnedRules = listOfNotNull(u.replaced) + without)
+        }
+        c.learnedStats.forget(u.rule.id)
+        io {
+            val dao = c.database().feed()
+            u.changed.forEach { ch ->
+                if (ch.dismissed) dao.restore(ch.id)
+                dao.setSection(ch.id, ch.oldSection)
+            }
+        }
+    }
+
+    fun dismissUndo() = local.update { it.copy(undo = null) }
+
+    /** "Forget this" on a card that a learned rule sorted. Cards already moved stay where they are. */
+    fun forgetRule(id: String) {
+        c.settings.update { s -> s.copy(learnedRules = s.learnedRules.filterNot { it.id == id }) }
+        c.learnedStats.forget(id)
+        viewModelScope.launch {
+            local.update { it.copy(notice = "Forgotten. New ones sort like before.") }
+            kotlinx.coroutines.delay(3_000)
+            local.update { it.copy(notice = null) }
+        }
     }
 
     fun toggleQuiet(pkg: String) = c.settings.update { s ->

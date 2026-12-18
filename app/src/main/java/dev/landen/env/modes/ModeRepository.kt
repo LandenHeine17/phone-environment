@@ -13,7 +13,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** Modes and their rules in Room. The first time, the starter modes are added. */
-class ModeRepository(private val db: suspend () -> EnvDatabase) {
+class ModeRepository(
+    private val db: suspend () -> EnvDatabase,
+    /** One-time fix flags (a prefs file), so the Class change below runs once and never fights your edits. */
+    private val classFixDone: () -> Boolean = { true },
+    private val markClassFixDone: () -> Unit = {},
+) {
     private val seedLock = Mutex()
 
     fun observeModes(): Flow<List<Mode>> = flow { ensureSeeded(); emitAll(db().modes().observeModes()) }.map { l -> l.map { it.toMode() } }
@@ -24,10 +29,28 @@ class ModeRepository(private val db: suspend () -> EnvDatabase) {
 
     suspend fun ensureSeeded() = seedLock.withLock {
         val dao = db().modes()
-        if (dao.count() > 0) return@withLock
+        if (dao.count() > 0) {
+            if (!classFixDone()) {
+                letClassThrough()
+                markClassFixDone()
+            }
+            return@withLock
+        }
         val ids = HashMap<String, Long>()
         StarterModes.all().forEach { m -> ids[m.name] = dao.insertMode(m.toEntity()) }
         StarterModes.rules(ids).forEach { dao.insertRule(it.toEntity()) }
+    }
+
+    /**
+     * One-time (Dec 18): the old starter Class mode held everything but People and School.
+     * You asked for Class to let everything through like normal, so any mode named Class gets every section.
+     */
+    private suspend fun letClassThrough() {
+        val dao = db().modes()
+        val all = Section.entries.toSet()
+        dao.modes().map { it.toMode() }
+            .filter { it.name.trim().equals("Class", ignoreCase = true) && it.breakthrough != all }
+            .forEach { dao.updateMode(it.copy(breakthrough = all).toEntity()) }
     }
 
     suspend fun saveMode(mode: Mode): Long {

@@ -84,6 +84,9 @@ interface FeedDao {
     @Query("UPDATE feed_items SET originalCleared = 1 WHERE id = :id")
     suspend fun markOriginalCleared(id: Long)
 
+    @Query("UPDATE feed_items SET section = :section WHERE id = :id")
+    suspend fun setSection(id: Long, section: String)
+
     @Query("UPDATE feed_items SET section = :section WHERE packageName = :pkg AND (:sender IS NULL OR LOWER(sender) = LOWER(:sender) OR LOWER(title) = LOWER(:sender))")
     suspend fun resection(pkg: String, sender: String?, section: String)
 

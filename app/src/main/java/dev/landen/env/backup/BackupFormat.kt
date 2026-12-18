@@ -6,6 +6,9 @@ import dev.landen.env.modes.HomeCard
 import dev.landen.env.modes.Mode
 import dev.landen.env.modes.Rule
 import dev.landen.env.modes.RuleType
+import dev.landen.env.notifications.model.LearnAction
+import dev.landen.env.notifications.model.LearnScope
+import dev.landen.env.notifications.model.LearnedRule
 import dev.landen.env.notifications.model.Section
 import org.json.JSONArray
 import org.json.JSONObject
@@ -26,15 +29,17 @@ data class Backup(
     val todos: List<BackupTodo>,
     /** Your feedback notes (added in version 2; empty when restoring a version 1 file). */
     val feedback: List<FeedbackEntry> = emptyList(),
+    /** What the Feed learned from your long-presses (version 3; keywords, sender and app only, never notification text). */
+    val learned: List<LearnedRule> = emptyList(),
 )
 
 /**
- * The backup file: modes, their rules, to-dos you typed yourself and your feedback notes. Nothing from notifications
- * goes in it (no Feed, no suggested to-dos, nothing added from a notification), because the file
+ * The backup file: modes, their rules, to-dos you typed yourself, your feedback notes and what the Feed learned
+ * (keywords, a sender's name and the app; no notification text). Nothing else from notifications goes in it (no Feed, no suggested to-dos, nothing added from a notification), because the file
  * is something you can move off the phone.
  */
 object BackupFormat {
-    const val VERSION = 2
+    const val VERSION = 3
 
     fun encode(b: Backup, now: Long): String {
         val o = JSONObject()
@@ -87,6 +92,20 @@ object BackupFormat {
             }
         })
         o.put("feedback", JSONArray().apply { b.feedback.forEach { put(FeedbackFormat.toJson(it)) } })
+        o.put("learned", JSONArray().apply {
+            b.learned.forEach { r ->
+                put(JSONObject().apply {
+                    put("id", r.id)
+                    put("packageName", r.packageName)
+                    put("appLabel", r.appLabel)
+                    put("scope", r.scope.name)
+                    put("sender", r.sender ?: JSONObject.NULL)
+                    put("keywords", JSONArray(r.keywords))
+                    put("action", r.action.name)
+                    put("createdAt", r.createdAt)
+                })
+            }
+        })
         return o.toString(2)
     }
 
@@ -149,7 +168,26 @@ object BackupFormat {
             )
         }
         val feedback = o.optJSONArray("feedback").objects().mapNotNull { FeedbackFormat.fromJson(it) }
-        return Backup(modes, rules, todos, feedback)
+        val learned = o.optJSONArray("learned").objects().mapNotNull { r ->
+            val scope = LearnScope.parse(r.optString("scope")) ?: return@mapNotNull null
+            val action = LearnAction.parse(r.optString("action")) ?: return@mapNotNull null
+            val pkg = r.optString("packageName").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val keywords = r.optJSONArray("keywords").strings().map { it.trim().lowercase().take(40) }.filter { it.isNotEmpty() }.take(8)
+            val sender = if (r.isNull("sender") || !r.has("sender")) null else r.optString("sender").trim().take(100).ifEmpty { null }
+            if (scope == LearnScope.Kind && keywords.isEmpty()) return@mapNotNull null
+            if (scope == LearnScope.Sender && sender == null) return@mapNotNull null
+            LearnedRule(
+                id = r.optString("id").ifBlank { "r${pkg.hashCode()}${r.optLong("createdAt")}" },
+                packageName = pkg,
+                appLabel = r.optString("appLabel").trim().take(60).ifEmpty { pkg.substringAfterLast('.') },
+                scope = scope,
+                sender = sender,
+                keywords = keywords,
+                action = action,
+                createdAt = r.optLong("createdAt"),
+            )
+        }
+        return Backup(modes, rules, todos, feedback, learned)
     }
 
     private fun JSONArray?.objects(): List<JSONObject> =

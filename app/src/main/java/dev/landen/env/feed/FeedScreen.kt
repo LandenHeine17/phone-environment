@@ -86,6 +86,8 @@ import dev.landen.env.gmail.GmailState
 import dev.landen.env.gmail.MailItem
 import dev.landen.env.home.AppIcon
 import dev.landen.env.notifications.CodeStore
+import dev.landen.env.notifications.model.LearnAction
+import dev.landen.env.notifications.model.LearnScope
 import dev.landen.env.notifications.model.Section
 import java.time.Instant
 import java.time.ZoneId
@@ -116,12 +118,17 @@ class FeedActions(
     val onOpenCode: (CodeStore.ActiveCode) -> Unit = {},
     val onOpenGmail: () -> Unit = {},
     val onFixGmail: () -> Unit = {},
+    val onLearn: (FeedRow, LearnAction, LearnScope, List<String>) -> Unit = { _, _, _, _ -> },
+    val onUndoLearn: () -> Unit = {},
+    val onDismissUndo: () -> Unit = {},
+    val onForgetRule: (String) -> Unit = {},
+    val onOpenLearned: () -> Unit = {},
 )
 
 /**
  * The Feed (swipe down on Home, or pull the edge handle over any app). Tap a card to open it:
  * the conversation, the app's buttons and a reply bar. Swipe a card sideways to dismiss it.
- * Long-press to move it to another section or keep an app quiet.
+ * Long-press to teach it ("don't show ones like this", always quiet, always important), move it or keep an app quiet.
  *
  * [onAfterOpen] runs after something opens an app (used by the edge handle's Feed to close itself).
  */
@@ -135,11 +142,12 @@ fun FeedScreen(
     onOpenGmail: () -> Unit = {},
     onFixGmail: () -> Unit = {},
     onAfterOpen: () -> Unit = {},
+    onOpenLearned: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.refreshAccess() }
-    val actions = remember(viewModel, onClose, onOpenDismissed, onOpenAccessSettings, onOpenGmail, onFixGmail, onAfterOpen) {
+    val actions = remember(viewModel, onClose, onOpenDismissed, onOpenAccessSettings, onOpenGmail, onFixGmail, onAfterOpen, onOpenLearned) {
         FeedActions(
             onClose = onClose,
             onOpenDismissed = onOpenDismissed,
@@ -162,6 +170,11 @@ fun FeedScreen(
             onOpenCode = { viewModel.openCode(it); onAfterOpen() },
             onOpenGmail = { onOpenGmail(); onAfterOpen() },
             onFixGmail = onFixGmail,
+            onLearn = { row, action, scope, words -> viewModel.learn(row, action, scope, words) },
+            onUndoLearn = viewModel::undoLearn,
+            onDismissUndo = viewModel::dismissUndo,
+            onForgetRule = viewModel::forgetRule,
+            onOpenLearned = onOpenLearned,
         )
     }
     FeedContent(state, messages, gmail, actions)
@@ -178,6 +191,7 @@ fun FeedContent(state: FeedUiState, messages: List<FeedMessageEntity>, gmail: Gm
         if (state.held.isNotEmpty()) add("${state.held.size} held for ${state.modeName ?: "this mode"}")
     }.joinToString(" · ")
 
+    Box(Modifier.fillMaxSize()) {
     EnvPanel(
         title = "Feed",
         subtitle = subtitle,
@@ -194,6 +208,7 @@ fun FeedContent(state: FeedUiState, messages: List<FeedMessageEntity>, gmail: Gm
                     DropdownMenuItem(text = { Text(if (state.hidePreviews) "Show previews" else "Hide previews") }, onClick = { overflow = false; actions.onToggleHidePreviews() })
                     DropdownMenuItem(text = { Text("Mark all read") }, onClick = { overflow = false; actions.onMarkAllRead() })
                     DropdownMenuItem(text = { Text("Recently dismissed") }, onClick = { overflow = false; actions.onOpenDismissed() })
+                    DropdownMenuItem(text = { Text("What I've learned") }, onClick = { overflow = false; actions.onOpenLearned() })
                 }
             }
         },
@@ -273,10 +288,22 @@ fun FeedContent(state: FeedUiState, messages: List<FeedMessageEntity>, gmail: Gm
         }
     }
 
+        UndoBar(
+            undo = state.undo,
+            onUndo = { haptics.tick(); actions.onUndoLearn() },
+            onClose = actions.onDismissUndo,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+
     menuFor?.let { row ->
-        RowMenu(
+        LearnSheet(
             row = row,
-            onDismissMenu = { menuFor = null },
+            learned = state.learned,
+            onClose = { menuFor = null },
+            onLearn = { action, scope, words -> haptics.confirm(); actions.onLearn(row, action, scope, words); menuFor = null },
+            onForget = { id -> actions.onForgetRule(id); menuFor = null },
+            onOpenLearned = { menuFor = null; actions.onOpenLearned() },
             onMove = { section, wholeApp -> actions.onMove(row, section, wholeApp); menuFor = null },
             onToggleQuiet = { actions.onToggleQuiet(row); menuFor = null },
             onDismissRow = { actions.onDismiss(row); menuFor = null },
@@ -624,48 +651,7 @@ private fun ReplyBar(row: FeedRow, status: ReplyStatus?, onReply: (String) -> Un
     }
 }
 
-@Composable
-private fun RowMenu(
-    row: FeedRow,
-    onDismissMenu: () -> Unit,
-    onMove: (Section, Boolean) -> Unit,
-    onToggleQuiet: () -> Unit,
-    onDismissRow: () -> Unit,
-    onAddTodo: () -> Unit,
-) {
-    val item = row.item
-    val who = item.sender ?: item.title
-    AlertDialog(
-        onDismissRequest = onDismissMenu,
-        confirmButton = { TextButton(onClick = onDismissMenu) { Text("Close") } },
-        title = { Text(titleFor(item), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        text = {
-            Column {
-                Text("Move $who to…", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                SectionChoices { onMove(it, false) }
-                Spacer(Modifier.height(12.dp))
-                Text("Move everything from ${item.appLabel} to…", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                SectionChoices { onMove(it, true) }
-                Spacer(Modifier.height(12.dp))
-                TextButton(onClick = onAddTodo) { Text("Add to To-do") }
-                TextButton(onClick = onToggleQuiet) {
-                    Text(if (row.quiet) "Stop keeping ${item.appLabel} quiet" else "Keep ${item.appLabel} quiet (no preview or reply)")
-                }
-                TextButton(onClick = onDismissRow) { Text("Dismiss") }
-            }
-        },
-    )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SectionChoices(onPick: (Section) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Section.entries.forEach { s -> AssistChip(onClick = { onPick(s) }, label = { Text(s.title) }) }
-    }
-}
-
-private fun titleFor(item: FeedItemEntity): String = when {
+internal fun titleFor(item: FeedItemEntity): String = when {
     item.isConversation -> item.title
     item.packageName.endsWith(".outlook") || item.packageName == "com.google.android.gm" -> item.sender ?: item.title
     else -> item.title

@@ -82,7 +82,7 @@ class MigrationTest {
             assertTrue(todoId > 0)
             assertEquals(1, migrated.modes().rules().size)
             // Deleting a mode takes its rules with it.
-            dev.landen.env.modes.ModeRepository { migrated }.deleteMode(modeId)
+            dev.landen.env.modes.ModeRepository(db = { migrated }).deleteMode(modeId)
             assertEquals(0, migrated.modes().rules().size)
             assertEquals(0, migrated.modes().count())
         }

@@ -1,8 +1,14 @@
-# Data model (M2–M5)
+# Data model (M2–M8)
 
-Everything lives on the phone. Room database `env.db`, schema exported to `app/schemas/`.
-Until M8 the database is wiped and rebuilt on any schema change (destructive migration), so Feed
-history can disappear after an update. Settings are separate (SharedPreferences) and survive.
+Everything lives on the phone. Room database `env.db`, version 2, schema exported to
+`app/schemas/` during builds (CI uploads it as an artifact). From M8 on, every schema change
+ships with a Migration and `MigrationTest` checks it against Room's own generated schema, so
+updating keeps your data. Going back to an older build (downgrade) still wipes the database.
+Settings are separate (SharedPreferences) and survive either way.
+
+If the database can't open (corrupt file, failed migration), `DbHolder` deletes and recreates it
+and Home shows a banner. If storage is full or locked, it doesn't delete anything: the Feed and
+To-do pause and Home keeps working. Home never opens the database on its startup path.
 
 ## Tables
 
@@ -14,13 +20,32 @@ history can disappear after an update. Settings are separate (SharedPreferences)
   dismissed flag, whether the original was cleared. Kept 30 days after the last message.
 - **feed_messages** — history for a row (sender, text, time, isSelf). Unique on
   (row, time, sender, text hash) so re-posts don't duplicate. Deleted with the row.
-- **todos** — sketch only, used from M6.
+- **todos** (v2) — title, due time (`hasTime` false = date only, stored as 11:59 PM), the date
+  words, source Feed row and app (no foreign key: the Feed cleans up after 30 days), pattern key,
+  origin (manual / suggested / canvas), status (suggested / active / done / dismissed),
+  `dedupeKey` (unique) so the same message never suggests twice. Done and dismissed items are
+  cleaned up after 30 days.
+- **todo_patterns** (v2) — keep/drop counts per "app|task word". Dropped often and never kept =
+  stop suggesting it.
+- **modes** (v2) — name, color, priority, pinned apps (null = main pins), hidden apps, Feed
+  sections shown, card order, isDefault (Free; can't be deleted).
+- **mode_rules** (v2) — type (Time, Calendar, Wifi, Location, Bluetooth), on/off, days, start/end
+  minute, text (event words, network names, device names, place label), calendar id, lat/lon,
+  radius. Deleted with their mode.
 
 ## Not in the database
 
 - Sign-in codes: memory only, 60 seconds.
 - Live notification objects (for reply/actions): memory only, lost when the app restarts.
 - Settings (`env_settings`), listener health (`listener_health`), weather cache (`weather`).
+- Active mode cache and manual pick (`mode_state`), so Home shows the right mode instantly.
+- Problem log (`problem_log`, last 40: error type and code line only), safe mode (`safe_mode`),
+  database status (`db_status`), Developer test switches (`dev_flags`).
+
+## Backup file
+
+Settings → Back up and restore writes a JSON file you choose with your modes, their rules, and
+to-dos you typed yourself. Nothing from notifications goes in it. Android's own backup stays off.
 
 ## Thread keys
 

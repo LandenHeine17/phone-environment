@@ -58,7 +58,7 @@ If Home is broken or crashing:
 
 1. Settings → Apps → Choose default apps → Home app → **One UI Home**.
    (Settings is reachable from the gear in the pull-down shade.)
-   Phone Env also has a button for this: long-press empty space on Home → **Switch Home app**.
+   Phone Env also has a button for this: tap the gear at the top right of Home → **Switch Home app**.
 2. Uninstall from Settings → Apps → Phone Env (or Env Dev).
 3. Over adb from Fedora (`sudo dnf install android-tools`, then turn on Wireless debugging and `adb pair` / `adb connect`):
    - `adb uninstall dev.landen.env.dev` (or `dev.landen.env`)
@@ -96,10 +96,37 @@ If Home is broken or crashing:
   events), weather from Open-Meteo (rough location rounded to ~1 km, or a city you type), music
   strip with play/pause/next/previous. Setup checklist (default Home, notification access, battery,
   calendar, weather) and Home banners when something needs fixing.
+- **M6:** To-do. Suggestions from messages and emails, worked out on the phone (no cloud): a task
+  word plus a date ("HW3 due Friday 11:59pm", "bring laptops Thursday"). Suggestions wait for ✓ Keep
+  or ✕ Drop; only Canvas items with a due date are added straight away. Dropping a kind of
+  suggestion a few times stops it. Quick add parses dates ("call mom friday 5pm"). Long-press a
+  Feed row → Add to To-do. To-do card on Home. Quiet apps, Lock Party and safe mode never make
+  suggestions.
+- **M7:** Modes. Starter modes Free, Class, Build, Work, Wind-down (names, colors and rules are
+  yours to change). A mode turns on from time and days, a calendar event, a Wi-Fi network, a place
+  or a Bluetooth device; the highest priority match wins, Free is the fallback. Each mode has its
+  own pinned apps (or your main ones), hidden apps, Home card order, and Feed sections (the rest go
+  to "Held for later"). Tap the mode name under the clock to pick one by hand; that lasts until the
+  matching rules change. Modes are only checked while Phone Env is open (on Home and once a
+  minute), so they use no battery in your pocket.
+- **M8:** daily-driver hardening. Real database migrations (updating keeps your Feed, to-dos and
+  modes; tested against Room's generated schema). If the database can't open, it's reset and Home
+  says so; if storage is full, the Feed and To-do pause and Home keeps working. Safe mode turns on
+  after 3 crashes in 2 minutes (plain Home, no cards, Feed paused, banner to turn it back off).
+  Problem log in Developer (error types only, never notification text). Back up and restore
+  modes and typed to-dos to a file you pick. Settings gear on Home.
+
+## Where things are
+
+- **Settings:** the gear at the top right of Home. Also: long-press empty space on Home, or type
+  "settings" in search.
+- **Developer** (samples, raw log, problem log, failure tests): Settings → Developer.
+- **Modes:** tap the mode name under the clock → Edit modes, or Settings → Modes.
+- **To-do:** swipe right on Home, or type "todo buy milk" in search to add one.
 
 ## Setup on the phone (M2+)
 
-Long-press Home → **Setup checklist**. It shows a ✓ for each:
+Gear on Home → **Setup checklist**. It shows a ✓ for each:
 
 1. **Default Home app.** Without it, swiping up from the bottom in an app goes to One UI Home.
 2. **Notification access.** If the switch is greyed out ("Restricted setting"): App info → ⋮ →
@@ -108,6 +135,10 @@ Long-press Home → **Setup checklist**. It shows a ✓ for each:
    **Never sleeping apps** → add Phone Env.
 4. **Calendar** (optional, for the Now card).
 5. **Weather location** (optional): rough location, or type a city in Home cards settings.
+
+Mode rules ask for what they need when you save them: precise location for Wi-Fi and place
+rules (Android only shows Wi-Fi names to apps with it), Nearby devices for Bluetooth rules,
+calendar for class rules. Home shows a banner if one is missing.
 
 ## Lock Party
 
@@ -120,14 +151,16 @@ reply box, no buttons. The quiet list starts empty (your call).
 
 ```
 app/src/main/java/dev/landen/env/
-  core/       AppContainer (manual DI), theme
+  core/       AppContainer (manual DI), theme, problem log, safe mode
   home/       Home, Search, app list (LauncherApps), icons, pins (DataStore)
   notifications/  listener, extractor, Feed repository, actions; model/ (pure logic), handlers/
-  data/       Room database (raw log, Feed rows, messages)
+  data/       Room database (raw log, Feed rows, messages, to-dos, modes), DbHolder (recovery)
   feed/       Feed screen + view model, Dismissed list
   cards/      Now card, calendar, weather, music, background workers
   debug/      Raw log, sample injector (samples in assets/samples.json)
-  todo/       To-do placeholder (M6)
+  todo/       To-do: date parser, suggestion detector, repository, screen
+  modes/      Mode engine (pure), sensors, controller, mode screens
+  backup/     Backup file format and screen
   update/     GitHub release checker + installer
   settings/   Settings sheet, setup checklist, Feed / card / developer settings
 ```

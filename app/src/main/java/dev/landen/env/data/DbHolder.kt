@@ -59,6 +59,14 @@ class DbHolder(
     }
 
     private fun open(): EnvDatabase {
+        // Android quietly replaces a file that isn't a database at all; catch that first so Home can say so.
+        val file = context.getDatabasePath(EnvDatabase.NAME)
+        if (notADatabase(file)) {
+            problems.add("database", "file wasn't a database")
+            Log.w(TAG, "not a database file, resetting")
+            runCatching { context.deleteDatabase(EnvDatabase.NAME) }
+            markReset()
+        }
         val first = tryOpen()
         first.getOrNull()?.let { return ready(it) }
         val error = first.exceptionOrNull()!!
@@ -72,8 +80,7 @@ class DbHolder(
 
         // Corrupt or a migration failed: start fresh rather than crash on every launch.
         runCatching { context.deleteDatabase(EnvDatabase.NAME) }
-        prefs.edit(commit = true) { putBoolean("was_reset", true) }
-        _wasReset.value = true
+        markReset()
         val second = tryOpen()
         second.getOrNull()?.let { return ready(it) }
         problems.add("database (after reset)", second.exceptionOrNull()!!)
@@ -86,6 +93,19 @@ class DbHolder(
         _unavailable.value = false
         return db
     }
+
+    private fun markReset() {
+        prefs.edit(commit = true) { putBoolean("was_reset", true) }
+        _wasReset.value = true
+    }
+
+    /** True for a non-empty file whose first bytes aren't SQLite's header. */
+    private fun notADatabase(file: java.io.File): Boolean = runCatching {
+        if (!file.exists() || file.length() == 0L) return false
+        val header = ByteArray(16)
+        val read = file.inputStream().use { it.read(header) }
+        read < 16 || !header.copyOf(15).contentEquals("SQLite format 3".toByteArray())
+    }.getOrDefault(false)
 
     fun acknowledgeReset() {
         prefs.edit { putBoolean("was_reset", false) }

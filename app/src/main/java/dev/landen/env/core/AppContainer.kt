@@ -97,7 +97,7 @@ class AppContainer(context: Context) {
 
     // --- M7: Modes ---
     val modeRepository: ModeRepository by lazy { ModeRepository(::database) }
-    val modeSensors: ModeSensors by lazy { ModeSensors(appContext, calendar) }
+    val modeSensors: ModeSensors by lazy { ModeSensors(appContext, calendar) { settings.state.value.calendarIds } }
     val modes: ModeController by lazy { ModeController(appContext, modeRepository, modeSensors, safeMode, problems, appScope) }
 
     // --- M4: acting on notifications ---

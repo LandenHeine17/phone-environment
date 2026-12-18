@@ -557,7 +557,7 @@ private fun RuleDialog(
                     }
                     RuleType.Calendar -> {
                         OutlinedTextField(value = r.text.orEmpty(), onValueChange = { r = r.copy(text = it) }, label = { Text("Words in the event title") }, modifier = Modifier.fillMaxWidth())
-                        Text("Separate with commas, like: CSCE, RAIK, lecture. Any one word matching a timed event happening now is enough. All-day events don't count.", style = MaterialTheme.typography.bodySmall)
+                        Text("Separate with commas, like: CSCE, RAIK, lecture. Any one word matching a timed event happening now is enough. All-day events don't count. Only the calendars ticked in Settings → Home cards are checked (all of them if none are ticked).", style = MaterialTheme.typography.bodySmall)
                     }
                     RuleType.Wifi -> {
                         OutlinedTextField(value = r.text.orEmpty(), onValueChange = { r = r.copy(text = it) }, label = { Text("Wi-Fi network names") }, modifier = Modifier.fillMaxWidth())

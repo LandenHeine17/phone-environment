@@ -25,7 +25,12 @@ import kotlin.coroutines.resume
  * rule needs it, has its own permission check and timeout, and returns "unknown" on any failure.
  * Nothing here is stored or sent anywhere.
  */
-class ModeSensors(private val context: Context, private val calendar: CalendarSource) {
+class ModeSensors(
+    private val context: Context,
+    private val calendar: CalendarSource,
+    /** The calendars picked in Home cards settings (empty = all), so someone else's shared calendar can be left out. */
+    private val calendarIds: () -> Set<Long> = { emptySet() },
+) {
 
     data class Needs(val calendar: Boolean, val wifi: Boolean, val location: Boolean, val bluetooth: Boolean) {
         companion object {
@@ -55,7 +60,7 @@ class ModeSensors(private val context: Context, private val calendar: CalendarSo
 
     /** Timed events happening now (all-day events don't count, so a due date doesn't flip modes). */
     fun currentEvents(now: Long): List<Pair<String, Long>> =
-        calendar.upcoming(emptySet(), now)
+        calendar.upcoming(calendarIds(), now)
             .filter { !it.allDay && it.begin <= now && now < it.end }
             .map { it.title to it.calendarId }
 

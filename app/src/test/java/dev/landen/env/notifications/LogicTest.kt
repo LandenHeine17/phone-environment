@@ -110,6 +110,15 @@ class TakeoverPolicyTest {
     private fun c(pkg: String = "com.groupme.android", category: String? = Categories.MESSAGE) =
         Captured(packageName = pkg, key = "k", postTime = 1, category = category)
 
+    @Test fun everyAppModeStillKeepsTheNeverList() {
+        val all = ctx.copy(allowlist = emptySet(), allApps = true)
+        assertTrue(TakeoverPolicy.canDismiss(c("com.whatever.app"), hadCode = false, ctx = all))
+        assertFalse(TakeoverPolicy.canDismiss(c("com.lockparty"), hadCode = false, ctx = all))
+        assertFalse(TakeoverPolicy.canDismiss(c("com.samsung.android.dialer", Categories.CALL), hadCode = false, ctx = all))
+        assertFalse(TakeoverPolicy.canDismiss(c("com.whatever.app"), hadCode = true, ctx = all))
+        assertFalse(TakeoverPolicy.canDismiss(c("com.whatever.app"), hadCode = false, ctx = all.copy(enabled = false)))
+    }
+
     @Test fun onlyAllowlistedAppsWhenOn() {
         assertTrue(TakeoverPolicy.canDismiss(c(), false, ctx))
         assertFalse(TakeoverPolicy.canDismiss(c(), false, ctx.copy(enabled = false)))

@@ -112,6 +112,7 @@ class FeedActions(
     val onToggleQuiet: (FeedRow) -> Unit = {},
     val onAddTodo: (FeedRow) -> Unit = {},
     val onMarkAllRead: () -> Unit = {},
+    val onClearAll: () -> Unit = {},
     val onToggleHidePreviews: () -> Unit = {},
     val onResume: () -> Unit = {},
     val onCopyCode: (CodeStore.ActiveCode) -> Unit = {},
@@ -164,6 +165,7 @@ fun FeedScreen(
             onToggleQuiet = { viewModel.toggleQuiet(it.item.packageName) },
             onAddTodo = viewModel::addToTodo,
             onMarkAllRead = viewModel::markAllRead,
+            onClearAll = viewModel::clearAll,
             onToggleHidePreviews = viewModel::toggleHidePreviews,
             onResume = viewModel::resumeFromSafeMode,
             onCopyCode = viewModel::copyCode,
@@ -197,6 +199,11 @@ fun FeedContent(state: FeedUiState, messages: List<FeedMessageEntity>, gmail: Gm
         subtitle = subtitle,
         onBack = actions.onClose,
         actions = {
+            if (state.sections.isNotEmpty()) {
+                IconButton(onClick = { haptics.confirm(); actions.onClearAll() }) {
+                    Icon(EnvIcons.ClearAll, contentDescription = "Clear all")
+                }
+            }
             if (unread > 0) {
                 IconButton(onClick = { haptics.tick(); actions.onMarkAllRead() }) {
                     Icon(Icons.Filled.Done, contentDescription = "Mark all read")
@@ -207,6 +214,9 @@ fun FeedContent(state: FeedUiState, messages: List<FeedMessageEntity>, gmail: Gm
                 DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
                     DropdownMenuItem(text = { Text(if (state.hidePreviews) "Show previews" else "Hide previews") }, onClick = { overflow = false; actions.onToggleHidePreviews() })
                     DropdownMenuItem(text = { Text("Mark all read") }, onClick = { overflow = false; actions.onMarkAllRead() })
+                    if (state.sections.isNotEmpty()) {
+                        DropdownMenuItem(text = { Text("Clear all") }, onClick = { overflow = false; actions.onClearAll() })
+                    }
                     DropdownMenuItem(text = { Text("Recently dismissed") }, onClick = { overflow = false; actions.onOpenDismissed() })
                     DropdownMenuItem(text = { Text("What I've learned") }, onClick = { overflow = false; actions.onOpenLearned() })
                 }

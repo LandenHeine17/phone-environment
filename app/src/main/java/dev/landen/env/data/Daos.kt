@@ -75,11 +75,22 @@ interface FeedDao {
     @Query("UPDATE feed_items SET unreadCount = 0 WHERE isDismissed = 0")
     suspend fun markAllRead()
 
-    @Query("UPDATE feed_items SET isDismissed = 1, dismissedAt = :now, unreadCount = 0 WHERE id = :id")
+    @Query("UPDATE feed_items SET isDismissed = 1, dismissedAt = :now, unreadCount = 0, clearedElsewhere = 0 WHERE id = :id")
     suspend fun dismiss(id: Long, now: Long)
 
-    @Query("UPDATE feed_items SET isDismissed = 0, dismissedAt = NULL WHERE id = :id")
+    /** Handled somewhere else (Samsung's panel, the app itself): hide it, but let a re-post bring it back. */
+    @Query("UPDATE feed_items SET isDismissed = 1, dismissedAt = :now, unreadCount = 0, clearedElsewhere = 1 WHERE id = :id AND isDismissed = 0")
+    suspend fun dismissHandled(id: Long, now: Long): Int
+
+    @Query("UPDATE feed_items SET isDismissed = 0, dismissedAt = NULL, clearedElsewhere = 0 WHERE id = :id")
     suspend fun restore(id: Long)
+
+    @Query("SELECT * FROM feed_items WHERE lastKey = :key ORDER BY latestTime DESC LIMIT 1")
+    suspend fun byLastKey(key: String): FeedItemEntity?
+
+    /** Cards that should still have a notification in Samsung's panel (for the check on reconnect). */
+    @Query("SELECT * FROM feed_items WHERE isDismissed = 0 AND originalCleared = 0 AND isSample = 0 AND lastKey IS NOT NULL")
+    suspend fun visibleBackedByShade(): List<FeedItemEntity>
 
     @Query("UPDATE feed_items SET originalCleared = 1 WHERE id = :id")
     suspend fun markOriginalCleared(id: Long)

@@ -35,6 +35,12 @@ class LiveNotifications {
 
     fun get(key: String?): Entry? = key?.let { map[it] }
 
+    /** Is any notification for this Feed row still in the panel? */
+    fun hasThread(threadKey: String): Boolean = map.values.any { it.threadKey == threadKey }
+
+    /** Every Feed row that still has a notification in the panel. */
+    fun threads(): Set<String> = map.values.mapNotNull { it.threadKey }.toSet()
+
     /** The live notification for a Feed row, only if it still belongs to that row. */
     fun forRow(key: String?, threadKey: String): Entry? = get(key)?.takeIf { it.threadKey == threadKey }
 }

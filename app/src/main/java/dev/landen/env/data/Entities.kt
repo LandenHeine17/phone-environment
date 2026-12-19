@@ -1,5 +1,6 @@
 package dev.landen.env.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -72,6 +73,12 @@ data class FeedItemEntity(
     val passThrough: Boolean = false,
     val isSample: Boolean = false,
     val firstSeen: Long,
+    /**
+     * v3: the card left the Feed because its notification was handled somewhere else (cleared or
+     * tapped in Samsung's panel, read in the app, opened from the Feed). If that app posts it
+     * again, the card comes back. Cards you swiped away yourself stay away.
+     */
+    @ColumnInfo(defaultValue = "0") val clearedElsewhere: Boolean = false,
 )
 
 @Entity(

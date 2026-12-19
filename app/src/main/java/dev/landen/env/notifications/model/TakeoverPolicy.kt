@@ -26,6 +26,8 @@ object TakeoverPolicy {
         val allowlist: Set<String>,
         val lockPartyPackage: String?,
         val selfPackage: String,
+        /** "Hide everything from Samsung's panel": every app counts as picked. Never-list still applies. */
+        val allApps: Boolean = false,
     )
 
     /** Why an app can never be allowlisted (null = it can). */
@@ -39,7 +41,7 @@ object TakeoverPolicy {
 
     fun canDismiss(c: Captured, hadCode: Boolean, ctx: Context): Boolean {
         if (!ctx.enabled) return false
-        if (c.packageName !in ctx.allowlist) return false
+        if (!ctx.allApps && c.packageName !in ctx.allowlist) return false
         if (blockedReason(c.packageName, ctx.lockPartyPackage, ctx.selfPackage) != null) return false
         if (c.category in neverCategories) return false
         if (c.hasFullScreenIntent || c.isOngoing) return false

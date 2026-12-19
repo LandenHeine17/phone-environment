@@ -215,8 +215,16 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
     }
 
     fun open(row: FeedRow) {
-        if (row.quiet) c.launchPackage(row.item.packageName) else c.actions.open(row.item)
-        io { c.database().feed().markRead(row.item.id) }
+        val item = row.item
+        if (row.quiet) c.launchPackage(item.packageName) else c.actions.open(item)
+        // App scope, not the screen's: the over-any-app Feed closes right after opening something.
+        c.appScope.launch(Dispatchers.IO) {
+            // Like tapping it in Samsung's panel: the notification and the card are done.
+            val tapClears = !row.quiet && c.settings.current.shadeSync &&
+                c.actions.clearOriginal(item, c.listener, c.lockPartyPackage(), onlyIfTapClears = true)
+            runCatching { if (tapClears) c.feedRepository.markHandled(item.id) else c.database().feed().markRead(item.id) }
+        }
+        if (local.value.expandedId == item.id) local.update { it.copy(expandedId = null) }
     }
 
     fun reply(row: FeedRow, text: String) {
@@ -245,7 +253,8 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
         val item = row.item
         io {
             c.database().feed().dismiss(item.id, System.currentTimeMillis())
-            if (c.settings.current.clearOriginalOnDismiss &&
+            val s = c.settings.current
+            if ((s.shadeSync || s.clearOriginalOnDismiss) &&
                 c.actions.clearOriginal(item, c.listener, c.lockPartyPackage())
             ) c.database().feed().markOriginalCleared(item.id)
         }
@@ -253,6 +262,35 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
     }
 
     fun markAllRead() = io { c.database().feed().markAllRead() }
+
+    /**
+     * "Clear all", like Samsung's panel: every card showing (not the ones held by a mode) goes to
+     * Recently dismissed, and with sync on their notifications leave the panel too.
+     */
+    fun clearAll() {
+        val rows = state.value.sections.flatMap { it.rows }.map { it.item }
+        if (rows.isEmpty()) return
+        local.update { it.copy(expandedId = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val s = c.settings.current
+            val now = System.currentTimeMillis()
+            val lockParty = c.lockPartyPackage()
+            var n = 0
+            runCatching {
+                val dao = c.database().feed()
+                for (item in rows) {
+                    dao.dismiss(item.id, now)
+                    n++
+                    if ((s.shadeSync || s.clearOriginalOnDismiss) && c.actions.clearOriginal(item, c.listener, lockParty)) {
+                        dao.markOriginalCleared(item.id)
+                    }
+                }
+            }
+            local.update { it.copy(notice = "Cleared $n. They're under Recently dismissed if you need one back.") }
+            kotlinx.coroutines.delay(3_500)
+            local.update { it.copy(notice = null) }
+        }
+    }
 
     fun toggleHidePreviews() = c.settings.update { it.copy(hidePreviews = !it.hidePreviews) }
 

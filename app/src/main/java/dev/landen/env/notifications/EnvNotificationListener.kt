@@ -30,6 +30,12 @@ class EnvNotificationListener : NotificationListenerService() {
         Log.i(TAG, "connected, ${active.size} active")
         c.ingestScope.launch {
             for (sbn in active) handle(sbn, source = "active")
+            // Anything handled while we weren't listening (update, restart, reboot) leaves the Feed too.
+            if (c.settings.current.shadeSync && !c.safeMode.isOn) {
+                val keys = active.map { it.key }.toSet()
+                val cleared = c.feedRepository.clearStale(keys, c.live.threads())
+                if (cleared > 0) Log.i(TAG, "cleared $cleared cards handled while away")
+            }
         }
     }
 
@@ -54,12 +60,23 @@ class EnvNotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
         sbn ?: return
         val c = container
-        // We cleared it ourselves (takeover / dismiss): keep it live and unread, so open and reply
-        // can still try, and your Feed still shows it as new.
+        // We cleared it ourselves (takeover / dismiss / open from the Feed): keep it live, so open and
+        // reply can still try. The Feed already did whatever it meant to do with the card.
         if (reason == REASON_LISTENER_CANCEL) return
+        val threadKey = c.live.get(sbn.key)?.threadKey
         c.live.remove(sbn.key)
-        // Your copy stays in the Feed; it's just marked read.
-        c.ingestScope.launch { c.feedRepository.markRemoved(sbn.key) }
+        if (c.safeMode.isOn) return
+        // Cleared, tapped or read somewhere else: the card leaves the Feed too (sync on), or is
+        // marked read (sync off). Queued behind any re-post, so "still showing" is checked after it's saved.
+        c.ingestScope.launch {
+            c.feedRepository.onRemoved(
+                key = sbn.key,
+                threadKey = threadKey,
+                reason = reason,
+                syncOn = c.settings.current.shadeSync,
+                stillShowing = { t -> c.live.hasThread(t) },
+            )
+        }
     }
 
     private suspend fun handle(sbn: StatusBarNotification, source: String) {
@@ -75,7 +92,7 @@ class EnvNotificationListener : NotificationListenerService() {
             // Take over the shade: only after the Room write succeeded, only for allowlisted apps.
             if (result.stored && result.threadKey != null && !result.passThrough) {
                 val s = c.settings.current
-                val ctx = TakeoverPolicy.Context(s.takeoverEnabled, s.takeoverApps, c.lockPartyPackage(), packageName)
+                val ctx = TakeoverPolicy.Context(s.takeoverEnabled, s.takeoverApps, c.lockPartyPackage(), packageName, allApps = s.takeoverAllApps)
                 if (TakeoverPolicy.canDismiss(result.captured, result.hadCode, ctx)) {
                     runCatching { cancelNotification(sbn.key) }
                     result.feedItemId?.let { c.database().feed().markOriginalCleared(it) }

@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RawNotificationEntity::class, FeedItemEntity::class, FeedMessageEntity::class,
         TodoEntity::class, TodoPatternEntity::class, ModeEntity::class, RuleEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class EnvDatabase : RoomDatabase() {
@@ -76,6 +76,13 @@ abstract class EnvDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
+        /** v2 to v3: Feed cards remember when they were cleared in Samsung's panel (so a re-post brings them back). */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `feed_items` ADD COLUMN `clearedElsewhere` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
     }
 }

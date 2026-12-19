@@ -51,10 +51,11 @@ fun FeedSettingsScreen(container: AppContainer, onBack: () -> Unit) {
                     container.settings.update { it.copy(hidePreviews = v) }
                 }
                 ToggleRow(
-                    "Clear the original when I dismiss",
-                    "Swiping a row away also clears that app's notification from the shade (never calls, alarms, Lock Party).",
-                    s.clearOriginalOnDismiss,
-                ) { v -> container.settings.update { it.copy(clearOriginalOnDismiss = v) } }
+                    "Stay in sync with Samsung's panel",
+                    "Handled in Samsung's panel or the app: the card leaves the Feed. Swiped away, opened or cleared in the Feed: " +
+                        "the notification leaves Samsung's panel (never calls, alarms, Lock Party).",
+                    s.shadeSync,
+                ) { v -> container.settings.update { it.copy(shadeSync = v) } }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 ToggleRow(
                     "Take over the shade",
@@ -62,7 +63,12 @@ fun FeedSettingsScreen(container: AppContainer, onBack: () -> Unit) {
                         "Never for calls, alarms, emergency alerts, codes, system apps or Lock Party. Turns itself off if the app crashes or loses access.",
                     s.takeoverEnabled,
                 ) { v -> container.settings.update { it.copy(takeoverEnabled = v, takeoverOffReason = null) } }
-                Text("Takeover apps: ${s.takeoverApps.size} picked", style = MaterialTheme.typography.bodyMedium)
+                ToggleRow(
+                    "Every app (hide everything from Samsung's panel)",
+                    "Instead of only the apps you pick. Your lock screen will show almost nothing, and the sound and pop-up still happen first.",
+                    s.takeoverAllApps,
+                ) { v -> container.settings.update { it.copy(takeoverAllApps = v, takeoverEnabled = if (v) true else it.takeoverEnabled, takeoverOffReason = if (v) null else it.takeoverOffReason) } }
+                Text(if (s.takeoverAllApps) "Takeover apps: every app" else "Takeover apps: ${s.takeoverApps.size} picked", style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { showTakeoverApps = !showTakeoverApps }) { Text(if (showTakeoverApps) "Hide app list" else "Pick apps") }
             }
             if (showTakeoverApps) {

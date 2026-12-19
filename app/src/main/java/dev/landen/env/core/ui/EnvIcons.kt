@@ -32,6 +32,9 @@ object EnvIcons {
     val Swipe: ImageVector by lazy {
         icon("Swipe", "M18.89,6.32L20,7.43V4h-3.43l1.15,1.15C15.77,3.71 13.5,3 11,3 7.66,3 4.66,4.47 2.6,6.79l1.09,1.13C5.47,5.82 8.07,4.5 11,4.5c2.13,0 4.1,0.68 5.72,1.81L17.85,7.43l1.04,-1.11zM12,9.5c-0.83,0 -1.5,0.67 -1.5,1.5v5.24l-1.53,-0.32c-0.67,-0.14 -1.36,0.08 -1.82,0.58l-0.65,0.7 4.68,4.47c0.37,0.35 0.86,0.55 1.38,0.55H18c0.98,0 1.82,-0.71 1.97,-1.68l0.78,-4.99c0.17,-1.08 -0.54,-2.1 -1.6,-2.33L13.5,12.2V11c0,-0.83 -0.67,-1.5 -1.5,-1.5z")
     }
+    val ClearAll: ImageVector by lazy {
+        icon("ClearAll", "M5,13h14v-2H5v2zM3,17h14v-2H3v2zM7,7v2h14V7H7z")
+    }
 
     private fun icon(name: String, path: String): ImageVector =
         ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)

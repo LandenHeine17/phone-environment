@@ -14,6 +14,7 @@ import dev.landen.env.notifications.model.FeedMerge
 import dev.landen.env.notifications.model.Grouping
 import dev.landen.env.notifications.model.Pipeline
 import dev.landen.env.notifications.model.Section
+import dev.landen.env.notifications.model.ShadeSync
 import dev.landen.env.todo.DetectInput
 import dev.landen.env.todo.TodoRepository
 import kotlinx.coroutines.sync.Mutex
@@ -130,7 +131,10 @@ class FeedRepository(
             )
         } else {
             id = existing.id
-            val revived = merged.newMessages.any { !it.isSelf }
+            // A new message brings a dismissed conversation back. So does the app posting it again
+            // after it was cleared in Samsung's panel: if it's in the panel, it's in the Feed.
+            val reposted = existing.isDismissed && existing.clearedElsewhere && source != "sample"
+            val revived = merged.newMessages.any { !it.isSelf } || reposted
             feed.update(
                 existing.copy(
                     appLabel = c.label,
@@ -145,10 +149,10 @@ class FeedRepository(
                     lastMessageTime = s.lastMessageTime,
                     lastKey = c.key,
                     passThrough = draft.passThrough,
-                    // A new message brings a dismissed conversation back.
                     isDismissed = existing.isDismissed && !revived,
                     dismissedAt = if (revived) null else existing.dismissedAt,
                     originalCleared = existing.originalCleared && !revived,
+                    clearedElsewhere = existing.clearedElsewhere && !revived,
                 ),
             )
         }
@@ -220,7 +224,54 @@ class FeedRepository(
 
     suspend fun threadKeyFor(c: Captured): String? = mutex.withLock { existingThreadKey(c) }
 
-    suspend fun markRemoved(key: String) = runCatching { db().feed().markReadByKey(key) }
+    /**
+     * A notification left Samsung's panel. With sync on and someone having dealt with it, the card
+     * leaves the Feed too (it's still under Recently dismissed). With sync off, it's only marked read.
+     *
+     * @param threadKey the Feed row it belonged to, if we still knew (null after a restart).
+     * @param stillShowing whether another notification for that row is still in the panel. Asked
+     *   at the moment of the decision, after any re-post queued ahead of this has been saved.
+     * @return true when a card was cleared.
+     */
+    suspend fun onRemoved(
+        key: String,
+        threadKey: String?,
+        reason: Int,
+        syncOn: Boolean,
+        stillShowing: (String) -> Boolean,
+        now: Long = System.currentTimeMillis(),
+    ): Boolean = mutex.withLock {
+        runCatching {
+            val dao = db().feed()
+            val row = threadKey?.let { dao.byThread(it) } ?: dao.byLastKey(key) ?: return@runCatching false
+            when (ShadeSync.classify(reason)) {
+                ShadeSync.Removal.Handled -> when {
+                    !syncOn -> { if (row.lastKey == key) dao.markRead(row.id); false }
+                    ShadeSync.clearCard(row.toCard(), stillShowing(row.threadKey)) -> dao.dismissHandled(row.id, now) > 0
+                    else -> false
+                }
+                ShadeSync.Removal.Snoozed -> { if (row.lastKey == key) dao.markRead(row.id); false }
+                ShadeSync.Removal.Ignore -> false
+            }
+        }.getOrDefault(false)
+    }
+
+    /**
+     * After the listener (re)connects: cards whose notification is no longer in the panel were
+     * handled while we weren't looking (app update, restart, reboot). Returns how many left.
+     */
+    suspend fun clearStale(activeKeys: Set<String>, activeThreads: Set<String>, now: Long = System.currentTimeMillis()): Int = mutex.withLock {
+        runCatching {
+            val dao = db().feed()
+            val ids = ShadeSync.staleCards(dao.visibleBackedByShade().map { it.toCard() }, activeKeys, activeThreads)
+            ids.sumOf { dao.dismissHandled(it, now) }
+        }.getOrDefault(0)
+    }
+
+    /** You handled it in the Feed (opened it, cleared all): hide the card the same way the panel would. */
+    suspend fun markHandled(id: Long, now: Long = System.currentTimeMillis()) = runCatching { db().feed().dismissHandled(id, now) }
+
+    private fun FeedItemEntity.toCard() = ShadeSync.Card(id, threadKey, lastKey, isDismissed, originalCleared, isSample)
 
     suspend fun setSection(id: Long, section: Section) = db().feed().setSection(id, section.name)
 

@@ -176,6 +176,8 @@ fun SetupScreen(container: AppContainer, onBack: () -> Unit, onOpenCardSettings:
                 onSecond = onOpenCardSettings,
             ) { permLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
 
+            FeedPanelSection(container, settings, overlay, snoozed, tick, onChanged = { tick++ })
+
             SectionLabel("Optional extras")
             Text(
                 "All off until you turn them on. If one stops working, Home keeps working without it.",
@@ -183,55 +185,6 @@ fun SetupScreen(container: AppContainer, onBack: () -> Unit, onOpenCardSettings:
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
             )
-
-            // --- Feed handle ---
-            Extra(
-                icon = EnvIcons.Swipe,
-                title = "Feed handle over any app",
-                status = when {
-                    !settings.feedHandle -> "Off"
-                    !overlay -> "Needs a permission"
-                    snoozed -> "Snoozed"
-                    else -> "On"
-                },
-                on = settings.feedHandle && overlay,
-            ) {
-                Text(
-                    "A thin handle on the edge of the screen. Pull it down from inside any app to see your Feed, then tap outside to go back. " +
-                        "Long-press it to hide it for an hour. It hides on the lock screen and inside Phone Env.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Step(1, "Allow \"Display over other apps\" for Phone Env.", done = overlay) {
-                    context.startSafely(
-                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")),
-                        SystemChecks.appInfoIntent(context),
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text("2. Turn the handle on", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = settings.feedHandle,
-                        onCheckedChange = { on -> container.settings.update { it.copy(feedHandle = on) }; container.edgeHandle.sync() },
-                        enabled = overlay || settings.feedHandle,
-                    )
-                }
-                if (settings.feedHandle) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Side", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(64.dp))
-                        FilterChip(selected = !settings.feedHandleRight, onClick = { container.settings.update { it.copy(feedHandleRight = false) } }, label = { Text("Left") })
-                        FilterChip(selected = settings.feedHandleRight, onClick = { container.settings.update { it.copy(feedHandleRight = true) } }, label = { Text("Right") })
-                    }
-                    Text("Height on the screen", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
-                    var y by remember(settings.feedHandleY) { mutableStateOf(settings.feedHandleY) }
-                    Slider(
-                        value = y,
-                        onValueChange = { y = it },
-                        onValueChangeFinished = { container.settings.update { s -> s.copy(feedHandleY = y) } },
-                        valueRange = 0.05f..0.7f,
-                    )
-                    if (snoozed) TextButton(onClick = { container.edgeHandle.unsnooze(); tick++ }) { Text("Show it again now") }
-                }
-            }
 
             // --- Gmail ---
             val sha1 = remember { container.gmail.signingSha1() }
@@ -397,7 +350,7 @@ private fun Item(
 }
 
 @Composable
-private fun DoneDot(done: Boolean) {
+internal fun DoneDot(done: Boolean) {
     Box(
         Modifier
             .size(28.dp)
@@ -411,7 +364,7 @@ private fun DoneDot(done: Boolean) {
 
 /** A folding card for one optional extra. Starts open only when it's half set up. */
 @Composable
-private fun Extra(icon: ImageVector, title: String, status: String, on: Boolean, content: @Composable ColumnScope.() -> Unit) {
+internal fun Extra(icon: ImageVector, title: String, status: String, on: Boolean, content: @Composable ColumnScope.() -> Unit) {
     var open by remember { mutableStateOf(false) }
     EnvCard(modifier = Modifier.padding(horizontal = Dimens.ScreenPad, vertical = 4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
         Row(
@@ -433,7 +386,7 @@ private fun Extra(icon: ImageVector, title: String, status: String, on: Boolean,
 }
 
 @Composable
-private fun Step(n: Int, text: String, done: Boolean, button: String = "Open", enabled: Boolean = true, onClick: () -> Unit) {
+internal fun Step(n: Int, text: String, done: Boolean, button: String = "Open", enabled: Boolean = true, onClick: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         DoneDot(done)
         Spacer(Modifier.width(12.dp))
@@ -446,7 +399,7 @@ private fun Step(n: Int, text: String, done: Boolean, button: String = "Open", e
 }
 
 @Composable
-private fun NumberedText(n: Int, text: String) {
+internal fun NumberedText(n: Int, text: String) {
     Row {
         Text("$n.", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(24.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))

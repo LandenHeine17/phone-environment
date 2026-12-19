@@ -50,6 +50,18 @@ data class EnvSettings(
     val showPrivateSpace: Boolean = true,
     /** Rules taught by long-pressing a Feed card, newest first. */
     val learnedRules: List<LearnedRule> = emptyList(),
+    // --- Feed as your notification panel ---
+    /**
+     * Keep the Feed and Samsung's panel in step: handled in the panel (or the app) leaves the Feed,
+     * and cleared or opened in the Feed leaves the panel.
+     */
+    val shadeSync: Boolean = true,
+    /** Takeover for every app (still never calls, alarms, codes, system apps, Lock Party). Off unless you turn it on. */
+    val takeoverAllApps: Boolean = false,
+    /** The Feed handle sits across the top of the screen (true) or on a side edge (false). */
+    val feedHandleTop: Boolean = true,
+    /** Where the top handle sits across the screen, 0 = left, 1 = right. */
+    val feedHandleX: Float = 0.5f,
 )
 
 class SettingsStore(context: Context) {
@@ -84,6 +96,10 @@ class SettingsStore(context: Context) {
         gmailEmail = prefs.getString("gmail_email", null),
         showPrivateSpace = prefs.getBoolean("show_private_space", true),
         learnedRules = LearnedRule.decodeAll(prefs.getString("learned_rules", "")!!),
+        shadeSync = prefs.getBoolean("shade_sync", true),
+        takeoverAllApps = prefs.getBoolean("takeover_all_apps", false),
+        feedHandleTop = prefs.getBoolean("feed_handle_top", true),
+        feedHandleX = prefs.getFloat("feed_handle_x", 0.5f).coerceIn(0f, 1f),
     )
 
     fun update(block: (EnvSettings) -> EnvSettings) {
@@ -131,6 +147,10 @@ class SettingsStore(context: Context) {
             putString("gmail_email", s.gmailEmail)
             putBoolean("show_private_space", s.showPrivateSpace)
             putString("learned_rules", LearnedRule.encodeAll(s.learnedRules))
+            putBoolean("shade_sync", s.shadeSync)
+            putBoolean("takeover_all_apps", s.takeoverAllApps)
+            putBoolean("feed_handle_top", s.feedHandleTop)
+            putFloat("feed_handle_x", s.feedHandleX)
         }
     }
 }

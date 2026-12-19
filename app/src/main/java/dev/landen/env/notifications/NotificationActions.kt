@@ -94,9 +94,16 @@ class NotificationActions(
      * Clears the app's original notification (the "also clear the original" option).
      * Same never-list as takeover: calls, alarms, Lock Party, system apps, codes.
      */
-    fun clearOriginal(item: FeedItemEntity, listener: EnvNotificationListener?, lockParty: String?): Boolean {
+    fun clearOriginal(
+        item: FeedItemEntity,
+        listener: EnvNotificationListener?,
+        lockParty: String?,
+        /** Opening from the Feed: only clear what Samsung's panel would clear on a tap. */
+        onlyIfTapClears: Boolean = false,
+    ): Boolean {
         val entry = live.forRow(item.lastKey, item.threadKey) ?: return false
         val n = entry.sbn.notification
+        if (onlyIfTapClears && (n.flags and android.app.Notification.FLAG_AUTO_CANCEL) == 0) return false
         if (item.passThrough) return false
         if (TakeoverPolicy.blockedReason(item.packageName, lockParty, context.packageName) != null) return false
         if (n.category in setOf("call", "alarm", "reminder", "event", "navigation", "transport")) return false

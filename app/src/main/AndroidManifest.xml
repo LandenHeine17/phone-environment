@@ -93,6 +93,18 @@
             android:windowSoftInputMode="adjustResize"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale" />
 
+        <!-- "Feed" tile for Samsung's quick panel: one tap opens the Feed over whatever you're in. -->
+        <service
+            android:name=".handle.FeedTileService"
+            android:exported="true"
+            android:label="@string/feed_tile_label"
+            android:icon="@drawable/ic_feed_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Reads notifications for the Feed. Only Android can bind to it (the permission below). -->
         <service
             android:name=".notifications.EnvNotificationListener"

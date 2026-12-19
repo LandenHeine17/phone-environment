@@ -52,6 +52,7 @@ class MigrationTest {
         val path = context.getDatabasePath(TEST_DB).path
         SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
             listOf("mode_rules", "modes", "todo_patterns", "todos").forEach { db.execSQL("DROP TABLE IF EXISTS `$it`") }
+            feedItemsAsV2(db)
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS `todos` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, " +
                     "`dueAt` INTEGER, `datePhrase` TEXT, `sourceFeedItemId` INTEGER, `status` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)",
@@ -86,8 +87,56 @@ class MigrationTest {
             assertEquals(0, migrated.modes().rules().size)
             assertEquals(0, migrated.modes().count())
         }
-        assertEquals(2, migrated.openHelper.readableDatabase.version)
+        assertEquals(3, migrated.openHelper.readableDatabase.version)
         migrated.close()
+    }
+
+    @Test
+    fun v2ToV3KeepsFeedCards() {
+        val fresh = EnvDatabase.build(context, TEST_DB)
+        fresh.openHelper.writableDatabase
+        fresh.close()
+
+        val path = context.getDatabasePath(TEST_DB).path
+        SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            feedItemsAsV2(db)
+            db.execSQL(
+                "INSERT INTO feed_items (threadKey, packageName, appLabel, section, sender, conversationId, title, preview, " +
+                    "isConversation, isGroup, unreadCount, totalCount, latestTime, lastMessageTime, lastKey, isDismissed, dismissedAt, " +
+                    "originalCleared, passThrough, isSample, firstSeen) VALUES ('t', 'com.example', 'Example', 'People', NULL, NULL, " +
+                    "'Sam', 'hi', 1, 0, 1, 1, 5, 5, 'k', 0, NULL, 0, 0, 0, 1)",
+            )
+            db.execSQL("UPDATE room_master_table SET identity_hash = 'v2-for-test'")
+            db.version = 2
+        }
+
+        val migrated = EnvDatabase.build(context, TEST_DB)
+        migrated.openHelper.writableDatabase
+        runBlocking {
+            val row = migrated.feed().byThread("t")!!
+            assertEquals("Sam", row.title)
+            assertFalse(row.clearedElsewhere)
+            assertEquals(1, migrated.feed().dismissHandled(row.id, 9))
+            assertTrue(migrated.feed().get(row.id)!!.clearedElsewhere)
+        }
+        assertEquals(3, migrated.openHelper.readableDatabase.version)
+        migrated.close()
+    }
+
+    /** feed_items as builds up to v0.1.16 made it (before clearedElsewhere). */
+    private fun feedItemsAsV2(db: SQLiteDatabase) {
+        db.execSQL("DROP TABLE IF EXISTS `feed_items`")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `feed_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `threadKey` TEXT NOT NULL, " +
+                "`packageName` TEXT NOT NULL, `appLabel` TEXT NOT NULL, `section` TEXT NOT NULL, `sender` TEXT, `conversationId` TEXT, " +
+                "`title` TEXT NOT NULL, `preview` TEXT NOT NULL, `isConversation` INTEGER NOT NULL, `isGroup` INTEGER NOT NULL, " +
+                "`unreadCount` INTEGER NOT NULL, `totalCount` INTEGER NOT NULL, `latestTime` INTEGER NOT NULL, `lastMessageTime` INTEGER NOT NULL, " +
+                "`lastKey` TEXT, `isDismissed` INTEGER NOT NULL, `dismissedAt` INTEGER, `originalCleared` INTEGER NOT NULL, " +
+                "`passThrough` INTEGER NOT NULL, `isSample` INTEGER NOT NULL, `firstSeen` INTEGER NOT NULL)",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_feed_items_threadKey` ON `feed_items` (`threadKey`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_feed_items_latestTime` ON `feed_items` (`latestTime`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_feed_items_lastKey` ON `feed_items` (`lastKey`)")
     }
 
     @Test

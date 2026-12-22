@@ -139,6 +139,12 @@ If Home is broken or crashing:
   series for the school term. The on-phone model (Gemma 3 1B, imported in Setup → AI model, checked
   against Google's published SHA-256) only fills gaps the rules leave. Google Tasks sync and auto-add
   are optional. The AI check workflow runs the samples through a real LiteRT-LM model in CI.
+- **Build 4x (feedback round 2):** an optional Apps room (Settings → Rooms) with your apps in a
+  grid and Android widgets you can place, move and resize (Edit, then drag; the corner resizes).
+  Ads and promotions stay out of the Feed and never become to-dos or calendar ideas (Feed settings
+  can fold them into Noise instead). Tap a Review card to read the whole message. Feedback notes that
+  are already in a GitHub issue step out of the list, so the next issue has only new ones. Backups
+  are version 5 (older ones still restore).
 
 ## Where things are
 
@@ -149,6 +155,7 @@ If Home is broken or crashing:
 - **To-do:** drag right on Home, or type "todo buy milk" in search to add one.
 - **Feedback:** drag left on Home, type "feedback" in search, or Settings → Send feedback.
 - **Rooms:** pinch anywhere to see them all; hold a bubble to move it. Settings → Rooms to add or remove.
+- **Apps room:** turn it on in Settings → Rooms, then tap the pencil to add apps and widgets.
 - **Optional extras:** Settings → Setup → Optional extras.
 
 ## Setup on the phone (M2+)

@@ -118,6 +118,25 @@ object FeedbackFormat {
         return buildUrl(repo, issueTitle(listOf(one)), "") to 1
     }
 
+    /**
+     * Which notes already sit in one of the repo's issues. A note counts as sent when its text
+     * (case, spacing and punctuation ignored) appears in an issue body. Cut-down notes match on
+     * their first 60 characters.
+     */
+    fun sentIn(entries: List<FeedbackEntry>, issueBodies: List<String>): Set<Long> {
+        if (issueBodies.isEmpty()) return emptySet()
+        val bodies = issueBodies.map { norm(it) }
+        return entries.filter { e ->
+            val t = norm(e.text)
+            if (t.length < 4) return@filter false
+            val probe = if (t.length > 60) t.take(60) else t
+            bodies.any { it.contains(probe) }
+        }.map { it.id }.toSet()
+    }
+
+    private fun norm(s: String): String =
+        s.lowercase().map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").split(' ').filter { it.isNotEmpty() }.joinToString(" ")
+
     private fun buildUrl(repo: String, title: String, body: String): String =
         "https://github.com/$repo/issues/new?title=${enc(title)}&body=${enc(body)}"
 

@@ -36,6 +36,9 @@ class FeedbackStore(context: Context, private val scope: CoroutineScope) {
 
     fun clearAll() = update { emptyList() }
 
+    /** Drops the notes that are already in a GitHub issue. */
+    fun clearSent() = update { list -> list.filter { it.sentAt == null } }
+
     fun markSent(ids: Set<Long>, at: Long = System.currentTimeMillis()) =
         update { list -> list.map { if (it.id in ids) it.copy(sentAt = at) else it } }
 

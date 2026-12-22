@@ -70,4 +70,14 @@ class FeedbackFormatTest {
         assertNull(e.sentAt)
         assertEquals("?", e.appVersion)
     }
+
+    @Test
+    fun notesAlreadyInAnIssueCountAsSent() {
+        val a = FeedbackEntry(1, 1, "Can we make it so I can choose an album?", true, null, "Home", "0.1.36")
+        val b = FeedbackEntry(2, 2, "Brand new note", false, null, "Home", "0.1.44")
+        val long = FeedbackEntry(3, 3, "x".repeat(10) + " a very long spoken note that goes on and on about the review tab and what it shows", true, null, null, "0.1.44")
+        val body = FeedbackFormat.issueBody(listOf(a, long), ZoneId.of("America/Chicago"))
+        assertEquals(setOf(1L, 3L), FeedbackFormat.sentIn(listOf(a, b, long), listOf(body)))
+        assertEquals(emptySet<Long>(), FeedbackFormat.sentIn(listOf(a, b), emptyList()))
+    }
 }

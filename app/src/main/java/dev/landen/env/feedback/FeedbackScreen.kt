@@ -180,7 +180,20 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
 
     LifecycleResumeEffect(pendingIssue) {
         if (pendingIssue.isNotEmpty()) askIssueDone = true
-        onPauseOrDispose { if (speech.listening) speech.cancel() }
+        // Notes that are already in one of the repo's issues get marked sent, answered or not.
+        val sync = scope.launch {
+            val bodies = FeedbackIssues.bodies(BuildConfig.UPDATE_REPO)
+            val unsent = container.feedback.entries.value.filter { it.sentAt == null }
+            val found = FeedbackFormat.sentIn(unsent, bodies)
+            if (found.isNotEmpty()) {
+                container.feedback.markSent(found)
+                pendingIssue = pendingIssue - found
+            }
+        }
+        onPauseOrDispose {
+            sync.cancel()
+            if (speech.listening) speech.cancel()
+        }
     }
 
     val ui = FeedbackUi(
@@ -227,6 +240,7 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
             }
         },
         onDeleteAll = { confirmDeleteAll = true },
+        onClearSent = { container.feedback.clearSent() },
     )
 
     if (askIssueDone && pendingIssue.isNotEmpty()) {
@@ -287,12 +301,19 @@ fun FeedbackContent(
     onShareAll: () -> Unit,
     onSendIssue: () -> Unit,
     onDeleteAll: () -> Unit,
+    onClearSent: () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
+    var showSent by remember { mutableStateOf(false) }
     val unsent = ui.entries.count { it.sentAt == null }
+    val sent = ui.entries.filter { it.sentAt != null }
     EnvPanel(
         title = "Feedback",
-        subtitle = if (ui.entries.isEmpty()) "Say or type what to change" else "${ui.entries.size} saved",
+        subtitle = when {
+            ui.entries.isEmpty() -> "Say or type what to change"
+            unsent == 0 -> "All on GitHub"
+            else -> "$unsent new"
+        },
         onBack = onBack,
         actions = {
             if (ui.entries.isNotEmpty()) {
@@ -340,7 +361,23 @@ fun FeedbackContent(
                     }
                 }
             }
-            items(ui.entries, key = { it.id }) { e -> EntryCard(e, onCopy = { onCopy(e) }, onDelete = { onDelete(e) }) }
+            // Notes already on GitHub step out of the way, so the list only shows what's new.
+            items(ui.entries.filter { it.sentAt == null }, key = { it.id }) { e -> EntryCard(e, onCopy = { onCopy(e) }, onDelete = { onDelete(e) }) }
+            if (sent.isNotEmpty()) {
+                item("sent") {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                        Text(
+                            if (sent.size == 1) "1 note is already on GitHub" else "${sent.size} notes are already on GitHub",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { showSent = !showSent }) { Text(if (showSent) "Hide" else "Show") }
+                        TextButton(onClick = onClearSent) { Text("Clear") }
+                    }
+                }
+                if (showSent) items(sent, key = { it.id }) { e -> EntryCard(e, onCopy = { onCopy(e) }, onDelete = { onDelete(e) }) }
+            }
         }
     }
 }

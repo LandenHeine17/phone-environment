@@ -70,6 +70,8 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Compose UI tests need the merged manifest.
+        unitTests.isIncludeAndroidResources = true
         // Print why a test failed in the CI log (the report files can't always be downloaded).
         unitTests.all { test ->
             test.testLogging {
@@ -136,4 +138,7 @@ dependencies {
     testImplementation(libs.org.json)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

@@ -440,7 +440,7 @@ private fun MailLine(m: MailItem) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SwipeRow(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun SwipeRow(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     val haptics = rememberHaptics()
     val state = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->

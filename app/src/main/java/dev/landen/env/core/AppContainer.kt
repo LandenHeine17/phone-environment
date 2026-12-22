@@ -154,7 +154,11 @@ class AppContainer(context: Context) {
     val learnedStats: dev.landen.env.notifications.LearnedStats by lazy { dev.landen.env.notifications.LearnedStats(appContext) }
 
     // --- M6: To-do ---
-    val todos: TodoRepository by lazy { TodoRepository(::database) }
+    val todos: TodoRepository by lazy { TodoRepository(::database).also { it.onChanged = { tasksSync.syncSoon() } } }
+
+    // --- M14: Google Tasks (optional) ---
+    val tasksClient: dev.landen.env.tasks.TasksClient by lazy { dev.landen.env.tasks.TasksClient(appContext) }
+    val tasksSync: dev.landen.env.tasks.TasksSync by lazy { dev.landen.env.tasks.TasksSync(appContext, ::database, tasksClient, appScope) }
 
     // --- M7: Modes ---
     private val oneTime by lazy { appContext.getSharedPreferences("env_one_time", android.content.Context.MODE_PRIVATE) }

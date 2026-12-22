@@ -229,6 +229,9 @@ fun SetupScreen(container: AppContainer, onBack: () -> Unit, onOpenCardSettings:
                 }
             }
 
+            // --- M14: Google Tasks ---
+            GoogleTasksSection(container, sha1)
+
             // --- M13: on-phone model ---
             AiModelSection(container)
 
@@ -410,7 +413,7 @@ internal fun NumberedText(n: Int, text: String) {
 }
 
 @Composable
-private fun CopyLine(label: String, value: String, onCopy: () -> Unit) {
+internal fun CopyLine(label: String, value: String, onCopy: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()

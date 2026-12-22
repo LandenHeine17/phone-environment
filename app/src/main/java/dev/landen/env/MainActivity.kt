@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import dev.landen.env.core.ui.LocalHapticsOn
 import dev.landen.env.feedback.FeedbackScreen
 import dev.landen.env.gmail.GmailClient
+import dev.landen.env.todo.TodoSyncNote
 import dev.landen.env.looks.Backdrop
 import dev.landen.env.looks.ModeLook
 import androidx.core.content.edit
@@ -188,6 +189,7 @@ class MainActivity : ComponentActivity() {
 
                     val reviewCount by remember { container.ideas.observeReviewCount().catch { emit(0) } }
                         .collectAsStateWithLifecycle(0)
+                    val tasks by container.tasksSync.state.collectAsStateWithLifecycle()
                     val camera = rememberPlaneCamera()
                     val haptics = rememberHaptics()
                     camera.onHalfway = { haptics.tick() }
@@ -199,6 +201,8 @@ class MainActivity : ComponentActivity() {
                             if (room == Room.Feedback && screen != Screen.Feedback) feedbackFrom = screen
                             screen = Screen.of(room)
                         }
+                        // M14: To-do and Home pull Google Tasks (at most every 5 minutes, only when connected).
+                        if (room == Room.Todo || room == Room.Home) container.tasksSync.refresh()
                     }
                     // A card, a notification, a sheet's Back or Settings → To-do moves the camera to that room.
                     val targetRoom = screen.room
@@ -289,7 +293,13 @@ class MainActivity : ComponentActivity() {
                                     onFixGmail = { screen = Screen.Setup },
                                 )
                             }
-                            Room.Todo -> TodoScreen(viewModel = todoViewModel, onClose = home, onOpenFeedback = { openFeedback(Screen.Todo) })
+                            Room.Todo -> TodoScreen(
+                                viewModel = todoViewModel,
+                                onClose = home,
+                                onOpenFeedback = { openFeedback(Screen.Todo) },
+                                syncNote = TodoSyncNote.of(tasks, System.currentTimeMillis()),
+                                onSyncNow = { container.tasksSync.refresh(0) },
+                            )
                             Room.Feedback -> FeedbackScreen(container, fromScreen = feedbackFrom.title, onBack = home)
                             Room.Review -> ReviewScreen(container, onBack = {
                                 screen = Screen.of(PlaneMap.backTarget(Room.Review, camera.cameFrom) ?: Room.Home)
@@ -368,6 +378,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             delay(5_000)
             runCatching { Schedules.ensure(applicationContext) }
+            runCatching { if (container.tasksSync.isOn) dev.landen.env.tasks.TasksSync.schedule(applicationContext) }
         }
 
         // Modes: checked when Home comes up and once a minute while the app is on screen. Nothing

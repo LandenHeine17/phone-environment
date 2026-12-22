@@ -91,7 +91,14 @@ private val Overdue = Color(0xFFFF8A80)
  * Drag left (or Back) to go back Home.
  */
 @Composable
-fun TodoScreen(viewModel: TodoViewModel, onClose: () -> Unit, onOpenFeedback: () -> Unit = {}) {
+fun TodoScreen(
+    viewModel: TodoViewModel,
+    onClose: () -> Unit,
+    onOpenFeedback: () -> Unit = {},
+    /** M14: "Offline copy from 2:10 PM" when Google Tasks couldn't be reached. Null when it's fine or not connected. */
+    syncNote: String? = null,
+    onSyncNow: () -> Unit = {},
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var openId by remember { mutableStateOf<Long?>(null) }
     var dateFor by remember { mutableStateOf<TodoEntity?>(null) }
@@ -141,6 +148,7 @@ fun TodoScreen(viewModel: TodoViewModel, onClose: () -> Unit, onOpenFeedback: ()
     ) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp)) {
             state.error?.let { e -> item("error") { Notice(e, tone = Tone.Error) } }
+            syncNote?.let { n -> item("sync") { Notice(n, tone = Tone.Warning, action = "Try now", onAction = onSyncNow) } }
             if (state.paused) {
                 item("paused") {
                     Notice(

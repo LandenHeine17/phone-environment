@@ -69,6 +69,13 @@ data class CalendarRules(
             .firstOrNull { it.groupValues[1] !in notCourses }
             ?.let { "${it.groupValues[1]} ${it.groupValues[2]}" }
 
+        /** Words that stay lowercase inside a title ("Breakfast with Maddock"). */
+        private val smallWords = setOf("with", "from", "into", "onto", "over", "about", "after", "before")
+
+        /** A word for a regex, matching a straight or curly apostrophe wherever it has one. */
+        fun apostropheSafe(word: String): String =
+            word.replace('’', '\'').split('\'').joinToString("['’]") { Regex.escape(it) }
+
         /** Same name with straight or curly apostrophes, any case. */
         fun sameName(a: String, b: String): Boolean = norm(a) == norm(b)
         private fun norm(s: String) = s.replace('’', '\'').trim().lowercase()
@@ -114,7 +121,7 @@ data class CalendarRules(
     }
 
     private fun has(text: String, word: String): Boolean =
-        Regex("(?i)(?<![\\p{L}\\p{N}])" + Regex.escape(word).replace("'", "['’]") + "(?![\\p{L}\\p{N}])").containsMatchIn(text)
+        Regex("(?i)(?<![\\p{L}\\p{N}])" + apostropheSafe(word) + "(?![\\p{L}\\p{N}])").containsMatchIn(text)
 
     /** The calendar for this text (first rule that matches, in table order), or Personal for chats with friends. */
     fun pickCalendar(text: String, fromPeople: Boolean): String? {
@@ -146,7 +153,7 @@ data class CalendarRules(
     fun title(org: String?, what: String, calendar: String?): String {
         val w = what.trim().trimEnd('.', '!', '?').replace(Regex("\\s+"), " ").take(60)
         val nice = w.split(' ').joinToString(" ") { word ->
-            if (word.length > 3 && word.all { it.isLowerCase() || !it.isLetter() }) word.replaceFirstChar { it.uppercase() } else word
+            if (word.length > 3 && word.lowercase() !in smallWords && word.all { it.isLowerCase() || !it.isLetter() }) word.replaceFirstChar { it.uppercase() } else word
         }.replaceFirstChar { it.uppercase() }
         if (org == null || calendar == PERSONAL) return nice
         if (nice.contains(org, ignoreCase = true)) return nice

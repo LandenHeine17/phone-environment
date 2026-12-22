@@ -24,7 +24,7 @@ object Prefilter {
         "can you make it", "see you", "show up", "come to", "join us", "sign up", "signup",
     )
     private val wordRegex = Regex(
-        "(?i)(?<![\\p{L}])(" + eventWords.joinToString("|") { Regex.escape(it).replace("'", "['’]?") } + ")(?![\\p{L}])",
+        "(?i)(?<![\\p{L}])(" + eventWords.joinToString("|") { it.split('\'').joinToString("['’]?") { part -> Regex.escape(part) } } + ")(?![\\p{L}])",
     )
 
     fun hasEventWord(text: String): Boolean = wordRegex.containsMatchIn(text)

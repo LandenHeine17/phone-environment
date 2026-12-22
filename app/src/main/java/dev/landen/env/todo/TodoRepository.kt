@@ -19,6 +19,9 @@ class TodoRepository(
     private val db: suspend () -> EnvDatabase,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
+    /** M14: called after any change you make, so Google Tasks gets it soon (no-op when not connected). */
+    var onChanged: () -> Unit = {}
+
     fun observeAll(): Flow<List<TodoEntity>> = flow { emitAll(db().todos().observeAll()) }
     fun observeActive(limit: Int): Flow<List<TodoEntity>> = flow { emitAll(db().todos().observeActive(limit)) }
     fun observeSuggestedCount(): Flow<Int> = flow { emitAll(db().todos().observeSuggestedCount()) }
@@ -73,7 +76,7 @@ class TodoRepository(
                 doneAt = null,
                 dedupeKey = "manual|$now|${title.hashCode()}",
             ),
-        ).takeIf { it > 0 }
+        ).takeIf { it > 0 }.also { onChanged() }
     }
 
     /** M12: a task you okayed in Review (or one added on its own). Goes straight to Active. */
@@ -98,7 +101,7 @@ class TodoRepository(
                 doneAt = null,
                 dedupeKey = key,
             ),
-        ).takeIf { it > 0 }
+        ).takeIf { it > 0 }.also { onChanged() }
     }
 
     suspend fun accept(id: Long) = changeSuggestion(id, accepted = true)
@@ -108,7 +111,8 @@ class TodoRepository(
         val dao = db().todos()
         val t = dao.get(id) ?: return
         if (t.status != STATUS_SUGGESTED) return
-        dao.update(t.copy(status = if (accepted) STATUS_ACTIVE else STATUS_DISMISSED))
+        dao.update(t.copy(status = if (accepted) STATUS_ACTIVE else STATUS_DISMISSED, dirty = true))
+        onChanged()
         t.patternKey?.let { key ->
             val p = dao.pattern(key) ?: TodoPatternEntity(key, 0, 0)
             dao.putPattern(if (accepted) p.copy(accepted = p.accepted + 1) else p.copy(dismissed = p.dismissed + 1))
@@ -118,16 +122,23 @@ class TodoRepository(
     suspend fun setDone(id: Long, done: Boolean) {
         val dao = db().todos()
         val t = dao.get(id) ?: return
-        dao.update(t.copy(status = if (done) STATUS_DONE else STATUS_ACTIVE, doneAt = if (done) System.currentTimeMillis() else null))
+        dao.update(t.copy(status = if (done) STATUS_DONE else STATUS_ACTIVE, doneAt = if (done) System.currentTimeMillis() else null, dirty = true))
+        onChanged()
     }
 
-    suspend fun delete(id: Long) = db().todos().delete(id)
+    /** A to-do that's in Google Tasks is only marked deleted here until the next sync deletes it there too. */
+    suspend fun delete(id: Long) {
+        val dao = db().todos()
+        val t = dao.get(id) ?: return
+        if (t.remoteId == null) dao.delete(id) else dao.update(t.copy(deleted = true, dirty = true))
+        onChanged()
+    }
 
     suspend fun rename(id: Long, title: String) {
         val dao = db().todos()
         val t = dao.get(id) ?: return
         val clean = title.trim().take(200)
-        if (clean.isNotEmpty()) dao.update(t.copy(title = clean))
+        if (clean.isNotEmpty()) { dao.update(t.copy(title = clean, dirty = true)); onChanged() }
     }
 
     /** New due date from the date picker. Keeps the time of day if there was one, else end of day. */
@@ -135,7 +146,8 @@ class TodoRepository(
         val dao = db().todos()
         val t = dao.get(id) ?: return
         if (date == null) {
-            dao.update(t.copy(dueAt = null, hasTime = false, datePhrase = null))
+            dao.update(t.copy(dueAt = null, hasTime = false, datePhrase = null, dirty = true))
+            onChanged()
             return
         }
         val z = zone()
@@ -143,7 +155,8 @@ class TodoRepository(
             java.time.Instant.ofEpochMilli(t.dueAt).atZone(z).toLocalTime()
         } else LocalTime.of(23, 59)
         val at = ZonedDateTime.of(date, time, z).withLaterOffsetAtOverlap()
-        dao.update(t.copy(dueAt = at.toInstant().toEpochMilli(), datePhrase = null))
+        dao.update(t.copy(dueAt = at.toInstant().toEpochMilli(), datePhrase = null, dirty = true))
+        onChanged()
     }
 
     suspend fun get(id: Long): TodoEntity? = db().todos().get(id)

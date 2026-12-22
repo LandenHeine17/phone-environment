@@ -120,10 +120,10 @@ interface FeedDao {
 
 @Dao
 interface TodoDao {
-    @Query("SELECT * FROM todos WHERE status != 'dismissed' ORDER BY CASE WHEN dueAt IS NULL THEN 1 ELSE 0 END, dueAt, createdAt DESC")
+    @Query("SELECT * FROM todos WHERE status != 'dismissed' AND deleted = 0 ORDER BY CASE WHEN dueAt IS NULL THEN 1 ELSE 0 END, dueAt, createdAt DESC")
     fun observeAll(): Flow<List<TodoEntity>>
 
-    @Query("SELECT * FROM todos WHERE status = 'active' ORDER BY CASE WHEN dueAt IS NULL THEN 1 ELSE 0 END, dueAt, createdAt DESC LIMIT :limit")
+    @Query("SELECT * FROM todos WHERE status = 'active' AND deleted = 0 ORDER BY CASE WHEN dueAt IS NULL THEN 1 ELSE 0 END, dueAt, createdAt DESC LIMIT :limit")
     fun observeActive(limit: Int): Flow<List<TodoEntity>>
 
     @Query("SELECT COUNT(*) FROM todos WHERE status = 'suggested'")
@@ -148,8 +148,27 @@ interface TodoDao {
     suspend fun delete(id: Long)
 
     /** Done 30+ days ago and dismissed 30+ days ago go away (dismissed ones only stop repeats). */
-    @Query("DELETE FROM todos WHERE (status = 'done' AND doneAt < :before) OR (status = 'dismissed' AND createdAt < :before)")
+    @Query("DELETE FROM todos WHERE dirty = 0 AND ((status = 'done' AND doneAt < :before) OR (status = 'dismissed' AND createdAt < :before))")
     suspend fun deleteOld(before: Long): Int
+
+    // --- M14: Google Tasks sync ---
+
+    /** Everything the next sync has to push: changed rows, and active/done ones never synced. */
+    @Query("SELECT * FROM todos WHERE dirty = 1 OR (remoteId IS NULL AND status IN ('active', 'done') AND deleted = 0)")
+    suspend fun toPush(): List<TodoEntity>
+
+    @Query("SELECT * FROM todos WHERE remoteId = :remoteId LIMIT 1")
+    suspend fun byRemoteId(remoteId: String): TodoEntity?
+
+    @Query("SELECT * FROM todos WHERE remoteId IS NOT NULL")
+    suspend fun synced(): List<TodoEntity>
+
+    /** Disconnecting keeps your to-dos on the phone, just not linked to Google Tasks. */
+    @Query("UPDATE todos SET remoteId = NULL, remoteUpdated = NULL, dirty = 0")
+    suspend fun unlinkAll()
+
+    @Query("DELETE FROM todos WHERE deleted = 1 AND remoteId IS NULL")
+    suspend fun purgeDeletedLocal()
 
     @Query("SELECT * FROM todo_patterns WHERE patternKey = :key")
     suspend fun pattern(key: String): TodoPatternEntity?

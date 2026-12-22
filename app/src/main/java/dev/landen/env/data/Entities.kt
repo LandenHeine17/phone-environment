@@ -124,6 +124,14 @@ data class TodoEntity(
     val createdAt: Long,
     val doneAt: Long?,
     val dedupeKey: String,
+    /** v5 (M14): the Google Tasks id once synced to your "Phone Env" list. */
+    val remoteId: String? = null,
+    /** When Google Tasks last changed it (its `updated`), so a newer edit on your laptop wins. */
+    val remoteUpdated: Long? = null,
+    /** Changed on the phone since the last sync (pushed next time there's a connection). */
+    @ColumnInfo(defaultValue = "0") val dirty: Boolean = false,
+    /** Deleted on the phone, waiting to be deleted in Google Tasks too. Hidden everywhere. */
+    @ColumnInfo(defaultValue = "0") val deleted: Boolean = false,
 )
 
 /** M6. How often you kept or dismissed suggestions of one kind (app + task word). */

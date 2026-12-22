@@ -87,7 +87,7 @@ class MigrationTest {
             assertEquals(0, migrated.modes().rules().size)
             assertEquals(0, migrated.modes().count())
         }
-        assertEquals(4, migrated.openHelper.readableDatabase.version)
+        assertEquals(5, migrated.openHelper.readableDatabase.version)
         migrated.close()
     }
 
@@ -119,7 +119,7 @@ class MigrationTest {
             assertEquals(1, migrated.feed().dismissHandled(row.id, 9))
             assertTrue(migrated.feed().get(row.id)!!.clearedElsewhere)
         }
-        assertEquals(4, migrated.openHelper.readableDatabase.version)
+        assertEquals(5, migrated.openHelper.readableDatabase.version)
         migrated.close()
     }
 
@@ -153,7 +153,46 @@ class MigrationTest {
             assertTrue(id > 0)
             assertEquals("FLL – Team Meeting", migrated.ideas().get(id)!!.title)
         }
-        assertEquals(4, migrated.openHelper.readableDatabase.version)
+        assertEquals(5, migrated.openHelper.readableDatabase.version)
+        migrated.close()
+    }
+
+    @Test
+    fun v4ToV5KeepsToDosAndAddsSyncColumns() {
+        val fresh = EnvDatabase.build(context, TEST_DB)
+        fresh.openHelper.writableDatabase
+        fresh.close()
+
+        val path = context.getDatabasePath(TEST_DB).path
+        SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL("DROP TABLE IF EXISTS `todos`")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `todos` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, " +
+                    "`dueAt` INTEGER, `hasTime` INTEGER NOT NULL, `datePhrase` TEXT, `sourceFeedItemId` INTEGER, " +
+                    "`sourcePackage` TEXT, `patternKey` TEXT, `origin` TEXT NOT NULL, `status` TEXT NOT NULL, " +
+                    "`createdAt` INTEGER NOT NULL, `doneAt` INTEGER, `dedupeKey` TEXT NOT NULL)",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_todos_status` ON `todos` (`status`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_todos_dueAt` ON `todos` (`dueAt`)")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_todos_dedupeKey` ON `todos` (`dedupeKey`)")
+            db.execSQL(
+                "INSERT INTO todos (title, dueAt, hasTime, datePhrase, sourceFeedItemId, sourcePackage, patternKey, origin, status, createdAt, doneAt, dedupeKey) " +
+                    "VALUES ('Buy batteries', NULL, 0, NULL, NULL, NULL, NULL, 'manual', 'active', 1, NULL, 'k1')",
+            )
+            db.execSQL("UPDATE room_master_table SET identity_hash = 'v4-for-test'")
+            db.version = 4
+        }
+
+        val migrated = EnvDatabase.build(context, TEST_DB)
+        migrated.openHelper.writableDatabase
+        runBlocking {
+            val t = migrated.todos().byDedupeKey("k1")!!
+            assertEquals("Buy batteries", t.title)
+            assertEquals(null, t.remoteId)
+            assertFalse(t.dirty)
+            assertEquals(1, migrated.todos().toPush().size) // never synced, so it goes up on the first sync
+        }
+        assertEquals(5, migrated.openHelper.readableDatabase.version)
         migrated.close()
     }
 

@@ -105,7 +105,7 @@ fun TodoEntity.isBackupSafe(): Boolean =
 private suspend fun export(context: Context, c: AppContainer, uri: Uri): Pair<Int, Int> {
     val modes = c.modeRepository.modes()
     val rules = c.modeRepository.rules()
-    val todos = c.database().todos().all().filter { it.isBackupSafe() }.map {
+    val todos = c.database().todos().all().filter { !it.deleted && it.isBackupSafe() }.map {
         BackupTodo(it.title, it.dueAt, it.hasTime, it.status == TodoRepository.STATUS_DONE, it.createdAt, it.doneAt)
     }
     val text = BackupFormat.encode(Backup(modes, rules, todos, c.feedback.entries.value, c.settings.current.learnedRules), System.currentTimeMillis())

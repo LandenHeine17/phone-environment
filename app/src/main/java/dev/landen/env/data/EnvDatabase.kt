@@ -106,10 +106,16 @@ abstract class EnvDatabase : RoomDatabase() {
         /** v4 to v5 (M14): to-dos remember their Google Tasks id and whether they changed since the last sync. */
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE `todos` ADD COLUMN `remoteId` TEXT")
-                db.execSQL("ALTER TABLE `todos` ADD COLUMN `remoteUpdated` INTEGER")
-                db.execSQL("ALTER TABLE `todos` ADD COLUMN `dirty` INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("ALTER TABLE `todos` ADD COLUMN `deleted` INTEGER NOT NULL DEFAULT 0")
+                // Only adds what's missing, so a half-finished upgrade can be finished safely.
+                val have = HashSet<String>()
+                db.query("PRAGMA table_info(`todos`)").use { c ->
+                    val name = c.getColumnIndex("name")
+                    while (c.moveToNext()) have += c.getString(name)
+                }
+                if ("remoteId" !in have) db.execSQL("ALTER TABLE `todos` ADD COLUMN `remoteId` TEXT")
+                if ("remoteUpdated" !in have) db.execSQL("ALTER TABLE `todos` ADD COLUMN `remoteUpdated` INTEGER")
+                if ("dirty" !in have) db.execSQL("ALTER TABLE `todos` ADD COLUMN `dirty` INTEGER NOT NULL DEFAULT 0")
+                if ("deleted" !in have) db.execSQL("ALTER TABLE `todos` ADD COLUMN `deleted` INTEGER NOT NULL DEFAULT 0")
             }
         }
 

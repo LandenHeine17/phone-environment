@@ -26,6 +26,8 @@ android {
         versionCode = ciVersionCode
         versionName = "0.1.$ciVersionCode"
         buildConfigField("String", "UPDATE_REPO", "\"LandenHeine17/phone-environment\"")
+        // The S24 is arm64; leaving out other CPUs keeps the model runtime's native code small.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     signingConfigs {
@@ -123,6 +125,8 @@ dependencies {
     implementation(libs.play.services.auth)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
+    // M13: the on-phone model (Gemma 3 1B, imported in Setup). Runs only in the :extract process.
+    implementation(libs.litertlm.android)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

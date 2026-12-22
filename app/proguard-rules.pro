@@ -9,3 +9,10 @@
 -keep class rikka.shizuku.** { *; }
 -keep class moe.shizuku.server.** { *; }
 -dontwarn rikka.shizuku.**
+
+# M13 on-phone model: LiteRT-LM calls into native code and reads its own classes by reflection (gson).
+-keep class com.google.ai.edge.litertlm.** { *; }
+-dontwarn com.google.ai.edge.litertlm.**
+-keep class com.google.gson.** { *; }
+-dontwarn com.google.gson.**
+-dontwarn kotlin.reflect.jvm.internal.**

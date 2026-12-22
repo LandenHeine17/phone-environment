@@ -9,6 +9,9 @@ import dev.landen.env.ideas.CalendarRules
 import dev.landen.env.ideas.CalendarWriter
 import dev.landen.env.ideas.IdeaSettings
 import dev.landen.env.ideas.IdeasRepository
+import dev.landen.env.ideas.model.ModelClient
+import dev.landen.env.ideas.model.ModelRunner
+import dev.landen.env.ideas.model.ModelStore
 import dev.landen.env.extras.ShizukuExtras
 import dev.landen.env.feedback.FeedbackStore
 import dev.landen.env.gmail.GmailClient
@@ -133,8 +136,19 @@ class AppContainer(context: Context) {
     }
 
     val ideas: IdeasRepository by lazy {
-        IdeasRepository(db = ::database, writer = calendarWriter, todos = todos, settings = ::ideaSettings)
+        IdeasRepository(
+            db = ::database,
+            writer = calendarWriter,
+            todos = todos,
+            settings = ::ideaSettings,
+            onNewIdea = { idea -> if (settings.current.modelOn) modelRunner.wake(idea) },
+        )
     }
+
+    // --- M13: the on-phone model ---
+    val modelStore: ModelStore by lazy { ModelStore(appContext) }
+    val modelClient: ModelClient by lazy { ModelClient(appContext, modelStore) }
+    val modelRunner: ModelRunner by lazy { ModelRunner(appContext, ::database, ideas, modelStore, modelClient, ::ideaSettings) }
 
     /** "Caught N times" for each learned rule. */
     val learnedStats: dev.landen.env.notifications.LearnedStats by lazy { dev.landen.env.notifications.LearnedStats(appContext) }

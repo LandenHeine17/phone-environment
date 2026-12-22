@@ -63,6 +63,10 @@ fun DeveloperScreen(container: AppContainer, onBack: () -> Unit, onOpenRawLog: (
             }
 
             Spacer(Modifier.height(24.dp))
+            Text("Calendar ideas accuracy", style = MaterialTheme.typography.titleMedium)
+            ModelAccuracy(container)
+
+            Spacer(Modifier.height(24.dp))
             Text("Failure tests", style = MaterialTheme.typography.titleMedium)
             SwitchRow(
                 "Pretend the database is broken",
@@ -134,3 +138,63 @@ private fun SwitchRow(title: String, detail: String, checked: Boolean, onChange:
 }
 
 private fun feedTime(millis: Long): String = dev.landen.env.feed.shortTime(millis, System.currentTimeMillis())
+
+
+/**
+ * M13: runs the calendar samples through the rules and (if imported) the on-phone model and shows
+ * how many come out with the right kind, title and time. The plan's bar is 80%.
+ */
+@Composable
+private fun ModelAccuracy(container: AppContainer) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var result by remember { mutableStateOf<String?>(null) }
+    var running by remember { mutableStateOf(false) }
+    val count = remember { dev.landen.env.ideas.CalendarSamples.load(context).size }
+    Text(
+        "Uses the $count built-in samples. With the model it takes a minute or two.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    OutlinedButton(
+        enabled = !running,
+        onClick = {
+            running = true
+            result = "Running…"
+            scope.launch {
+                result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        val rules = container.ideaSettings().rules
+                        val all = dev.landen.env.ideas.CalendarSamples.load(context)
+                        val graded = dev.landen.env.ideas.model.Accuracy.graded(all)
+                        val byRules = graded.map { dev.landen.env.ideas.RuleExtractor.extract(it.input, rules) }
+                        val rulesScore = dev.landen.env.ideas.model.Accuracy.score(graded, byRules, rules)
+                        val lines = mutableListOf("Rules: ${rulesScore.right} of ${rulesScore.total} right (${rulesScore.percent}%)")
+                        if (container.modelStore.isReady) {
+                            val zone = java.time.ZoneId.of(dev.landen.env.ideas.CalendarRules.ZONE)
+                            val batch = container.modelClient.run(graded.map { dev.landen.env.ideas.model.ModelPrompt.full(it.input, zone) })
+                            if (batch == null) {
+                                lines += "Model: didn't start."
+                            } else {
+                                container.modelStore.record(graded.size, batch.ms, batch.error)
+                                val byModel = graded.mapIndexed { i, sample ->
+                                    dev.landen.env.ideas.model.ModelPrompt.parse(batch.outputs.getOrNull(i), sample.input, byRules[i])
+                                }
+                                val m = dev.landen.env.ideas.model.Accuracy.score(graded, byModel, rules)
+                                lines += "Model: ${m.right} of ${m.total} right (${m.percent}%), ${"%.1f".format(batch.ms / 1000.0)} s" +
+                                    (batch.error?.let { " · problem: $it" } ?: "")
+                                if (m.misses.isNotEmpty()) lines += "Model missed: " + m.misses.take(6).joinToString("; ")
+                            }
+                        } else {
+                            lines += "Model: not imported (Setup → AI model)."
+                        }
+                        if (rulesScore.misses.isNotEmpty()) lines += "Rules missed: " + rulesScore.misses.take(6).joinToString("; ")
+                        lines.joinToString("\n")
+                    }.getOrElse { "Couldn't run: ${it.javaClass.simpleName}" }
+                }
+                running = false
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text("Check accuracy") }
+    result?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+}

@@ -244,6 +244,10 @@ interface IdeaDao {
     @Query("DELETE FROM calendar_ideas WHERE sourceKey = :sourceKey AND status = 'review'")
     suspend fun dropWaitingFrom(sourceKey: String): Int
 
+    /** M13: ideas still on the rules' guess that the model hasn't read yet (oldest first). */
+    @Query("SELECT * FROM calendar_ideas WHERE status = 'review' AND byModel = 0 AND fromShare = 0 AND feedItemId IS NOT NULL ORDER BY createdAt LIMIT :limit")
+    suspend fun pendingForModel(limit: Int): List<CalendarIdeaEntity>
+
     @Query("DELETE FROM calendar_ideas WHERE sourceKey LIKE 'sample|%'")
     suspend fun deleteSamples(): Int
 

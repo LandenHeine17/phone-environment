@@ -147,6 +147,12 @@
                 tools:node="remove" />
         </provider>
 
+        <!-- M13: the on-phone model, in its own process so it never pushes Home out of memory. Not exported. -->
+        <service
+            android:name=".ideas.model.ExtractService"
+            android:exported="false"
+            android:process=":extract" />
+
         <receiver
             android:name=".update.InstallStatusReceiver"
             android:exported="false" />

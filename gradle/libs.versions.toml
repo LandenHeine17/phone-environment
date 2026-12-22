@@ -19,6 +19,8 @@ robolectric = "4.15.1"
 androidxTestCore = "1.6.1"
 playServicesAuth = "21.3.0"
 shizuku = "13.1.5"
+# 0.16.1 is the newest LiteRT-LM built with Kotlin 2.2 (0.17+ needs Kotlin 2.4).
+litertlm = "0.16.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -51,6 +53,7 @@ androidx-test-core = { group = "androidx.test", name = "core", version.ref = "an
 play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
 shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }
 shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version.ref = "shizuku" }
+litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

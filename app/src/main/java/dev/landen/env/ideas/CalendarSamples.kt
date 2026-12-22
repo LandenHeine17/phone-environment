@@ -9,7 +9,7 @@ import org.json.JSONArray
  * injector's "Calendar samples" button. On the phone they're dated now, so "Sunday" means this Sunday.
  */
 object CalendarSamples {
-    data class Sample(val name: String, val input: IdeaInput)
+    data class Sample(val name: String, val input: IdeaInput, val expect: org.json.JSONObject = org.json.JSONObject())
 
     const val KEY_PREFIX = "sample|"
 
@@ -34,6 +34,7 @@ object CalendarSamples {
                     hadCode = o.optBoolean("code"),
                     threadKey = KEY_PREFIX + name,
                 ),
+                o.optJSONObject("expect") ?: org.json.JSONObject(),
             )
         }
     }.getOrDefault(emptyList())

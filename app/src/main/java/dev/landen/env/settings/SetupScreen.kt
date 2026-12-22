@@ -229,6 +229,9 @@ fun SetupScreen(container: AppContainer, onBack: () -> Unit, onOpenCardSettings:
                 }
             }
 
+            // --- M13: on-phone model ---
+            AiModelSection(container)
+
             // --- Shizuku ---
             Extra(
                 icon = EnvIcons.Bolt,

@@ -431,6 +431,8 @@ class MainActivity : ComponentActivity() {
         refreshSystem()
         runCatching { container.extras.refresh() }
         if (screen == Screen.Feed) feedViewModel.refreshAccess()
+        // M13: ideas waiting on the model get read while you look (no-op without a model).
+        runCatching { if (container.settings.current.modelOn) container.modelRunner.wakeIfWaiting() }
         container.appScope.launch {
             runCatching { if (container.weather.isConfigured()) container.weather.refresh() }
         }

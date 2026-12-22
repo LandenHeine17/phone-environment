@@ -13,6 +13,9 @@ class EnvApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        // M13: the model runs in its own ":extract" process. That process only runs batches: no crash
+        // counting toward safe mode (a model problem must never pause the Feed) and no edge handle.
+        if (Application.getProcessName() != packageName) return
         // If the app crashes, "take over the shade" turns itself off before the process dies,
         // so a broken build can never leave notifications being cleared.
         val previous = Thread.getDefaultUncaughtExceptionHandler()

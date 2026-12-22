@@ -71,6 +71,9 @@ data class EnvSettings(
     val ideasSkipChats: Set<String> = emptySet(),
     /** The calendar rules table, edited in Settings (blank = the defaults from your calendar-update skill). */
     val ideasRules: String = "",
+    // --- M13 ---
+    /** Use the imported on-phone model to read ideas (rules only when off or not imported). */
+    val modelOn: Boolean = true,
 )
 
 class SettingsStore(context: Context) {
@@ -113,6 +116,7 @@ class SettingsStore(context: Context) {
         ideasSkipApps = prefs.getStringSet("ideas_skip_apps", emptySet())!!.toSet(),
         ideasSkipChats = prefs.getStringSet("ideas_skip_chats", emptySet())!!.toSet(),
         ideasRules = prefs.getString("ideas_rules", "")!!,
+        modelOn = prefs.getBoolean("model_on", true),
     )
 
     fun update(block: (EnvSettings) -> EnvSettings) {
@@ -168,6 +172,7 @@ class SettingsStore(context: Context) {
             putStringSet("ideas_skip_apps", s.ideasSkipApps)
             putStringSet("ideas_skip_chats", s.ideasSkipChats)
             putString("ideas_rules", s.ideasRules)
+            putBoolean("model_on", s.modelOn)
         }
     }
 }

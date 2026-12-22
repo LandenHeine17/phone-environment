@@ -85,6 +85,32 @@ class IdeasRepository(
         saved
     }
 
+    /**
+     * M13: the model read a waiting idea. Its answer replaces the rules' guess (same card, same
+     * place in Review); a confident "not a plan" moves it to Skipped. Null = the model gave nothing
+     * usable, so the rules' guess stays.
+     */
+    suspend fun refine(id: Long, input: IdeaInput, ext: Extraction?, now: Long = System.currentTimeMillis()) = mutex.withLock {
+        val dao = db().ideas()
+        val old = dao.get(id) ?: return@withLock
+        if (old.status != IdeaStatus.REVIEW) return@withLock
+        if (ext == null) { dao.update(old.copy(byModel = true)); return@withLock }
+        if (ext.kind == IdeaKind.None) {
+            dao.update(
+                if (ext.confidence >= 0.7) old.copy(status = IdeaStatus.SKIPPED, reason = "Doesn't look like a plan", byModel = true, decidedAt = now)
+                else old.copy(byModel = true),
+            )
+            return@withLock
+        }
+        val fresh = build(input.copy(fromShare = old.fromShare), ext, settings(), now)
+        if (fresh == null) { dao.update(old.copy(byModel = true)); return@withLock }
+        var next = fresh.copy(id = old.id, createdAt = old.createdAt, dedupeKey = old.dedupeKey, feedItemId = old.feedItemId, byModel = true)
+        if (next.autoAdded) {
+            next = carryOut(next) ?: next.copy(status = IdeaStatus.REVIEW, reason = lastError ?: "Couldn't add it on its own", autoAdded = false, decidedAt = null)
+        }
+        dao.update(next)
+    }
+
     /** Builds the candidate: resolve the time, pick the calendar and name, check the calendar, decide. */
     internal fun build(input: IdeaInput, ext: Extraction, s: IdeaSettings, now: Long): CalendarIdeaEntity? {
         if (ext.kind == IdeaKind.None) return null

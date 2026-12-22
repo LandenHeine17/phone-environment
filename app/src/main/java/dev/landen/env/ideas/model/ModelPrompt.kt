@@ -109,16 +109,18 @@ sure: how sure you are, 0 to 1
         val what = str("w", "what", 80)
         if (modelKind != IdeaKind.None && what == null) return null
 
-        // The kind: the rules' call stands when they found one. The model's "not a plan" only counts
-        // when the rules were unsure too (no time, or no event word).
-        val kind = when {
-            fallback.kind == IdeaKind.None -> modelKind
-            modelKind == IdeaKind.None -> if (fallback.confidence < UNSURE && conf >= 0.8) IdeaKind.None else fallback.kind
-            else -> fallback.kind
-        }
         // Words copied from the message, checked: a date must be one DateParser can read, and an org
         // or place must not be a date ("Tuesday 7pm" is not a club).
         val modelWhen = inMessage(str("t", "when", 40))?.takeIf { readsAsDate(it, input) }
+        // The kind: the rules' call stands when they found one. The model's "not a plan" only counts
+        // when the rules were unsure too (no time, or no event word), and the model didn't itself
+        // name a date from the message (a "none" with "Sunday at 6" in it contradicts itself).
+        val kind = when {
+            fallback.kind == IdeaKind.None -> modelKind
+            modelKind == IdeaKind.None ->
+                if (fallback.confidence < UNSURE && conf >= 0.8 && modelWhen == null) IdeaKind.None else fallback.kind
+            else -> fallback.kind
+        }
         val modelEnd = inMessage(str("e", "end", 20))?.takeIf { readsAsDate(it, input) }
         val modelOrg = inMessage(str("o", "org", 40))?.takeIf { !looksLikeTime(it) && !it.equals(input.sender, ignoreCase = true) }
         val modelWhere = inMessage(str("p", "place", 60))?.takeIf { !looksLikeTime(it) }

@@ -125,4 +125,15 @@ class ModelPromptTest {
         assertEquals(rules.whenPhrase, e.whenPhrase)
         assertEquals(rules.bring, e.bring)
     }
+
+    @Test
+    fun aNoneThatNamesADateDoesntDropTheGuess() {
+        // A real answer from a 1.5B model: "none", but with the message's own date in it.
+        val mom = input.copy(text = "Dinner Sunday at 6?", title = "Mom", sender = "Mom", section = Section.People, isGroup = false)
+        val rules = RuleExtractor.extract(mom, CalendarRules.DEFAULT)
+        assertTrue(rules.kind != IdeaKind.None)
+        val out = """{"kind":"none","what":"Dinner","org":null,"when":"Sunday at 6","end":null,"place":null,"going":"unknown","repeats":false,"bring":null,"sure":0.9}"""
+        val e = ModelPrompt.parse(out, mom, rules)!!
+        assertEquals(rules.kind, e.kind)
+    }
 }

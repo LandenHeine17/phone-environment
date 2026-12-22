@@ -4,6 +4,7 @@ import android.Manifest
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,6 +59,7 @@ import dev.landen.env.core.ui.SectionLabel
 import dev.landen.env.core.ui.Tone
 import dev.landen.env.core.ui.rememberHaptics
 import dev.landen.env.data.CalendarIdeaEntity
+import dev.landen.env.data.FeedItemEntity
 import dev.landen.env.ideas.CalendarRules
 import dev.landen.env.ideas.IdeaStatus
 import dev.landen.env.ideas.IdeasRepository
@@ -238,20 +240,35 @@ private fun IdeaCard(
         }
     }
     var calendarMenu by remember { mutableStateOf(false) }
+    // Tap the card to read the whole message it came from.
+    var expanded by remember(idea.id) { mutableStateOf(false) }
+    val full by produceState<FullMessage?>(null, idea.feedItemId, expanded) {
+        if (!expanded) return@produceState
+        value = withContext(Dispatchers.IO) { runCatching { loadFull(container, idea) }.getOrNull() } ?: FullMessage.Gone
+    }
     Column(
         Modifier
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
             .background(scheme.surfaceContainerHigh)
-            .combinedClickable(onClick = {}, onLongClick = onLongPress)
+            .combinedClickable(onClick = { expanded = !expanded }, onLongClick = onLongPress)
+            .animateContentSize()
             .padding(16.dp),
     ) {
         Text(question, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         val from = listOfNotNull(idea.sourceLabel, idea.chatName ?: idea.sender).distinct().joinToString(" · ")
         Text(from, style = MaterialTheme.typography.labelMedium, color = scheme.primary, modifier = Modifier.padding(top = 6.dp))
-        line?.takeIf { it.isNotBlank() }?.let {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!expanded) {
+            line?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text("Tap to read the message", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant.copy(alpha = 0.7f), modifier = Modifier.padding(top = 2.dp))
+        } else {
+            FullMessageView(full, onOpen = {
+                val item = (full as? FullMessage.Shown)?.item ?: (full as? FullMessage.Quiet)?.item
+                if (item != null) container.actions.open(item)
+            })
         }
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -308,5 +325,69 @@ private fun SkippedRow(idea: CalendarIdeaEntity, now: Long, is24h: Boolean, onAs
         }
         Spacer(Modifier.width(8.dp))
         TextButton(onClick = onAsk) { Text("Ask me") }
+    }
+}
+
+/** What tapping a Review card shows: the message the idea came from. */
+private sealed interface FullMessage {
+    data class Shown(val item: FeedItemEntity, val lines: List<Pair<String?, String>>) : FullMessage
+    /** A Quiet app: its text stays hidden here too, like in the Feed. */
+    data class Quiet(val item: FeedItemEntity) : FullMessage
+    /** The Feed row is gone (cleared long ago, or it came from Share). */
+    data object Gone : FullMessage
+}
+
+private suspend fun loadFull(container: AppContainer, idea: CalendarIdeaEntity): FullMessage {
+    val id = idea.feedItemId ?: return FullMessage.Gone
+    val item = container.database().feed().get(id) ?: return FullMessage.Gone
+    if (item.packageName in container.settings.current.quietApps) return FullMessage.Quiet(item)
+    val messages = container.database().feed().recentMessages(id, limit = 12).reversed()
+    val lines = if (messages.isNotEmpty()) {
+        messages.map { m -> (if (m.isSelf) "You" else m.sender.takeIf { item.isGroup || it != item.title }) to m.text }
+    } else {
+        listOf(null to item.preview)
+    }
+    return FullMessage.Shown(item, lines.filter { it.second.isNotBlank() })
+}
+
+@Composable
+private fun FullMessageView(full: FullMessage?, onOpen: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        Modifier
+            .padding(top = 10.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(scheme.surfaceContainerHighest)
+            .padding(12.dp),
+    ) {
+        when (full) {
+            null -> Text("Loading…", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            FullMessage.Gone -> Text(
+                "The message isn't in the Feed anymore, so there's nothing more to show.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+            )
+            is FullMessage.Quiet -> Text(
+                "${full.item.appLabel} is a quiet app, so its text stays hidden. Open it to read the message.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
+            )
+            is FullMessage.Shown -> {
+                Text(full.item.title, style = MaterialTheme.typography.labelLarge, color = scheme.primary)
+                full.lines.forEach { (who, text) ->
+                    Text(
+                        if (who != null) "$who: $text" else text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurface,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+        if (full is FullMessage.Shown || full is FullMessage.Quiet) {
+            val label = (full as? FullMessage.Shown)?.item?.appLabel ?: (full as FullMessage.Quiet).item.appLabel
+            TextButton(onClick = onOpen, modifier = Modifier.padding(top = 4.dp)) { Text("Open in $label") }
+        }
     }
 }

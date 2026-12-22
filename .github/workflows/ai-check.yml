@@ -46,7 +46,7 @@ jobs:
         if: steps.model.outputs.MODEL_REPO != ''
         run: |
           mkdir -p ai
-          curl -fL --retry 3 -o ai/model.litertlm "https://huggingface.co/${{ steps.model.outputs.MODEL_REPO }}/resolve/main/${{ steps.model.outputs.MODEL_FILE }}"
+          curl -fL --retry 3 -o ai/model.litertlm "https://huggingface.co/${{ steps.model.outputs.MODEL_REPO }}/resolve/${{ steps.model.outputs.MODEL_REV }}/${{ steps.model.outputs.MODEL_FILE }}"
           ls -la ai
 
       - name: Run the prompts through LiteRT-LM
@@ -60,7 +60,7 @@ jobs:
         env:
           AI_OUTPUTS: ${{ github.workspace }}/ai/outputs.json
           AI_REPORT: ${{ github.workspace }}/ai/report.md
-          AI_MODEL_NAME: ${{ steps.model.outputs.MODEL_REPO }} (${{ steps.model.outputs.MODEL_FILE }})
+          AI_MODEL_NAME: ${{ steps.model.outputs.MODEL_REPO }} (${{ steps.model.outputs.MODEL_FILE }} @ ${{ steps.model.outputs.MODEL_REV }})
         run: |
           ./gradlew --no-daemon testDebugUnitTest --tests 'dev.landen.env.ideas.AiCheckTest' --rerun -q || true
           {

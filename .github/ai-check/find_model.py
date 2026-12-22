@@ -52,6 +52,34 @@ def file_date(repo, name):
     return ""
 
 
+# The phone runs LiteRT-LM 0.16.1 (Aug 19, 2026). Model files exported after it may use a chat
+# format it can't read, so the stand-in is taken from the repo as it was before then.
+BEFORE = "2026-08-19"
+
+
+def revision_before(repo):
+    """The repo's last commit before [BEFORE], or "main"."""
+    try:
+        for c in get(f"https://huggingface.co/api/models/{repo}/commits/main"):
+            if (c.get("date") or "")[:10] < BEFORE:
+                return c.get("id") or "main"
+    except Exception as e:  # noqa: BLE001
+        print(f"# commits {repo}: {e}", file=sys.stderr)
+    return "main"
+
+
+def files_at(repo, rev):
+    out = []
+    try:
+        for f in get(f"https://huggingface.co/api/models/{repo}/tree/{rev}"):
+            name = f.get("path", "")
+            if name.endswith(".litertlm"):
+                out.append((name, (f.get("lfs") or {}).get("size") or f.get("size") or 0, None))
+    except Exception as e:  # noqa: BLE001
+        print(f"# tree {repo}@{rev}: {e}", file=sys.stderr)
+    return out
+
+
 def main():
     gemma = info("litert-community/Gemma3-1B-IT")
     if gemma:
@@ -74,7 +102,8 @@ def main():
         m = info(repo)
         if not m or m.get("gated"):
             continue
-        fs = [f for f in files(m) if 100_000_000 < f[1] < 2_200_000_000]
+        rev = revision_before(repo)
+        fs = [f for f in files_at(repo, rev) if 100_000_000 < f[1] < 2_200_000_000]
         if not fs:
             continue
         # Prefer a plain CPU file: no "web", no GPU-only or NPU builds.
@@ -82,7 +111,7 @@ def main():
         name, size, _ = fs[0]
         print(f"MODEL_REPO={repo}")
         print(f"MODEL_FILE={name}")
-        print(f"MODEL_FILE_DATE={file_date(repo, name)}")
+        print(f"MODEL_REV={rev}")
         print(f"MODEL_SIZE={size}")
         return
     print("MODEL_REPO=")

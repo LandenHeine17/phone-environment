@@ -67,6 +67,10 @@ def main():
             if "{" in a and variant == "phone":
                 variant = v
         print(f"VARIANT {variant}", flush=True)
+        if variant == "phone" and "{" not in a:
+            print("NO_VARIANT_WORKS: this LiteRT-LM version doesn't pass the message to this model file", flush=True)
+            json.dump([], open(out_path, "w"))
+            return
         for p in prompts:
             t0 = time.time()
             try:

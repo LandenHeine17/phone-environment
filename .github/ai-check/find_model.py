@@ -41,10 +41,22 @@ def files(model):
     return out
 
 
+def file_date(repo, name):
+    """When a file last changed (its last commit), from the repo's file listing."""
+    try:
+        for f in get(f"https://huggingface.co/api/models/{repo}/tree/main?expand=true"):
+            if f.get("path") == name:
+                return ((f.get("lastCommit") or {}).get("date")) or ""
+    except Exception as e:  # noqa: BLE001
+        print(f"# tree {repo}: {e}", file=sys.stderr)
+    return ""
+
+
 def main():
     gemma = info("litert-community/Gemma3-1B-IT")
     if gemma:
         print(f"GEMMA_GATED={gemma.get('gated')}")
+        print(f"GEMMA_FILE_DATE={file_date('litert-community/Gemma3-1B-IT', 'gemma3-1b-it-int4.litertlm')}")
         for name, size, sha in files(gemma):
             if name == "gemma3-1b-it-int4.litertlm":
                 print(f"GEMMA_SIZE={size}")
@@ -70,6 +82,7 @@ def main():
         name, size, _ = fs[0]
         print(f"MODEL_REPO={repo}")
         print(f"MODEL_FILE={name}")
+        print(f"MODEL_FILE_DATE={file_date(repo, name)}")
         print(f"MODEL_SIZE={size}")
         return
     print("MODEL_REPO=")

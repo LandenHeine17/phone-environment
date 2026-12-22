@@ -62,4 +62,67 @@ class ModelPromptTest {
         assertTrue(p.length < ModelPrompt.MAX_TEXT + 200)
         assertFalse(ModelPrompt.full(sneaky, ZoneId.of(CalendarRules.ZONE)).isBlank())
     }
+
+    // --- Rules on both sides: a small model fills gaps, it doesn't overrule the rules ---
+
+    private fun plan(text: String, title: String? = "Exam 2 room", conversation: Boolean = false, section: Section = Section.School) = IdeaInput(
+        packageName = "com.microsoft.office.outlook", appLabel = "Outlook", section = section, sender = "Prof. Lee", title = title,
+        text = text, postTime = 1_765_000_000_000L, isConversation = conversation, threadKey = "t2",
+    )
+
+    @Test
+    fun aModelCantTurnARealPlanIntoNothing() {
+        val exam = plan("MATH 314 Exam 2 is Thursday Dec 17 at 6:30pm in Henzlik 124")
+        val rules = RuleExtractor.extract(exam, CalendarRules.DEFAULT)
+        val out = """{"k":"none","w":"Exam 2 room","o":"MATH 314 Exam 2","t":"Thursday Dec 17 at 6:30pm","e":"Henzlik 124","p":null,"g":"unknown","r":false,"b":null,"c":0.9}"""
+        val e = ModelPrompt.parse(out, exam, rules)!!
+        assertEquals(IdeaKind.Event, e.kind)
+        assertEquals(rules.what, e.what)
+        assertEquals(rules.org, e.org)
+        assertEquals(rules.whenPhrase, e.whenPhrase)
+        assertEquals("Henzlik 124", e.where)
+    }
+
+    @Test
+    fun aDateIsNeverAClubAndTheSentDateIsNeverCopied() {
+        val msg = input.copy(text = "Aerospace Club general meeting Tuesday 7pm in Nebraska Union", title = "General meeting", isConversation = false)
+        val rules = RuleExtractor.extract(msg, CalendarRules.DEFAULT)
+        val out = """{"k":"event","w":"general meeting","o":"Tuesday 7pm","t":"General meeting","e":"2am","p":"Nebraska Union","g":"yes","r":false,"b":null,"c":0.9}"""
+        val e = ModelPrompt.parse(out, msg, rules)!!
+        assertEquals(rules.org, e.org)
+        assertEquals(rules.whenPhrase, e.whenPhrase)
+        assertNull(e.endPhrase)
+        // A model never says you're going (that could let a plan add itself).
+        assertEquals(Going.Unknown, e.going)
+        assertFalse(ModelPrompt.user(msg, ZoneId.of(CalendarRules.ZONE)).contains("Sent:"))
+    }
+
+    @Test
+    fun theModelFillsWhatTheRulesCouldntName() {
+        val tacos = input.copy(text = "tacos at mine fri 7pm, u in?", title = "Jake", isGroup = false, section = Section.People)
+        val rules = RuleExtractor.extract(tacos, CalendarRules.DEFAULT)
+        val out = """{"kind":"event","what":"Tacos","org":null,"when":"fri 7pm","end":null,"place":"mine","going":"invited","repeats":false,"bring":null,"sure":0.8}"""
+        val e = ModelPrompt.parse(out, tacos, rules)!!
+        assertEquals("Tacos", e.what)
+        assertEquals(Going.Invited, e.going)
+        assertTrue(e.byModel)
+    }
+
+    @Test
+    fun aModelCanDropAWeakGuess() {
+        val vague = input.copy(text = "lol see you friday", title = "Chris", section = Section.People)
+        val rules = RuleExtractor.extract(vague, CalendarRules.DEFAULT)
+        assertTrue(rules.confidence < ModelPrompt.UNSURE)
+        val out = """{"kind":"none","what":"","org":null,"when":null,"end":null,"place":null,"going":"unknown","repeats":false,"bring":null,"sure":0.9}"""
+        val e = ModelPrompt.parse(out, vague, rules)!!
+        assertEquals(IdeaKind.None, e.kind)
+    }
+
+    @Test
+    fun theTextNullIsNothing() {
+        val out = """{"k":"event","w":"Workday","o":"null","t":"null","e":"null","p":"null","g":"unknown","r":false,"b":"null","c":0.9}"""
+        val e = ModelPrompt.parse(out, input, rules)!!
+        assertEquals(rules.whenPhrase, e.whenPhrase)
+        assertEquals(rules.bring, e.bring)
+    }
 }

@@ -62,7 +62,7 @@ class ExtractService : Service() {
             error = "no model"
         } else {
             try {
-                val engine = Engine(EngineConfig(modelPath = path, backend = Backend.CPU(), maxNumTokens = 1024, cacheDir = cacheDir.path))
+                val engine = Engine(EngineConfig(modelPath = path, backend = Backend.CPU(), maxNumTokens = 1536, cacheDir = cacheDir.path))
                 engine.initialize()
                 try {
                     for (p in prompts) {

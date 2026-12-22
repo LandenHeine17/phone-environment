@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -151,7 +152,7 @@ private fun PickRow(name: String, detail: String, color: Color?, selected: Boole
             contentAlignment = Alignment.Center,
         ) {
             if (selected) {
-                Icon(Icons.Filled.Check, contentDescription = "On", tint = if (color != null) Color.Black else scheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
+                Icon(Icons.Filled.Check, contentDescription = "On", tint = if (color != null) Color(dev.landen.env.core.theme.Contrast.onColor(color.toArgb())) else scheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
             } else if (color == null) {
                 Icon(Icons.Filled.Refresh, contentDescription = null, tint = scheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
             }

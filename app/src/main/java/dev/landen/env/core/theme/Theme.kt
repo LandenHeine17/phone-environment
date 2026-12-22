@@ -4,7 +4,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.Composable
@@ -29,8 +31,11 @@ fun EnvTheme(accent: Color? = null, content: @Composable () -> Unit) {
         colorScheme = if (accent == null) base else base.withAccent(primary),
         shapes = EnvShapes,
         typography = EnvTypography,
-        content = content,
-    )
+    ) {
+        // Every background here is dark, so text and icons that don't pick a color are light.
+        // (Without this, Compose's default is black, which disappears on the dark rooms.)
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
+    }
 }
 
 /**

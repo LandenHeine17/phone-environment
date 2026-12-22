@@ -53,4 +53,19 @@ class BackupFormatTest {
         assertEquals(listOf(free), old.modes)
         assertEquals(emptyList<dev.landen.env.feedback.FeedbackEntry>(), old.feedback)
     }
+
+    @Test
+    fun roomMapAndNotesRoundTripAndOldFilesHaveNone() {
+        val layout = dev.landen.env.plane.RoomLayout.DEFAULT.move(dev.landen.env.plane.Room.Music, dev.landen.env.plane.Cell(2, 0))!!.encode()
+        val text = BackupFormat.encode(Backup(listOf(free), emptyList(), emptyList(), roomLayout = layout, notes = "milk\neggs"), 5L)
+        val back = BackupFormat.decode(text)
+        assertEquals(layout, back.roomLayout)
+        assertEquals("milk\neggs", back.notes)
+        val old = BackupFormat.decode(BackupFormat.encode(Backup(listOf(free), emptyList(), emptyList()), 5L).replace("\"version\": 4", "\"version\": 3"))
+        assertNull(old.roomLayout)
+        assertNull(old.notes)
+        // A broken map in the file can't put Home anywhere odd.
+        val broken = BackupFormat.decode(text.replace(layout, "Home:2,2;Feed:0,0"))
+        assertEquals(dev.landen.env.plane.Cell(0, 0), dev.landen.env.plane.RoomLayout.decode(broken.roomLayout).cell(dev.landen.env.plane.Room.Home))
+    }
 }

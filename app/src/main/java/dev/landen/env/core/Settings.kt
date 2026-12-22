@@ -78,6 +78,8 @@ data class EnvSettings(
     val ideasAlwaysAsk: Set<String> = emptySet(),
     /** Use the imported on-phone model to read ideas (rules only when off or not imported). */
     val modelOn: Boolean = true,
+    /** Where each room sits on the Home map, and which optional rooms are on it ([dev.landen.env.plane.RoomLayout]). Empty = the default. */
+    val roomLayout: String = "",
 )
 
 class SettingsStore(context: Context) {
@@ -121,6 +123,7 @@ class SettingsStore(context: Context) {
         ideasSkipChats = prefs.getStringSet("ideas_skip_chats", emptySet())!!.toSet(),
         ideasRules = prefs.getString("ideas_rules", "")!!,
         modelOn = prefs.getBoolean("model_on", true),
+        roomLayout = prefs.getString("room_layout", "")!!,
         ideasAutoAdd = prefs.getBoolean("ideas_auto_add", false),
         ideasAlwaysAsk = prefs.getStringSet("ideas_always_ask", emptySet())!!.toSet(),
     )
@@ -179,6 +182,7 @@ class SettingsStore(context: Context) {
             putStringSet("ideas_skip_chats", s.ideasSkipChats)
             putString("ideas_rules", s.ideasRules)
             putBoolean("model_on", s.modelOn)
+            putString("room_layout", s.roomLayout)
             putBoolean("ideas_auto_add", s.ideasAutoAdd)
             putStringSet("ideas_always_ask", s.ideasAlwaysAsk)
         }

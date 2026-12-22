@@ -88,6 +88,8 @@ fun SettingsSheet(
                 GroupDivider()
                 SettingRow("Home cards", subtitle = "Weather, calendar, music", icon = Icons.Filled.Star, onClick = { onOpen(Screen.CardSettings) })
                 GroupDivider()
+                SettingRow("Rooms", subtitle = "Add Calendar, Notes, Music or Weather; pinch out to move rooms", icon = Icons.Filled.Home, onClick = { onOpen(Screen.Rooms) })
+                GroupDivider()
                 SettingRow("Calendar ideas", subtitle = "Plans from messages, Review, which apps are read", icon = Icons.Filled.DateRange, onClick = { onOpen(Screen.CalendarIdeas) })
             }
 
@@ -127,7 +129,7 @@ fun SettingsSheet(
             }
 
             Text(
-                "Swipe up: search · Swipe down: Feed · Swipe right: To-do · Swipe left: feedback · Tap the mode chip to switch modes",
+                "Drag any way to float to the next room · Pinch to see every room and hold one to move it · Tap the mode chip to switch modes",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),

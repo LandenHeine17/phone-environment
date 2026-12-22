@@ -18,21 +18,27 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
- * The camera over the room map. [x]/[y] are in rooms (1.0 = one screen), so Home is (0, 0) and the
- * Feed is (0, -1). Rooms draw at their spot minus the camera, so moving the camera moves the whole
- * world at once. Only the draw phase reads [x]/[y]; a drag never recomposes the rooms.
+ * The camera over the room map. [x]/[y] are in rooms (1.0 = one screen), so Home is (0, 0). Rooms
+ * draw at their spot minus the camera, so moving the camera moves the whole world at once. Only
+ * the draw phase reads [x]/[y]; a drag never recomposes the rooms.
  *
- * While a finger is down the camera follows it 1:1 (a wall stretches instead). On release it picks
- * a room with [Snap] and springs there from the release speed. A touch during the glide catches it.
+ * While a finger is down the camera follows it 1:1 in any direction, diagonals included (toward
+ * an empty spot it stretches like a wall). On release it glides to the room you were heading for
+ * ([FreeMove.target]), springing from the release speed. A touch during the glide catches it.
  */
 @Stable
 class PlaneCamera(
     private val scope: CoroutineScope,
     start: Room = Room.Home,
+    layout: RoomLayout = RoomLayout.DEFAULT,
 ) {
-    var x by mutableFloatStateOf(start.col.toFloat())
+    /** Where each room sits. Changes when you move a room in the zoomed-out view or add one in Settings. */
+    var layout by mutableStateOf(layout)
         private set
-    var y by mutableFloatStateOf(start.row.toFloat())
+
+    var x by mutableFloatStateOf(layout.col(start).toFloat())
+        private set
+    var y by mutableFloatStateOf(layout.row(start).toFloat())
         private set
 
     /** The room the camera belongs to (or is gliding to). */
@@ -43,11 +49,11 @@ class PlaneCamera(
     var cameFrom: Room? = null
         private set
 
-    /** The neighbor a drag is heading toward, so it's built before it slides in. */
+    /** The room a drag is heading toward, so it's built before it slides in. */
     var heading by mutableStateOf<Room?>(null)
         private set
 
-    /** True while a finger drags the camera or it glides (the mini-map and room names show). */
+    /** True while a finger drags the camera or it glides. */
     var moving by mutableStateOf(false)
         private set
 
@@ -60,7 +66,7 @@ class PlaneCamera(
      * in the draw phase.
      */
     val travel: Float
-        get() = Bubbles.travel(x, y, listOfNotNull(settled, heading, leaving))
+        get() = Bubbles.travel(x, y, listOfNotNull(settled, heading, leaving), layout)
 
     /** A running clock in seconds for the bubbles' bob; it only ticks while the camera moves. */
     var seconds by mutableFloatStateOf(0f)
@@ -76,14 +82,26 @@ class PlaneCamera(
     var overviewOn by mutableStateOf(false)
         private set
 
+    /** The room you're moving in the zoomed-out view (long-press, then drag), or null. */
+    var moved by mutableStateOf<Room?>(null)
+        private set
+
+    /** Where the room you're moving is on screen (its center, in px). Read it only in the draw phase. */
+    var movedAt by mutableStateOf(Offset.Zero)
+        private set
+
+    /** 0..1: how far the zoomed-out view has widened to show empty spots while you move a room. */
+    var edit by mutableFloatStateOf(0f)
+        private set
+
     /** Rooms that need to exist right now: Home always, plus whatever is on or coming onto the screen (all of them in the overview). */
     val composed: Set<Room> by derivedStateOf {
-        if (overview > 0.001f) Room.entries.toSet() else setOfNotNull(Room.Home, settled, heading, leaving)
+        if (overview > 0.001f) layout.rooms.toSet() else setOfNotNull(Room.Home, settled, heading, leaving).filter { layout.has(it) }.toSet()
     }
 
     /** This frame's camera for the bubbles. Read it only in the draw phase. */
     val view: Bubbles.View
-        get() = Bubbles.view(x, y, travel, overview)
+        get() = Bubbles.view(x, y, travel, overview, layout, edit)
 
     var width = 1f
     var height = 1f
@@ -96,160 +114,101 @@ class PlaneCamera(
 
     /** Called when the camera commits to a room (on release, a Home press or Back). */
     var onSettle: (Room) -> Unit = {}
-    /** The magnet takes hold: a light tick at the halfway line. */
+    /** The magnet takes hold: a light tick when the camera crosses into the next room's half. */
     var onHalfway: () -> Unit = {}
+    /** You moved a room in the zoomed-out view: save the new map. */
+    var onLayoutChange: (RoomLayout) -> Unit = {}
 
     private var glide: Job? = null
     private var overviewJob: Job? = null
+    private var editJob: Job? = null
     private var pinchStart = 0f
-    private var axis: Axis? = null
-    /** Finger travel along [axis] since the drag started, in px (right/down positive). */
-    private var finger = 0f
-    /** Where the camera was (in rooms, relative to [settled]) when this drag started. */
-    private var startOffset = 0f
-    private var pastHalfway = false
+    private var dragging = false
+    /** Where the finger wants the camera (in rooms), before walls stretch it. */
+    private var rawX = 0f
+    private var rawY = 0f
+    private var halfwayRoom: Room? = null
 
-    /** A diagonal drag: the finger's direction signs (+1 = right/down). Null when not diagonal. */
-    private var diag: Pair<Int, Int>? = null
-    /** Progress toward the diagonal room (0 = here, 1 = there) when the diagonal drag started. */
-    private var diagStart = 0f
-    /** Finger travel along the diagonal, in px. */
-    private var diagFinger = 0f
-
-    val isDragging: Boolean get() = axis != null || diag != null
+    val isDragging: Boolean get() = dragging
     val isGliding: Boolean get() = glide?.isActive == true
-    val atRest: Boolean get() = !isDragging && !isGliding && x == settled.col.toFloat() && y == settled.row.toFloat()
+    val atRest: Boolean get() = !isDragging && !isGliding && x == layout.col(settled).toFloat() && y == layout.row(settled).toFloat()
 
-    private fun sizeFor(a: Axis) = if (a == Axis.Horizontal) width else height
+    /** A new map from Settings (an added or removed room). The camera stays where it is if its room is still there. */
+    fun useLayout(next: RoomLayout) {
+        if (next == layout) return
+        layout = next
+        if (!next.has(settled)) flyTo(Room.Home) else if (atRest) {
+            x = next.col(settled).toFloat()
+            y = next.row(settled).toFloat()
+        } else if (!isDragging) glideTo(settled, 0f, 0f)
+    }
 
     /** A finger touched down: stop any glide where it is, so you can flick past a room or change your mind. */
     fun catch() {
         if (!isGliding) return
         glide?.cancel()
         glide = null
-        val near = PlaneMap.nearest(x, y)
+        val near = PlaneMap.nearest(layout, x, y)
         if (near != settled) commit(near)
         leaving = null
     }
 
-    /** First movement past the slop: the drag is locked to [a] until release. */
-    fun beginDrag(a: Axis) {
+    /** The finger moved past the slop: the camera follows it from here, in any direction. */
+    fun beginDrag() {
         catch()
-        axis = a
-        finger = 0f
-        pastHalfway = false
-        startOffset = if (a == Axis.Horizontal) x - settled.col else y - settled.row
+        dragging = true
+        rawX = x
+        rawY = y
+        halfwayRoom = settled
         moving = true
     }
 
-    /** Moves the camera with the finger. [delta] is in px along the locked axis. */
-    fun dragBy(delta: Float) {
-        val a = axis ?: return
-        val size = sizeFor(a)
-        if (size <= 1f) return
-        finger += delta
-        // Where the finger says the camera should be, relative to the room (in finger px: + = right/down).
-        val wanted = finger - startOffset * size
-        val next = PlaneMap.neighborForFinger(settled, a, wanted)
-        val shown = if (next != null) wanted.coerceIn(-size, size) else Snap.wallStretch(wanted, density)
-        heading = next
-        val roomsOff = -shown / size
-        if (a == Axis.Horizontal) x = settled.col + roomsOff else y = settled.row + roomsOff
-        val half = next != null && abs(shown) >= size / 2f
-        if (half != pastHalfway) {
-            pastHalfway = half
+    /** Moves the camera with the finger by ([dx], [dy]) px (finger right/down = camera left/up). */
+    fun dragBy(dx: Float, dy: Float) {
+        if (!dragging || width <= 1f || height <= 1f) return
+        rawX -= dx / width
+        rawY -= dy / height
+        val (sx, sy) = FreeMove.show(layout, settled, rawX, rawY, width, height, density)
+        x = sx
+        y = sy
+        val near = PlaneMap.nearest(layout, x, y)
+        heading = near.takeIf { it != settled } ?: aimed()
+        if (near != halfwayRoom) {
+            halfwayRoom = near
             onHalfway()
         }
     }
 
-    /** Screen diagonal in px: one diagonal room away. */
-    private val diagonalSize get() = kotlin.math.hypot(width, height)
-
-    /** Unit vector (in finger px) pointing toward the diagonal room for finger signs [sx], [sy]. */
-    private fun diagUnit(sx: Int, sy: Int): Pair<Float, Float> {
-        val d = diagonalSize.coerceAtLeast(1f)
-        return (sx * width / d) to (sy * height / d)
+    /** The room the drag points at (so it's built before it slides in), or null. */
+    private fun aimed(): Room? {
+        val ox = x - layout.col(settled)
+        val oy = y - layout.row(settled)
+        if (kotlin.math.hypot(ox, oy) < 0.02f) return null
+        return FreeMove.target(layout, settled, layout.col(settled) + ox * 10f, layout.row(settled) + oy * 10f, 0f, 0f, width, height, density)
+            .takeIf { it != settled }
     }
 
-    /** A clearly diagonal drag started; [sx]/[sy] are the finger's direction (+1 = right/down). */
-    fun beginDiagonal(sx: Int, sy: Int) {
-        catch()
-        axis = null
-        diag = sx to sy
-        diagFinger = 0f
-        pastHalfway = false
-        // If a glide was caught partway, start from where the camera is.
-        diagStart = (-(x - settled.col) * sx + -(y - settled.row) * sy) / 2f
-        moving = true
-    }
-
-    /** Moves the camera along the diagonal with the finger ([dx], [dy] in px). */
-    fun dragDiagonal(dx: Float, dy: Float) {
-        val (sx, sy) = diag ?: return
-        val d = diagonalSize
-        if (d <= 1f) return
-        val (ux, uy) = diagUnit(sx, sy)
-        diagFinger += dx * ux + dy * uy
-        val target = PlaneMap.diagonal(settled, -sx, -sy)
-        val wanted = diagStart * d + diagFinger
-        val shown = when {
-            target == null -> Snap.wallStretch(wanted, density)
-            wanted < 0f -> Snap.wallStretch(wanted, density)
-            else -> wanted.coerceAtMost(d)
-        }
-        heading = target
-        val u = shown / d
-        x = settled.col - sx * u
-        y = settled.row - sy * u
-        val half = target != null && shown >= d / 2f
-        if (half != pastHalfway) {
-            pastHalfway = half
-            onHalfway()
-        }
-    }
-
-    /** Finger lifted from a diagonal drag with velocity ([vx], [vy]) px/s. */
-    fun releaseDiagonal(vx: Float, vy: Float) {
-        val (sx, sy) = diag ?: run { settleNearest(); return }
-        diag = null
-        val d = diagonalSize
-        val (ux, uy) = diagUnit(sx, sy)
-        val v = vx * ux + vy * uy
-        val u = (-(x - settled.col) * sx + -(y - settled.row) * sy) / 2f
-        val target = PlaneMap.diagonal(settled, -sx, -sy)
-        val moveOn = target != null && u > 0f && Snap.movesOn(u * d, v, d, density, true)
-        val roomsPerSecond = if (d > 1f) v / d else 0f
-        glideTo(if (moveOn && target != null) target else settled, -sx * roomsPerSecond, -sy * roomsPerSecond)
-    }
-
-    /** Finger lifted with [velocity] px/s along the locked axis (right/down positive). */
-    fun release(velocity: Float) {
-        val a = axis ?: run { settleNearest(); return }
-        val size = sizeFor(a)
-        val offsetRooms = if (a == Axis.Horizontal) x - settled.col else y - settled.row
-        val offsetFinger = -offsetRooms * size
-        val direction = if (offsetFinger != 0f) offsetFinger else velocity
-        val next = PlaneMap.neighborForFinger(settled, a, direction)
-        val moveOn = Snap.movesOn(offsetFinger, velocity, size, density, next != null)
-        axis = null
-        val roomsPerSecond = if (size > 1f) -velocity / size else 0f
-        val target = if (moveOn && next != null) next else settled
-        glideTo(target, if (a == Axis.Horizontal) roomsPerSecond else 0f, if (a == Axis.Vertical) roomsPerSecond else 0f)
+    /** Finger lifted with velocity ([vx], [vy]) px/s (finger right/down positive). */
+    fun release(vx: Float, vy: Float) {
+        if (!dragging) { settleNearest(); return }
+        dragging = false
+        val rvx = if (width > 1f) -vx / width else 0f
+        val rvy = if (height > 1f) -vy / height else 0f
+        val target = FreeMove.target(layout, settled, x, y, rvx, rvy, width, height, density)
+        glideTo(target, rvx, rvy)
     }
 
     /** The gesture ended without a drag (a child scrolled instead): make sure the camera isn't left between rooms. */
     fun settleNearest() {
-        axis = null
-        diag = null
+        dragging = false
         if (atRest) { moving = false; return }
-        glideTo(PlaneMap.nearest(x, y), 0f, 0f)
+        glideTo(PlaneMap.nearest(layout, x, y), 0f, 0f)
     }
 
     /** Two fingers went down: any drag stops, and the pinch takes over the zoom. */
     fun beginPinch() {
-        if (axis != null || diag != null) {
-            axis = null
-            diag = null
+        if (dragging) {
+            dragging = false
             glideTo(settled, 0f, 0f)
         }
         overviewJob?.cancel()
@@ -280,8 +239,47 @@ class PlaneCamera(
     /** Closes the zoomed-out view, floating into [room] (the room you were in, unless you tapped another). */
     fun closeOverview(room: Room = settled) {
         overviewOn = false
+        moved = null
+        animateEdit(0f)
         if (room != settled || !atRest) glideTo(room, 0f, 0f)
         animateOverview(0f)
+    }
+
+    // --- Moving rooms in the zoomed-out view ---
+
+    /** A long-press on a bubble in the zoomed-out view picks it up (Home stays where it is). */
+    fun pickUp(room: Room, at: Offset): Boolean {
+        if (!overviewOn || room == Room.Home || !layout.has(room)) return false
+        moved = room
+        movedAt = at
+        onHalfway()
+        animateEdit(1f)
+        return true
+    }
+
+    fun moveTo(at: Offset) {
+        if (moved != null) movedAt = at
+    }
+
+    /** Let go of the room you're moving: it lands on the spot under your finger (swapping with what's there). */
+    fun drop() {
+        val room = moved ?: return
+        val cell = Bubbles.cellAt(movedAt.x, movedAt.y, view, width, height)
+        val next = layout.move(room, cell)
+        moved = null
+        if (next != null && next != layout) {
+            layout = next
+            onLayoutChange(next)
+            onHalfway()
+        }
+        animateEdit(0f)
+    }
+
+    private fun animateEdit(target: Float) {
+        editJob?.cancel()
+        if (animationsOff) { edit = target; return }
+        val spec = spring<Float>(dampingRatio = 0.85f, stiffness = 300f)
+        editJob = scope.launch { animate(edit, target, 0f, spec) { v, _ -> edit = v } }
     }
 
     private fun animateOverview(target: Float) {
@@ -296,10 +294,10 @@ class PlaneCamera(
 
     /** Home press, Back, a card that opens To-do: fly straight there. */
     fun flyTo(room: Room) {
+        if (!layout.has(room)) return
         if (overviewOn || overview > 0f) { closeOverview(room); return }
         if (room == settled && atRest) return
-        axis = null
-        diag = null
+        dragging = false
         glideTo(room, 0f, 0f)
     }
 
@@ -309,8 +307,8 @@ class PlaneCamera(
         heading = target
         moving = true
         val lean = 0.3f * progress.coerceIn(0f, 1f)
-        x = settled.col + (target.col - settled.col) * lean
-        y = settled.row + (target.row - settled.row) * lean
+        x = layout.col(settled) + (layout.col(target) - layout.col(settled)) * lean
+        y = layout.row(settled) + (layout.row(target) - layout.row(settled)) * lean
     }
 
     fun cancelPeek() = glideTo(settled, 0f, 0f)
@@ -327,10 +325,11 @@ class PlaneCamera(
         val from = settled
         commit(target)
         leaving = if (from != target) from else null
-        finger = 0f
+        val tx = layout.col(target).toFloat()
+        val ty = layout.row(target).toFloat()
         if (animationsOff) {
-            x = target.col.toFloat()
-            y = target.row.toFloat()
+            x = tx
+            y = ty
             heading = null
             leaving = null
             glide = null
@@ -340,8 +339,8 @@ class PlaneCamera(
         moving = true
         val spec = spring<Float>(dampingRatio = Snap.DAMPING, stiffness = stiffness)
         glide = scope.launch {
-            val jx = launch { animate(x, target.col.toFloat(), vx, spec) { v, _ -> x = v } }
-            val jy = launch { animate(y, target.row.toFloat(), vy, spec) { v, _ -> y = v } }
+            val jx = launch { animate(x, tx, vx, spec) { v, _ -> x = v } }
+            val jy = launch { animate(y, ty, vy, spec) { v, _ -> y = v } }
             jx.join()
             jy.join()
             heading = null
@@ -356,36 +355,27 @@ class PlaneCamera(
      */
     val nestedScroll = object : NestedScrollConnection {
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-            if (source != NestedScrollSource.UserInput) return Offset.Zero
-            if (diag != null) { dragDiagonal(available.x, available.y); return available }
-            return when (axis) {
-                Axis.Vertical -> { dragBy(available.y); Offset(0f, available.y) }
-                Axis.Horizontal -> { dragBy(available.x); Offset(available.x, 0f) }
-                null -> Offset.Zero
-            }
+            if (source != NestedScrollSource.UserInput || !dragging) return Offset.Zero
+            dragBy(available.x, available.y)
+            return available
         }
 
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
             if (source != NestedScrollSource.UserInput) return Offset.Zero
-            if (diag != null) { dragDiagonal(available.x, available.y); return available }
-            if (axis == null) {
-                when {
-                    abs(available.y) > 0.5f && abs(available.y) >= abs(available.x) -> beginDrag(Axis.Vertical)
-                    abs(available.x) > 0.5f -> beginDrag(Axis.Horizontal)
-                    else -> return Offset.Zero
-                }
+            if (!dragging) {
+                // Only what the list couldn't use, and only when that's most of the movement: a list that's
+                // scrolling (with a little sideways wobble) keeps the drag.
+                val left = kotlin.math.hypot(available.x, available.y)
+                if (left <= 0.5f || left <= kotlin.math.hypot(consumed.x, consumed.y)) return Offset.Zero
+                beginDrag()
             }
-            return when (axis) {
-                Axis.Vertical -> { dragBy(available.y); Offset(0f, available.y) }
-                Axis.Horizontal -> { dragBy(available.x); Offset(available.x, 0f) }
-                null -> Offset.Zero
-            }
+            dragBy(available.x, available.y)
+            return available
         }
 
         override suspend fun onPreFling(available: Velocity): Velocity {
-            if (diag != null) { releaseDiagonal(available.x, available.y); return available }
-            val a = axis ?: return Velocity.Zero
-            release(if (a == Axis.Vertical) available.y else available.x)
+            if (!dragging) return Velocity.Zero
+            release(available.x, available.y)
             return available
         }
     }

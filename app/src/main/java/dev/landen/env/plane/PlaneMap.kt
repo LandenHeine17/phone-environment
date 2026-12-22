@@ -6,99 +6,112 @@ import kotlin.math.ln
 import kotlin.math.sign
 
 /**
- * M10: every main screen is a room on one flat map. Plain Kotlin (no Android), so the map and the
- * snapping rules are unit tested.
- *
- *              Review (-1,-1)   Feed (0,-1)
- *              To-do  (-1, 0)   Home (0, 0)   Feedback (1, 0)
- *                               Search (0, 1)
- *
- * Columns grow to the right, rows grow downward. Dragging your finger right moves the camera left.
+ * M10: every main screen is a room on one flat map. Where each room sits is a [RoomLayout] (you
+ * can move them in the zoomed-out view). Plain Kotlin (no Android), so the map and the snapping
+ * rules are unit tested.
  */
-enum class Room(val col: Int, val row: Int, val title: String) {
-    Home(0, 0, "Home"),
-    Feed(0, -1, "Feed"),
-    Search(0, 1, "Search"),
-    Todo(-1, 0, "To-do"),
-    Feedback(1, 0, "Feedback"),
-    Review(-1, -1, "Review");
-
-    companion object {
-        fun at(col: Int, row: Int): Room? = entries.firstOrNull { it.col == col && it.row == row }
-    }
+enum class Room(val title: String, val optional: Boolean = false) {
+    Home("Home"),
+    Feed("Feed"),
+    Search("Search"),
+    Todo("To-do"),
+    Feedback("Feedback"),
+    Review("Review"),
+    Calendar("Calendar", optional = true),
+    Notes("Notes", optional = true),
+    Music("Music", optional = true),
+    Weather("Weather", optional = true),
 }
 
-enum class Axis { Horizontal, Vertical }
-
-/** What the start of a drag turned out to be. Diagonal is only picked when the swipe is clearly diagonal. */
-enum class DragPick { Undecided, Horizontal, Vertical, Diagonal }
-
 object PlaneMap {
-    /** The room one step away, or null for a wall. [dCol]/[dRow] are -1, 0 or 1 (never both non-zero). */
-    fun neighbor(from: Room, dCol: Int, dRow: Int): Room? {
-        if (dCol != 0 && dRow != 0) return null // no diagonals
+    /** The room [dCol]/[dRow] steps away (diagonals count), or null for an empty spot. */
+    fun neighbor(layout: RoomLayout, from: Room, dCol: Int, dRow: Int): Room? {
         if (dCol == 0 && dRow == 0) return null
-        return Room.at(from.col + dCol, from.row + dRow)
+        val c = layout.cell(from) ?: return null
+        return layout.at(c.col + dCol, c.row + dRow)
     }
 
-    /** The room diagonally across from [from], or null. [dCol]/[dRow] are -1 or 1. */
-    fun diagonal(from: Room, dCol: Int, dRow: Int): Room? {
-        if (dCol == 0 || dRow == 0) return null
-        return Room.at(from.col + dCol, from.row + dRow)
-    }
-
-    /** The diagonal room a finger moving ([fingerX], [fingerY]) heads for (finger right/down = camera left/up). */
-    fun diagonalForFinger(from: Room, fingerX: Float, fingerY: Float): Room? {
-        if (fingerX == 0f || fingerY == 0f) return null
-        return diagonal(from, -fingerX.sign.toInt(), -fingerY.sign.toInt())
-    }
-
-    /** A drag within this many degrees of 45° may go diagonal… */
-    const val DIAGONAL_START = 10f
-    /** …and only if it's still within this many degrees once it has gone [DIAGONAL_CONFIRM]× the slop. */
-    const val DIAGONAL_KEEP = 12f
-    const val DIAGONAL_CONFIRM = 3f
-
-    /**
-     * Picks the drag's direction from how far the finger has moved. Straight is the default: a drag
-     * only goes diagonal when it starts within 10° of a perfect diagonal, a room is there, and it
-     * stays that way for three times the usual distance (about 36 dp). Anything else locks to
-     * the stronger axis, so an ordinary sloppy swipe never goes diagonal by accident.
-     */
-    fun pickDrag(dx: Float, dy: Float, slop: Float, hasDiagonal: Boolean): DragPick {
-        val ax = abs(dx)
-        val ay = abs(dy)
-        val dist = kotlin.math.hypot(ax, ay)
-        if (dist < slop) return DragPick.Undecided
-        val straight = if (ax > ay) DragPick.Horizontal else DragPick.Vertical
-        if (!hasDiagonal) return straight
-        val off45 = abs(Math.toDegrees(kotlin.math.atan2(ay.toDouble(), ax.toDouble())).toFloat() - 45f)
-        if (dist < slop * DIAGONAL_CONFIRM) return if (off45 <= DIAGONAL_START) DragPick.Undecided else straight
-        return if (off45 <= DIAGONAL_KEEP) DragPick.Diagonal else straight
-    }
-
-    /**
-     * Which room the camera heads for when a finger moves [fingerDelta] px along [axis].
-     * Finger right/down = camera left/up.
-     */
-    fun neighborForFinger(from: Room, axis: Axis, fingerDelta: Float): Room? {
-        if (fingerDelta == 0f) return null
-        val step = -fingerDelta.sign.toInt()
-        return when (axis) {
-            Axis.Horizontal -> neighbor(from, step, 0)
-            Axis.Vertical -> neighbor(from, 0, step)
-        }
-    }
+    /** Every room next to [from], straight or diagonal. */
+    fun neighbors(layout: RoomLayout, from: Room): List<Room> =
+        (-1..1).flatMap { dc -> (-1..1).mapNotNull { dr -> neighbor(layout, from, dc, dr) } }
 
     /** Back moves one room toward Home: Review goes back the way you came in, everything else goes Home. */
     fun backTarget(from: Room, cameFrom: Room?): Room? = when (from) {
         Room.Home -> null
-        Room.Review -> if (cameFrom == Room.Feed || cameFrom == Room.Todo) cameFrom else Room.Todo
+        Room.Review -> if (cameFrom == Room.Feed || cameFrom == Room.Todo) cameFrom else Room.Home
         else -> Room.Home
     }
 
-    fun nearest(col: Float, row: Float): Room =
-        Room.entries.minBy { (it.col - col) * (it.col - col) + (it.row - row) * (it.row - row) }
+    /** The room on the map nearest the camera at ([col], [row]). */
+    fun nearest(layout: RoomLayout, col: Float, row: Float): Room =
+        layout.rooms.minBy { (layout.col(it) - col) * (layout.col(it) - col) + (layout.row(it) - row) * (layout.row(it) - row) }
+}
+
+/**
+ * Free movement: the camera follows your finger in any direction, diagonals included, and on
+ * release glides to the room you were heading for. Plain Kotlin, unit tested.
+ *
+ * A direction with a room behind it moves freely; a direction with nothing there stretches a
+ * little and springs back, like a wall.
+ */
+object FreeMove {
+    /** On release, a room within this angle of where you were heading counts (cos 0.8 ≈ 37°). */
+    const val AIM = 0.8f
+
+    /**
+     * Where the camera shows (in rooms) when your finger wants it at ([rawX], [rawY]). It stays
+     * within one room of [settled]; toward an empty spot it stretches like a wall.
+     */
+    fun show(layout: RoomLayout, settled: Room, rawX: Float, rawY: Float, width: Float, height: Float, density: Float): Pair<Float, Float> {
+        val s = layout.cell(settled) ?: Cell(0, 0)
+        val rx = rawX.coerceIn(s.col - 1f, s.col + 1f)
+        val ry = rawY.coerceIn(s.row - 1f, s.row + 1f)
+        val n = layout.cell(PlaneMap.nearest(layout, rx, ry)) ?: s
+        var ox = rx - n.col
+        var oy = ry - n.row
+        val sx = sgn(ox)
+        val sy = sgn(oy)
+        val diagonal = sx != 0 && sy != 0 && layout.at(n.col + sx, n.row + sy) != null
+        val freeX = sx != 0 && (layout.at(n.col + sx, n.row) != null || diagonal)
+        val freeY = sy != 0 && (layout.at(n.col, n.row + sy) != null || diagonal)
+        if (!freeX && width > 1f) ox = Snap.wallStretch(ox * width, density) / width
+        if (!freeY && height > 1f) oy = Snap.wallStretch(oy * height, density) / height
+        return (n.col + ox) to (n.row + oy)
+    }
+
+    /**
+     * Where the camera glides when you let go at ([x], [y]) with velocity ([vx], [vy]) in rooms
+     * per second (camera direction). A quarter of a screen or a flick moves on; the room nearest
+     * the direction you were heading wins, straight or diagonal. A fast flick back toward where
+     * you started stays put.
+     */
+    fun target(layout: RoomLayout, settled: Room, x: Float, y: Float, vx: Float, vy: Float, width: Float, height: Float, density: Float): Room {
+        val s = layout.cell(settled) ?: return settled
+        val ox = x - s.col
+        val oy = y - s.row
+        val speedPx = kotlin.math.hypot(vx * width, vy * height)
+        val fast = speedPx > Snap.FLICK_DP_PER_S * density
+        if (fast && ox * vx + oy * vy < 0f && kotlin.math.hypot(ox, oy) > 0.02f) return settled
+        val px = ox + vx * Snap.PROJECTION_SECONDS
+        val py = oy + vy * Snap.PROJECTION_SECONDS
+        val far = maxOf(abs(px), abs(py)) > Snap.DISTANCE_SHARE
+        if (!far && !fast) return settled
+        val (dx, dy) = if (fast) vx to vy else px to py
+        val len = kotlin.math.hypot(dx, dy)
+        if (len < 1e-4f) return settled
+        var best: Room = settled
+        var bestCos = AIM
+        for (r in PlaneMap.neighbors(layout, settled)) {
+            val c = layout.cell(r) ?: continue
+            val cx = (c.col - s.col).toFloat()
+            val cy = (c.row - s.row).toFloat()
+            val cos = (dx * cx + dy * cy) / (len * kotlin.math.hypot(cx, cy))
+            if (cos > bestCos) { bestCos = cos; best = r }
+        }
+        return best
+    }
+
+    private fun sgn(v: Float): Int = if (v > 1e-4f) 1 else if (v < -1e-4f) -1 else 0
 }
 
 /**
@@ -117,7 +130,7 @@ object Snap {
     /** Spring: soft and floaty, with a small drift past the room before it settles, like a bubble. */
     const val DAMPING = 0.72f
     const val STIFFNESS = 300f
-    /** The first part of a drag picks the axis. */
+    /** A drag starts once the finger has moved this far. */
     const val SLOP_DP = 12f
 
     /**

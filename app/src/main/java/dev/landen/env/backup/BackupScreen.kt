@@ -82,7 +82,7 @@ fun BackupScreen(container: AppContainer, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text("Restore this backup?") },
-            text = { Text("It has ${b.modes.size} modes, ${b.todos.size} to-dos, ${b.feedback.size} feedback notes and ${b.learned.size} learned Feed rules. Your current modes are replaced; to-dos, notes and learned rules are added to what you have.") },
+            text = { Text("It has ${b.modes.size} modes, ${b.todos.size} to-dos, ${b.feedback.size} feedback notes and ${b.learned.size} learned Feed rules${if (b.roomLayout != null) ", plus your room map" else ""}. Your current modes${if (b.roomLayout != null) " and room map" else ""} are replaced; to-dos, notes and learned rules are added to what you have.") },
             confirmButton = {
                 TextButton(onClick = {
                     pending = null
@@ -108,7 +108,10 @@ private suspend fun export(context: Context, c: AppContainer, uri: Uri): Pair<In
     val todos = c.database().todos().all().filter { !it.deleted && it.isBackupSafe() }.map {
         BackupTodo(it.title, it.dueAt, it.hasTime, it.status == TodoRepository.STATUS_DONE, it.createdAt, it.doneAt)
     }
-    val text = BackupFormat.encode(Backup(modes, rules, todos, c.feedback.entries.value, c.settings.current.learnedRules), System.currentTimeMillis())
+    val text = BackupFormat.encode(
+        Backup(modes, rules, todos, c.feedback.entries.value, c.settings.current.learnedRules, c.settings.current.roomLayout.ifBlank { null }, c.notes.text.value),
+        System.currentTimeMillis(),
+    )
     withContext(Dispatchers.IO) {
         context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } ?: error("no stream")
     }
@@ -128,6 +131,8 @@ private suspend fun restore(c: AppContainer, b: Backup): Int {
     c.modeRepository.replaceAll(b.modes, b.rules)
     c.modes.choose(null)
     if (b.feedback.isNotEmpty()) c.feedback.merge(b.feedback)
+    b.roomLayout?.let { layout -> c.settings.update { it.copy(roomLayout = layout) } }
+    b.notes?.let { c.notes.merge(it) }
     if (b.learned.isNotEmpty()) c.settings.update { s ->
         val mine = s.learnedRules.filterNot { r -> b.learned.any { it.sameTarget(r) } }
         s.copy(learnedRules = (b.learned + mine).distinctBy { it.id })

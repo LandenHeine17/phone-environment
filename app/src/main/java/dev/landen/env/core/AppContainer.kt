@@ -72,6 +72,8 @@ class AppContainer(context: Context) {
     // --- M9: feedback, looks and the optional extras. None of these touch the database. ---
 
     val feedback: FeedbackStore by lazy { FeedbackStore(appContext, appScope) }
+    /** The Notes room's page. */
+    val notes: dev.landen.env.rooms.NotesStore by lazy { dev.landen.env.rooms.NotesStore(appContext) }
     val looks: ModeLooksStore by lazy { ModeLooksStore(appContext) }
     val extras: ShizukuExtras by lazy { ShizukuExtras(appContext, appScope) }
     val edgeHandle: EdgeHandle by lazy { EdgeHandle(appContext, settings, safeMode, appScope) }

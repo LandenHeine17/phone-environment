@@ -4,6 +4,7 @@ import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.background
@@ -59,10 +60,11 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
 @Composable
-fun rememberPlaneCamera(start: Room = Room.Home): PlaneCamera {
+fun rememberPlaneCamera(start: Room = Room.Home, layout: RoomLayout = RoomLayout.DEFAULT): PlaneCamera {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val camera = remember { PlaneCamera(scope, start) }
+    val camera = remember { PlaneCamera(scope, start, layout) }
+    LaunchedEffect(layout) { camera.useLayout(layout) }
     LaunchedEffect(Unit) {
         camera.animationsOff = runCatching {
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -103,6 +105,7 @@ fun HomePlane(
     modifier: Modifier = Modifier,
     background: @Composable BoxScope.() -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
+    onEditRooms: () -> Unit = {},
     room: @Composable (Room) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -135,7 +138,7 @@ fun HomePlane(
         background()
         EmptyBubbles(camera, accent, glass)
         val composed = camera.composed
-        for (r in Room.entries) {
+        for (r in camera.layout.rooms) {
             if (r !in composed) continue
             key(r) {
                 val isHome = r == Room.Home
@@ -145,14 +148,19 @@ fun HomePlane(
                         .then(if (isHome) Modifier else Modifier.roomMargins())
                         .graphicsLayer {
                             val v = camera.view
+                            val lifted = camera.moved == r
                             // Offsets are between room centers, so each room keeps its own layout at rest.
-                            val (ox, oy) = Bubbles.offset(r, v, camera.width, camera.height)
-                            val (bx, by) = Bubbles.bob(r, camera.seconds, v.bubble)
+                            val (ox, oy) = if (lifted) {
+                                (camera.movedAt.x - camera.width / 2f) to (camera.movedAt.y - camera.height / 2f)
+                            } else Bubbles.offset(r, camera.layout, v, camera.width, camera.height)
+                            val (bx, by) = if (lifted) 0f to 0f else Bubbles.bob(r, camera.seconds, v.bubble)
                             translationX = ox + bx.dp.toPx()
                             translationY = oy + by.dp.toPx()
-                            scaleX = v.zoom
-                            scaleY = v.zoom
-                            alpha = Bubbles.alpha(r, camera.x, camera.y, v.overview)
+                            // A room you're moving lifts a little, like it's been picked up.
+                            val lift = if (lifted) 1.12f else 1f
+                            scaleX = v.zoom * lift
+                            scaleY = v.zoom * lift
+                            alpha = Bubbles.alpha(r, camera.layout, camera.x, camera.y, v.overview)
                             shape = RoundedCornerShape(Bubbles.radiusDp(r, v.bubble).dp.toPx())
                             clip = true
                         }
@@ -166,41 +174,85 @@ fun HomePlane(
                 }
             }
         }
-        Overview(camera)
+        Overview(camera, onEditRooms)
         overlay()
     }
 }
 
 /**
  * The zoomed-out view of every bubble: names under each one, and a tap on a bubble floats you
- * into it (a tap between bubbles goes back to where you were). Touches stop here, so nothing
- * inside the little rooms gets pressed by accident.
+ * into it (a tap between bubbles goes back to where you were). Long-press a bubble and drag it to
+ * move that room: the empty spots around the map show while you hold it, and letting go swaps it
+ * with whatever is there. Home stays in the middle. Touches stop here, so nothing inside the little
+ * rooms gets pressed by accident.
  */
 @Composable
-private fun BoxScope.Overview(camera: PlaneCamera) {
+private fun BoxScope.Overview(camera: PlaneCamera, onEditRooms: () -> Unit) {
     val showing by remember { derivedStateOf { camera.overview > 0.01f } }
     if (!showing) return
     val measurer = rememberTextMeasurer()
     val label = MaterialTheme.typography.titleMedium.copy(color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+    val hint = MaterialTheme.typography.bodyMedium.copy(color = Color.White.copy(alpha = 0.8f))
+    fun hit(p: Offset, w: Float, h: Float): Room? {
+        val v = camera.view
+        val room = Bubbles.roomAt(p.x, p.y, camera.layout, v, w, h)
+        val (ox, oy) = Bubbles.offset(room, camera.layout, v, w, h)
+        val inside = abs(p.x - w / 2f - ox) < w * v.zoom * 0.6f && abs(p.y - h / 2f - oy) < h * v.zoom * 0.6f
+        return room.takeIf { inside }
+    }
     Canvas(
         Modifier
             .matchParentSize()
             .pointerInput(camera) {
-                detectTapGestures { p ->
-                    val v = camera.view
-                    val room = Bubbles.roomAt(p.x, p.y, v, size.width.toFloat(), size.height.toFloat())
-                    val (ox, oy) = Bubbles.offset(room, v, size.width.toFloat(), size.height.toFloat())
-                    val inside = abs(p.x - size.width / 2f - ox) < size.width * v.zoom * 0.6f &&
-                        abs(p.y - size.height / 2f - oy) < size.height * v.zoom * 0.6f
-                    camera.closeOverview(if (inside) room else camera.settled)
+                detectTapGestures(onLongPress = { }) { p ->
+                    camera.closeOverview(hit(p, size.width.toFloat(), size.height.toFloat()) ?: camera.settled)
                 }
+            }
+            .pointerInput(camera) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { p ->
+                        val r = hit(p, size.width.toFloat(), size.height.toFloat())
+                        if (r != null) camera.pickUp(r, p)
+                    },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        camera.moveTo(change.position)
+                    },
+                    onDragEnd = { camera.drop() },
+                    onDragCancel = { camera.drop() },
+                )
             },
     ) {
         val v = camera.view
         val a = ((v.overview - 0.5f) * 2f).coerceIn(0f, 1f)
         if (a <= 0f) return@Canvas
-        for (r in Room.entries) {
-            val (ox, oy) = Bubbles.offset(r, v, size.width, size.height)
+        // While you hold a room, the free spots show as dashed outlines you can drop it into.
+        val e = camera.edit
+        if (e > 0.01f) {
+            val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10.dp.toPx(), 8.dp.toPx()))
+            val target = camera.moved?.let { Bubbles.cellAt(camera.movedAt.x, camera.movedAt.y, v, size.width, size.height) }
+            for (c in RoomLayout.ALL_CELLS) {
+                val taken = camera.layout.at(c)
+                if (taken != null && taken != camera.moved) continue
+                val (ox, oy) = Bubbles.offset(c.col.toFloat(), c.row.toFloat(), v, size.width, size.height)
+                val w = size.width * v.zoom
+                val h = size.height * v.zoom
+                val cx = size.width / 2f + ox
+                val cy = size.height / 2f + oy
+                if (cx + w / 2f < 0f || cx - w / 2f > size.width || cy + h / 2f < 0f || cy - h / 2f > size.height) continue
+                val on = c == target
+                drawRoundRect(
+                    color = Color.White.copy(alpha = (if (on) 0.85f else 0.35f) * e * a),
+                    topLeft = Offset(cx - w / 2f, cy - h / 2f),
+                    size = Size(w, h),
+                    cornerRadius = CornerRadius(Bubbles.FLIGHT_RADIUS_DP.dp.toPx() * v.zoom),
+                    style = Stroke(width = (if (on) 2.5f else 1.5f).dp.toPx(), pathEffect = dash),
+                )
+            }
+        }
+        for (r in camera.layout.rooms) {
+            if (r == camera.moved) continue
+            val (ox, oy) = Bubbles.offset(r, camera.layout, v, size.width, size.height)
             val (bx, by) = Bubbles.bob(r, camera.seconds, v.bubble)
             val text = measurer.measure(r.title, label)
             val cx = size.width / 2f + ox + bx.dp.toPx()
@@ -210,7 +262,19 @@ private fun BoxScope.Overview(camera: PlaneCamera) {
                 drawCircle(Color.White.copy(alpha = 0.9f * a), radius = 3.dp.toPx(), center = Offset(cx, bottom + 6.dp.toPx() + text.size.height + 6.dp.toPx()))
             }
         }
+        val tip = measurer.measure(if (camera.moved != null) "Let go on a spot to move it there" else "Hold a bubble and drag to move it", hint)
+        drawText(tip, topLeft = Offset(size.width / 2f - tip.size.width / 2f, size.height - tip.size.height - 64.dp.toPx()), alpha = a)
     }
+    // "Rooms" opens Settings → Rooms, to add Calendar, Notes, Music or Weather (or take them away).
+    val alphaNow by remember { derivedStateOf { ((camera.overview - 0.5f) * 2f).coerceIn(0f, 1f) } }
+    androidx.compose.material3.TextButton(
+        onClick = onEditRooms,
+        modifier = Modifier
+            .align(androidx.compose.ui.Alignment.BottomCenter)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(bottom = 8.dp)
+            .graphicsLayer { alpha = alphaNow },
+    ) { androidx.compose.material3.Text("Add or remove rooms", color = Color.White) }
 }
 
 /**
@@ -280,17 +344,17 @@ private fun EmptyBubbles(camera: PlaneCamera, accent: Color, glass: Color) {
         val z = v.zoom
         val b = v.bubble
         val margin = 8.dp.toPx()
-        for (r in Room.entries) {
+        for (r in camera.layout.rooms) {
             if (r in composed) continue
-            if (!Bubbles.onScreen(r, v, size.width, size.height)) continue
-            val (ox, oy) = Bubbles.offset(r, v, size.width, size.height)
+            if (!Bubbles.onScreen(r, camera.layout, v, size.width, size.height)) continue
+            val (ox, oy) = Bubbles.offset(r, camera.layout, v, size.width, size.height)
             val (bx, by) = Bubbles.bob(r, camera.seconds, b)
             val w = (size.width - 2 * margin) * z
             val h = (size.height - 2 * margin) * z
             val cx = size.width / 2f + ox + bx.dp.toPx()
             val cy = size.height / 2f + oy + by.dp.toPx()
             val radius = Bubbles.radiusDp(r, b).dp.toPx() * z
-            val a = Bubbles.alpha(r, camera.x, camera.y) * b
+            val a = Bubbles.alpha(r, camera.layout, camera.x, camera.y) * b
             val topLeft = Offset(cx - w / 2f, cy - h / 2f)
             drawRoundRect(glass.copy(alpha = 0.7f * a), topLeft, Size(w, h), CornerRadius(radius, radius))
             drawRoundRect(
@@ -320,8 +384,8 @@ private data class Edges(val top: Float, val bottom: Float, val left: Float, val
 /**
  * Drags on parts of a room that don't scroll. Runs after the room's own handlers, so a list that
  * scrolls, a card that swipes away or a text field that selects keeps its drag; only an unclaimed
- * drag moves the camera. The start of the drag picks its direction: straight unless the swipe is
- * clearly diagonal and a room sits diagonally across (see [PlaneMap.pickDrag]).
+ * drag moves the camera. Once the finger passes the slop the camera follows it in any direction,
+ * diagonals included, and glides to the room you were heading for when you let go.
  */
 private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.planeDrags(
     camera: PlaneCamera,
@@ -330,7 +394,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.planeDra
 ) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
-        // In the zoomed-out view a tap picks a bubble; drags don't move the camera.
+        // In the zoomed-out view a tap picks a bubble and a long-press moves one; drags don't move the camera.
         if (camera.overviewOn || camera.overview > 0.01f) return@awaitEachGesture
         val e = edges()
         val p = down.position
@@ -339,7 +403,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.planeDra
         camera.catch()
         val tracker = VelocityTracker()
         tracker.addPosition(down.uptimeMillis, down.position)
-        var pick = DragPick.Undecided
+        var started = false
         var total = Offset.Zero
         var claimedByChild = false
         while (true) {
@@ -347,42 +411,26 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.planeDra
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
             if (!change.pressed) {
                 val v = tracker.calculateVelocity()
-                when (pick) {
-                    DragPick.Horizontal -> camera.release(v.x)
-                    DragPick.Vertical -> camera.release(v.y)
-                    DragPick.Diagonal -> camera.releaseDiagonal(v.x, v.y)
-                    DragPick.Undecided -> if (!camera.isDragging) camera.settleNearest()
-                }
+                if (started) camera.release(v.x, v.y) else if (!camera.isDragging) camera.settleNearest()
                 break
             }
             tracker.addPosition(change.uptimeMillis, change.position)
-            if (pick == DragPick.Undecided) {
+            if (!started) {
                 if (change.isConsumed || claimedByChild) {
                     // A list, swipeable card or text field took this drag.
                     claimedByChild = true
                     continue
                 }
                 total += change.positionChange()
-                val hasDiagonal = PlaneMap.diagonalForFinger(camera.settled, total.x, total.y) != null
-                pick = PlaneMap.pickDrag(total.x, total.y, slop, hasDiagonal)
-                when (pick) {
-                    DragPick.Horizontal -> { camera.beginDrag(Axis.Horizontal); camera.dragBy(total.x); change.consume() }
-                    DragPick.Vertical -> { camera.beginDrag(Axis.Vertical); camera.dragBy(total.y); change.consume() }
-                    DragPick.Diagonal -> {
-                        camera.beginDiagonal(if (total.x > 0) 1 else -1, if (total.y > 0) 1 else -1)
-                        camera.dragDiagonal(total.x, total.y)
-                        change.consume()
-                    }
-                    DragPick.Undecided -> Unit
+                if (total.getDistance() >= slop) {
+                    started = true
+                    camera.beginDrag()
+                    camera.dragBy(total.x, total.y)
+                    change.consume()
                 }
             } else {
                 val d = change.positionChange()
-                when (pick) {
-                    DragPick.Horizontal -> camera.dragBy(d.x)
-                    DragPick.Vertical -> camera.dragBy(d.y)
-                    DragPick.Diagonal -> camera.dragDiagonal(d.x, d.y)
-                    DragPick.Undecided -> Unit
-                }
+                camera.dragBy(d.x, d.y)
                 change.consume()
             }
         }

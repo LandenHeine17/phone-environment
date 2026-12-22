@@ -31,6 +31,10 @@ data class Backup(
     val feedback: List<FeedbackEntry> = emptyList(),
     /** What the Feed learned from your long-presses (version 3; keywords, sender and app only, never notification text). */
     val learned: List<LearnedRule> = emptyList(),
+    /** Where your rooms sit on the Home map (version 4; null in older files). */
+    val roomLayout: String? = null,
+    /** The Notes room's page (version 4; null in older files). */
+    val notes: String? = null,
 )
 
 /**
@@ -39,7 +43,7 @@ data class Backup(
  * is something you can move off the phone.
  */
 object BackupFormat {
-    const val VERSION = 3
+    const val VERSION = 4
 
     fun encode(b: Backup, now: Long): String {
         val o = JSONObject()
@@ -106,6 +110,8 @@ object BackupFormat {
                 })
             }
         })
+        b.roomLayout?.let { o.put("roomLayout", it) }
+        b.notes?.takeIf { it.isNotBlank() }?.let { o.put("notes", it) }
         return o.toString(2)
     }
 
@@ -187,7 +193,11 @@ object BackupFormat {
                 createdAt = r.optLong("createdAt"),
             )
         }
-        return Backup(modes, rules, todos, feedback, learned)
+        val roomLayout = if (o.has("roomLayout") && !o.isNull("roomLayout")) {
+            dev.landen.env.plane.RoomLayout.decode(o.optString("roomLayout").take(500)).encode()
+        } else null
+        val notes = if (o.has("notes") && !o.isNull("notes")) o.optString("notes").take(50_000).ifBlank { null } else null
+        return Backup(modes, rules, todos, feedback, learned, roomLayout, notes)
     }
 
     private fun JSONArray?.objects(): List<JSONObject> =

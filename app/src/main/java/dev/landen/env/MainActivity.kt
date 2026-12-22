@@ -196,7 +196,9 @@ class MainActivity : ComponentActivity() {
                     var hiddenAuto by rememberSaveable { mutableLongStateOf(-1L) }
                     // Bumped each time you float back to Home, so its bubbles drift into place.
                     var homeArrivals by remember { mutableIntStateOf(0) }
-                    val camera = rememberPlaneCamera()
+                    val roomLayout = remember(settings.roomLayout) { dev.landen.env.plane.RoomLayout.decode(settings.roomLayout) }
+                    val camera = rememberPlaneCamera(layout = roomLayout)
+                    camera.onLayoutChange = { next -> container.settings.update { it.copy(roomLayout = next.encode()) } }
                     val haptics = rememberHaptics()
                     camera.onHalfway = { haptics.tick() }
                     val fieldStyle = remember(active.mode.name) { FieldStyle.forMode(active.mode.name) }
@@ -243,6 +245,10 @@ class MainActivity : ComponentActivity() {
                         camera = camera,
                         accent = Color(active.mode.accent),
                         background = { Field(camera, look = look, accent = Color(active.mode.accent), style = fieldStyle) },
+                        onEditRooms = {
+                            camera.closeOverview()
+                            screen = Screen.Rooms
+                        },
                     ) { room ->
                         val home = { screen = Screen.Home }
                         when (room) {
@@ -324,6 +330,10 @@ class MainActivity : ComponentActivity() {
                             Room.Review -> ReviewScreen(container, onBack = {
                                 screen = Screen.of(PlaneMap.backTarget(Room.Review, camera.cameFrom) ?: Room.Home)
                             })
+                            Room.Calendar -> dev.landen.env.rooms.CalendarRoom(container, onOpenSetup = { screen = Screen.Setup })
+                            Room.Notes -> dev.landen.env.rooms.NotesRoom(container)
+                            Room.Music -> dev.landen.env.rooms.MusicRoom(container, onOpenApp = { pkg -> container.launchPackage(pkg) })
+                            Room.Weather -> dev.landen.env.rooms.WeatherRoom(container, onOpenSetup = { screen = Screen.Setup })
                         }
                     }
 
@@ -358,6 +368,7 @@ class MainActivity : ComponentActivity() {
                                     Screen.ModeEdit -> ModeEditScreen(container, editingModeId, onBack = back)
                                     Screen.Backup -> BackupScreen(container, onBack = back)
                                     Screen.CalendarIdeas -> dev.landen.env.settings.CalendarIdeasScreen(container, onBack = back)
+                                    Screen.Rooms -> dev.landen.env.settings.RoomsScreen(container, onBack = back)
                                     else -> Unit
                                 }
                             }

@@ -124,9 +124,9 @@ fun Field(camera: PlaneCamera, look: ModeLook, accent: Color, style: FieldStyle,
         val v = camera.view
         val b = v.bubble
         if (b > 0.01f) {
-            for (r in Room.entries) {
-                if (!Bubbles.onScreen(r, v, w, h)) continue
-                val (ox, oy) = Bubbles.offset(r, v, w, h)
+            for (r in camera.layout.rooms) {
+                if (!Bubbles.onScreen(r, camera.layout, v, w, h)) continue
+                val (ox, oy) = Bubbles.offset(r, camera.layout, v, w, h)
                 val center = Offset(w / 2f + ox, h / 2f + oy)
                 val radius = maxOf(w, h) * 0.55f * v.zoom
                 drawCircle(
@@ -138,8 +138,8 @@ fun Field(camera: PlaneCamera, look: ModeLook, accent: Color, style: FieldStyle,
         }
 
         // The window for Home: cut the space away where the Home bubble is, so the wallpaper shows there.
-        if (Bubbles.onScreen(Room.Home, v, w, h)) {
-            val (ox, oy) = Bubbles.offset(Room.Home, v, w, h)
+        if (Bubbles.onScreen(Room.Home, camera.layout, v, w, h)) {
+            val (ox, oy) = Bubbles.offset(Room.Home, camera.layout, v, w, h)
             val (bx, by) = Bubbles.bob(Room.Home, camera.seconds, b)
             val hw = w * v.zoom
             val hh = h * v.zoom

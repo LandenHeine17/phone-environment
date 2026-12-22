@@ -39,11 +39,11 @@ class CalendarSource(private val context: Context) {
         return out
     }
 
-    /** Events from 12 hours ago to 4 days ahead. Empty [calendarIds] = all visible calendars. */
-    fun upcoming(calendarIds: Set<Long>, now: Long = System.currentTimeMillis()): List<CalendarEvent> {
+    /** Events from 12 hours ago to [days] days ahead. Empty [calendarIds] = all visible calendars. */
+    fun upcoming(calendarIds: Set<Long>, now: Long = System.currentTimeMillis(), days: Int = 4): List<CalendarEvent> {
         if (!hasPermission()) return emptyList()
         val begin = now - 12 * HOUR
-        val end = now + 4 * 24 * HOUR
+        val end = now + days * 24 * HOUR
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
             ContentUris.appendId(it, begin)
             ContentUris.appendId(it, end)

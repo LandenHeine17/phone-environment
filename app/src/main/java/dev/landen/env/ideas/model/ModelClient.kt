@@ -10,7 +10,10 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Message
 import android.os.Messenger
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
@@ -58,5 +61,86 @@ class ModelClient(private val context: Context, private val store: ModelStore) {
         }
         connection?.let { runCatching { context.unbindService(it) } }
         return result
+    }
+
+    /**
+     * The model for shake commands: [warmUp] loads it while you're still talking, [ask] gets one
+     * answer, [close] frees it. Call from the main thread; everything heavy is in :extract.
+     */
+    inner class Session {
+        private var remote: Messenger? = null
+        private var path: String? = null
+        private var bound = false
+        private var closed = false
+        private var nextId = 1
+        private val waiting = HashMap<Int, CancellableContinuation<String?>>()
+        private var queued: Message? = null
+
+        private val replies = Messenger(Handler(Looper.getMainLooper()) { msg ->
+            if (msg.what == ExtractService.MSG_ANSWER) waiting.remove(msg.arg1)?.let { if (it.isActive) it.resume(msg.data.getString(ExtractService.KEY_OUTPUT)) }
+            true
+        })
+
+        private val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+                if (closed) return
+                remote = Messenger(binder)
+                send(Message.obtain(null, ExtractService.MSG_WARM).apply { data = Bundle().apply { putString(ExtractService.KEY_PATH, path) } })
+                queued?.let { send(it) }
+                queued = null
+            }
+
+            override fun onServiceDisconnected(name: ComponentName?) {
+                // The model process stopped: whoever is waiting goes on with the rules' reading.
+                remote = null
+                val all = waiting.values.toList()
+                waiting.clear()
+                all.forEach { if (it.isActive) it.resume(null) }
+            }
+        }
+
+        private fun send(m: Message): Boolean = runCatching { remote?.send(m); remote != null }.getOrDefault(false)
+
+        /** False when there's no usable model. Safe to call again. */
+        suspend fun warmUp(): Boolean {
+            if (bound) return true
+            // Normally just a size and date check; a changed file is hashed again, so off the main thread.
+            val p = withContext(Dispatchers.IO) { store.verifiedPath() } ?: return false
+            if (closed) return false
+            if (bound) return true
+            path = p
+            bound = runCatching { context.bindService(Intent(context, ExtractService::class.java), connection, Context.BIND_AUTO_CREATE) }.getOrDefault(false)
+            return bound
+        }
+
+        /** One answer, or null if it didn't come within [timeoutMs]. */
+        suspend fun ask(system: String, prompt: String, timeoutMs: Long): String? = withTimeoutOrNull(timeoutMs) {
+            if (!warmUp()) return@withTimeoutOrNull null
+            suspendCancellableCoroutine<String?> { cont ->
+                val id = nextId++
+                waiting[id] = cont
+                cont.invokeOnCancellation { Handler(Looper.getMainLooper()).post { waiting.remove(id) } }
+                val m = Message.obtain(null, ExtractService.MSG_ASK, id, 0).apply {
+                    replyTo = replies
+                    data = Bundle().apply {
+                        putString(ExtractService.KEY_PATH, path)
+                        putString(ExtractService.KEY_SYSTEM, system)
+                        putString(ExtractService.KEY_PROMPT, prompt)
+                    }
+                }
+                if (remote == null) queued = m
+                else if (!send(m)) { waiting.remove(id); cont.resume(null) }
+            }
+        }
+
+        fun close() {
+            closed = true
+            queued = null
+            send(Message.obtain(null, ExtractService.MSG_COOL))
+            if (bound) runCatching { context.unbindService(connection) }
+            bound = false
+            remote = null
+            waiting.clear()
+        }
     }
 }

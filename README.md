@@ -148,7 +148,11 @@ If Home is broken or crashing:
 - **Voice launch:** twist your wrist twice with the screen on (or double-press the side key once
   it's pointed at "Voice launch"), say an app's name, and it opens. It only opens when it's sure;
   otherwise it says "Didn't catch that" and listens again (3 tries). Works over the lock screen:
-  it listens right away and the app opens after you unlock. Apps only for now.
+  it listens right away and the app opens after you unlock. Apps only.
+- **Shake commands:** chop the phone twice (like Motorola's flashlight) and say what you need. "Add
+  milk to my list" goes straight to To-do with Undo; "call mom" and "text Sam I'm on my way" show who
+  and what and wait for your tap. Rules read the plain ways of saying it; the on-phone model, when
+  it's imported, reads the loose ones ("we're out of milk").
 
 ## Where things are
 
@@ -204,6 +208,24 @@ Setup → **Voice launch**. Allow the microphone, then:
 - Two apps with the same name (Google's and Samsung's Calendar): say "Google Calendar" or "Samsung
   Calendar". A few nicknames work too ("insta", "texts", "yt music", "canvas").
 - Apps open the normal way, so Lock Party still sees and blocks them.
+
+### Shake commands
+
+Setup → **Shake commands**. Allow the microphone and contacts; calls and texts are optional (without
+them, the Phone or Messages app opens with it filled in).
+
+- **Double chop:** two quick chops with the screen on, on by default. "How hard to chop" picks Firm,
+  Normal or Light. It shares the twist's background service. A chop swings the phone, a twist turns
+  it around its long axis, and each one ignores the other's motion.
+- **To-dos:** "add … to my to-do list", "remind me to … tomorrow at 5", "pick up milk". Added to the
+  To-do list (and the Phone Env list in Google Tasks when that's connected), with Undo for 6 seconds.
+- **Calls:** "call mom", "give Sam a call", "call mom on her cell". Two Sams: you pick.
+- **Texts:** "text Sam I'm late", "tell Sam I'll pick him up at 6", "ask Sam if he wants lunch". Just
+  "text Sam" asks what it should say. You can edit it before you tap Send.
+- **Loose wording** goes to the on-phone model (Setup → AI model). It only sorts what you said: a name
+  or words you didn't say are thrown out, and it can't call or text by itself.
+- Unclear: "Didn't catch that", and it listens again (3 tries). On the lock screen it listens right
+  away, but names and actions wait for your unlock.
 
 ## Lock Party
 

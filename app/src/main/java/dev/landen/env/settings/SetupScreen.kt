@@ -178,8 +178,9 @@ fun SetupScreen(container: AppContainer, onBack: () -> Unit, onOpenCardSettings:
 
             FeedPanelSection(container, settings, overlay, snoozed, tick, onChanged = { tick++ })
 
-            SectionLabel("Voice launch")
+            SectionLabel("Voice")
             VoiceLaunchSection(container, settings, tick)
+            ShakeCommandSection(container, settings, tick)
 
             SectionLabel("Optional extras")
             Text(

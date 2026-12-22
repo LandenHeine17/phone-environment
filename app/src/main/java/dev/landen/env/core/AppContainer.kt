@@ -77,7 +77,9 @@ class AppContainer(context: Context) {
     val looks: ModeLooksStore by lazy { ModeLooksStore(appContext) }
     val extras: ShizukuExtras by lazy { ShizukuExtras(appContext, appScope) }
     val edgeHandle: EdgeHandle by lazy { EdgeHandle(appContext, settings, safeMode, appScope) }
-    /** Two wrist twists open the voice launcher (gyroscope only while the screen is on). */
+    /** Your contacts with phone numbers, read when a shake command needs them. */
+    val people: dev.landen.env.voice.PeopleSource by lazy { dev.landen.env.voice.PeopleSource(appContext) }
+    /** Two wrist twists open the voice launcher, two chops the command screen (motion sensors only while the screen is on). */
     val twist: dev.landen.env.voice.TwistWatcher by lazy { dev.landen.env.voice.TwistWatcher(appContext, settings, safeMode, appScope) }
     val gmail: GmailClient by lazy {
         GmailClient(appContext, settings, appScope).also { g ->

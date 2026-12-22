@@ -1,0 +1,54 @@
+name: Shake command check
+
+# Runs loosely worded shake commands through a real LiteRT-LM model with the app's exact prompt and
+# grades the answers the way the phone would. Report only: it never blocks a release. Uses the same
+# openly licensed stand-in as the AI check (Gemma is behind Google's license).
+on:
+  workflow_dispatch:
+  push:
+    branches: ['work/**']
+    paths:
+      - 'app/src/main/java/dev/landen/env/voice/Command*.kt'
+      - 'app/src/test/java/dev/landen/env/voice/CommandAiCheckTest.kt'
+      - '.github/workflows/command-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  command-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      AI_COMMANDS_DUMP: ${{ github.workspace }}/ai/prompts.json
+      AI_COMMANDS_REPORT: ${{ github.workspace }}/ai/report.md
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pick the stand-in model
+        id: model
+        run: python .github/ai-check/find_model.py | tee -a "$GITHUB_OUTPUT"
+      - name: Write the prompts and get the model, side by side
+        run: |
+          mkdir -p ai
+          curl -fsSL --retry 3 -o ai/model.litertlm "https://huggingface.co/${{ steps.model.outputs.MODEL_REPO }}/resolve/${{ steps.model.outputs.MODEL_REV }}/${{ steps.model.outputs.MODEL_FILE }}" &
+          DL=$!
+          pip install --quiet litert-lm-api==0.16.1
+          ./gradlew --no-daemon testDebugUnitTest --tests 'dev.landen.env.voice.CommandAiCheckTest'
+          wait $DL
+      - name: Run the prompts through LiteRT-LM
+        run: python .github/ai-check/run_model.py ai/prompts.json ai/model.litertlm ai/outputs.json
+      - name: Grade the answers like the phone does
+        env:
+          AI_COMMANDS_OUTPUTS: ${{ github.workspace }}/ai/outputs.json
+          AI_MODEL_NAME: ${{ steps.model.outputs.MODEL_REPO }} (${{ steps.model.outputs.MODEL_FILE }})
+        run: |
+          ./gradlew --no-daemon testDebugUnitTest --tests 'dev.landen.env.voice.CommandAiCheckTest' --rerun -q
+          tee -a "$GITHUB_STEP_SUMMARY" < ai/report.md

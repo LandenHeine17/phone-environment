@@ -17,7 +17,7 @@ import dev.landen.env.R
 /**
  * Keeps Phone Env counted as running so the gyroscope keeps reporting twists over other apps and
  * on the lock screen. Does no work itself: the [TwistWatcher] reads the sensor (screen on only).
- * Shows one quiet notification at the bottom of the panel ("Twist twice to open an app"); tapping
+ * Shows one quiet notification at the bottom of the panel; tapping
  * it opens voice launch. You can hide it (long-press it → turn off) and twists keep working.
  */
 class TwistService : Service() {
@@ -83,7 +83,7 @@ class TwistService : Service() {
             return Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_mic)
                 .setContentTitle("Voice launch")
-                .setContentText("Twist twice to open an app by voice")
+                .setContentText("Twist twice for an app, chop twice for a to-do, call or text")
                 .setContentIntent(open)
                 .setOngoing(true)
                 .setShowWhen(false)

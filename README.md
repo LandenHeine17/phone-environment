@@ -131,6 +131,14 @@ If Home is broken or crashing:
   I've learned lists every rule with how often it caught something; change or forget any of them.
   Calls, alarms, sign-in codes and Lock Party are never affected. Rules go in backups (version 3).
   Class mode now lets every Feed section through (it changes Home only).
+- **M10–M14:** Home is one map of rooms floating as bubbles. Drag any direction (diagonals too)
+  and you glide to the room you were heading for; pinch to see every room, hold one and drag it to
+  move it (Home stays in the middle). Optional Calendar, Notes, Music and Weather rooms (Settings →
+  Rooms). A mode's Look can be an Album that moves through its photos. Calendar ideas read texts,
+  GroupMe, Outlook, Slack and Gmail on the phone and ask in Review; repeating plans become a weekly
+  series for the school term. The on-phone model (Gemma 3 1B, imported in Setup → AI model, checked
+  against Google's published SHA-256) only fills gaps the rules leave. Google Tasks sync and auto-add
+  are optional. The AI check workflow runs the samples through a real LiteRT-LM model in CI.
 
 ## Where things are
 
@@ -138,8 +146,9 @@ If Home is broken or crashing:
   "settings" in search.
 - **Developer** (samples, raw log, problem log, failure tests): Settings → Developer.
 - **Modes:** tap the mode name under the clock → Edit modes, or Settings → Modes.
-- **To-do:** swipe right on Home, or type "todo buy milk" in search to add one.
-- **Feedback:** swipe left on Home, type "feedback" in search, or Settings → Send feedback.
+- **To-do:** drag right on Home, or type "todo buy milk" in search to add one.
+- **Feedback:** drag left on Home, type "feedback" in search, or Settings → Send feedback.
+- **Rooms:** pinch anywhere to see them all; hold a bubble to move it. Settings → Rooms to add or remove.
 - **Optional extras:** Settings → Setup → Optional extras.
 
 ## Setup on the phone (M2+)

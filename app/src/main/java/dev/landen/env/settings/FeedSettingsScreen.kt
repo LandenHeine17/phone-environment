@@ -37,6 +37,7 @@ fun FeedSettingsScreen(container: AppContainer, onBack: () -> Unit) {
     val context = LocalContext.current
     val s by container.settings.state.collectAsStateWithLifecycle()
     val apps by container.apps.apps.collectAsStateWithLifecycle()
+    val hits by container.learnedStats.hits.collectAsStateWithLifecycle()
     val lockParty = container.lockPartyPackage()
     val appChoices = remember(apps) { apps.filter { !it.isWorkProfile }.distinctBy { it.packageName }.sortedBy { it.label.lowercase() } }
     var showTakeoverApps by remember { mutableStateOf(false) }
@@ -50,6 +51,15 @@ fun FeedSettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 ToggleRow("Hide previews", "Rows show only the app and sender until you tap.", s.hidePreviews) { v ->
                     container.settings.update { it.copy(hidePreviews = v) }
                 }
+                val promoHits = hits[dev.landen.env.notifications.model.Pipeline.PROMO_RULE]?.count ?: 0
+                ToggleRow(
+                    "Hide ads and promotions",
+                    "Deals, points and reward nudges, store newsletters: kept out of the Feed. Off: they fold into Noise instead. " +
+                        "Either way they never become to-dos or calendar ideas, and texts from people are never touched. " +
+                        "If one slips through, long-press it and pick Don't show." +
+                        if (promoHits > 0) " Kept out so far: $promoHits." else "",
+                    s.hidePromos,
+                ) { v -> container.settings.update { it.copy(hidePromos = v) } }
                 ToggleRow(
                     "Stay in sync with Samsung's panel",
                     "Handled in Samsung's panel or the app: the card leaves the Feed. Swiped away, opened or cleared in the Feed: " +

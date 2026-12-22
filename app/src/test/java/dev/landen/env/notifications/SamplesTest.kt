@@ -80,7 +80,8 @@ class SamplesTest {
     @Test fun schoolMailAndCanvasGoToSchool() {
         assertEquals(Section.School, draft("Outlook").second!!.section)
         assertEquals(Section.School, draft("Canvas").second!!.section)
-        assertEquals(Section.Updates, draft("Gmail: newsletter").second!!.section)
+        // A store newsletter ("20% off everything") is an ad: it sinks to Noise, or leaves the Feed when promotions are hidden.
+        assertEquals(Section.Noise, draft("Gmail: newsletter").second!!.section)
     }
 
     @Test fun signInCodeIsRedactedBeforeAnythingIsSaved() {

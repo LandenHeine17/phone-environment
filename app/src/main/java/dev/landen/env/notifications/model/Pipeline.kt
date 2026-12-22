@@ -14,6 +14,8 @@ class Pipeline(
     private val learned: () -> List<LearnedRule> = { emptyList() },
     /** Lock Party: never touched by learned rules. */
     private val protectedPackage: () -> String? = { null },
+    /** Ads and promotions: true = keep them out of the Feed, false = fold them into Noise. */
+    private val hidePromos: () -> Boolean = { false },
 ) {
     data class Prepared(
         /** Redacted copy. This, and only this, is what gets saved. */
@@ -51,11 +53,18 @@ class Pipeline(
         val code = p.code != null || p.codeRedactedBySystem
         if (isProtected(c, draft, code)) return Normalized(draft, outcome.error)
         val rule = LearnedRules.firstMatch(learned(), c.packageName, draft.sender, draft.title, learnText(c, draft))
-            ?: return Normalized(draft, outcome.error)
+            ?: return promo(c, draft, outcome.error)
         return when (rule.action) {
             LearnAction.Hide -> Normalized(null, outcome.error, rule.id)
             else -> Normalized(draft.copy(section = LearnedRules.sectionFor(rule.action) ?: draft.section), outcome.error, rule.id)
         }
+    }
+
+    /** No rule of yours matched: ads and promotions leave the Feed (or sink to Noise). */
+    private fun promo(c: Captured, draft: FeedDraft, error: String?): Normalized = when {
+        !Promo.isPromo(c, draft) -> Normalized(draft, error)
+        hidePromos() -> Normalized(null, error, PROMO_RULE)
+        else -> Normalized(draft.copy(section = Section.Noise), error)
     }
 
     private fun isProtected(c: Captured, draft: FeedDraft, hadCode: Boolean): Boolean =
@@ -63,6 +72,9 @@ class Pipeline(
             c.category == Categories.CALL || c.category == Categories.MISSED_CALL || c.category == Categories.ALARM
 
     companion object {
+        /** Stands in for a learned rule's id when a promotion was kept out. */
+        const val PROMO_RULE = "promo"
+
         /** The newest text only. A chat notification carries its history; matching that could hide a real chat. */
         fun learnText(c: Captured, draft: FeedDraft): String = listOfNotNull(
             draft.title, draft.preview, c.title, c.text, c.bigText, c.messages.lastOrNull()?.text,

@@ -1,5 +1,6 @@
 package dev.landen.env.ideas
 
+import dev.landen.env.notifications.model.Promo
 import dev.landen.env.notifications.model.Section
 import dev.landen.env.todo.DateParser
 import java.time.Instant
@@ -51,6 +52,8 @@ object Prefilter {
         if (input.packageName == CANVAS) return Verdict.Skip
         val text = combined(input)
         if (text.length < 6) return Verdict.NoSignal
+        // Ads and promotions are never plans ("Double points this Saturday!"). Chats are never ads.
+        if (!input.isConversation && !input.fromShare && Promo.looksLikeAd(text)) return Verdict.Skip
         if (hasEventWord(text)) return Verdict.Keep
         val posted = ZonedDateTime.ofInstant(Instant.ofEpochMilli(input.postTime), zone)
         return if (DateParser.parse(text, posted) != null) Verdict.Keep else Verdict.NoSignal

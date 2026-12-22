@@ -128,6 +128,7 @@ class AppContainer(context: Context) {
             userRules = { settings.current.userRules },
             learned = { settings.current.learnedRules },
             protectedPackage = ::lockPartyPackage,
+            hidePromos = { settings.current.hidePromos },
         )
     }
 

@@ -23,6 +23,8 @@ data class EnvSettings(
     val clearOriginalOnDismiss: Boolean = false,
     /** Apps whose rows stay collapsed: no preview, no reply, no action buttons (your Lock Party call). */
     val quietApps: Set<String> = emptySet(),
+    /** Ads and promotions stay out of the Feed (off = they fold into Noise). Never to-dos either way. */
+    val hidePromos: Boolean = true,
     val denylist: Set<String> = Denylist.DEFAULT,
     val userRules: List<SectionRule> = emptyList(),
     /** Empty = all visible calendars. */
@@ -103,6 +105,7 @@ class SettingsStore(context: Context) {
         takeoverOffReason = prefs.getString("takeover_off_reason", null),
         clearOriginalOnDismiss = prefs.getBoolean("clear_original_on_dismiss", false),
         quietApps = prefs.getStringSet("quiet_apps", emptySet())!!.toSet(),
+        hidePromos = prefs.getBoolean("hide_promos", true),
         denylist = prefs.getStringSet("denylist", null)?.toSet() ?: Denylist.DEFAULT,
         userRules = prefs.getString("user_rules", "")!!.lines().mapNotNull { SectionRule.decode(it) },
         calendarIds = prefs.getStringSet("calendar_ids", emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet(),
@@ -165,6 +168,7 @@ class SettingsStore(context: Context) {
             putString("takeover_off_reason", s.takeoverOffReason)
             putBoolean("clear_original_on_dismiss", s.clearOriginalOnDismiss)
             putStringSet("quiet_apps", s.quietApps)
+            putBoolean("hide_promos", s.hidePromos)
             putStringSet("denylist", s.denylist)
             putString("user_rules", s.userRules.joinToString("\n") { it.encode() })
             putStringSet("calendar_ids", s.calendarIds.map { it.toString() }.toSet())

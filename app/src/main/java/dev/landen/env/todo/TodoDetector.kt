@@ -1,5 +1,6 @@
 package dev.landen.env.todo
 
+import dev.landen.env.notifications.model.Promo
 import dev.landen.env.notifications.model.Section
 import java.time.Instant
 import java.time.ZoneId
@@ -87,6 +88,8 @@ object TodoDetector {
         val full = if (input.isConversation) body else listOf(subject, body).filter { it.isNotEmpty() }.joinToString("\n")
         if (full.length < 4) return null
         if (negative.containsMatchIn(full) && input.packageName != CANVAS) return null
+        // Ads and promotions never become to-dos ("Redeem your points by Friday").
+        if (!input.isConversation && Promo.looksLikeAd(full)) return null
 
         val standaloneWord = findWord(full, standalone)
         val strongWord = standaloneWord ?: findWord(full, strong)

@@ -1,0 +1,28 @@
+name: Probe LiteRT-LM API
+on:
+  push:
+    branches: [probe-litertlm]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Find and dump
+        run: |
+          set -x
+          base=https://dl.google.com/android/maven2/com/google/ai/edge/litertlm/litertlm-android
+          curl -sL $base/maven-metadata.xml
+          V=$(curl -sL $base/maven-metadata.xml | grep -oP '(?<=<release>)[^<]+' )
+          [ -z "$V" ] && V=$(curl -sL $base/maven-metadata.xml | grep -oP '(?<=<version>)[^<]+' | tail -1)
+          echo "VERSION=$V"
+          curl -sL $base/$V/litertlm-android-$V.pom
+          curl -sL -o l.aar $base/$V/litertlm-android-$V.aar
+          mkdir x && cd x && unzip -q ../l.aar && ls -la && ls -R jni | head -20 && cat AndroidManifest.xml
+          mkdir c && cd c && unzip -q ../classes.jar
+          find . -name '*.class' | sed 's|^\./||;s|\.class$||;s|/|.|g' | grep -v '\$' | sort > ../../classes.txt
+          cat ../../classes.txt
+          for c in $(cat ../../classes.txt); do javap -cp . -public "$c"; done
+          for c in $(find . -name '*\$*.class' | sed 's|^\./||;s|\.class$||;s|/|.|g' | sort); do javap -cp . -public "$c"; done 2>/dev/null | head -400

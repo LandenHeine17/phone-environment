@@ -196,6 +196,24 @@ class IdeasRepository(
         answered(idea, status)
     }
 
+    /** M14: the newest event added on its own in the last 12 hours, for Home's "Added … · Undo" line. */
+    fun observeLastAutoAdded(): Flow<CalendarIdeaEntity?> = flow { emitAll(db().ideas().observeLastAutoAdded(System.currentTimeMillis() - 12 * HOUR)) }
+
+    /**
+     * M14 Undo: takes an event that was added on its own back off the calendar (only that event, only
+     * if it still carries Phone Env's mark) and puts the card back in Review. Counts as a "no" for trust.
+     */
+    suspend fun undo(id: Long): String? = mutex.withLock {
+        val dao = db().ideas()
+        val idea = dao.get(id) ?: return@withLock "That card is gone."
+        if (!idea.autoAdded || idea.status != IdeaStatus.ADDED) return@withLock "Only things added on their own can be undone here."
+        val eventId = idea.eventId ?: return@withLock "Couldn't find the event."
+        if (!writer.delete(eventId)) return@withLock "Couldn't remove it. It may have been changed or deleted already."
+        dao.update(idea.copy(status = IdeaStatus.REVIEW, reason = "You undid this one", eventId = null, autoAdded = false, decidedAt = null))
+        answered(idea, IdeaStatus.NOT_GOING)
+        null
+    }
+
     /** Long-press → "Never from this chat": its waiting cards go, and it's never scanned again (Settings can undo). */
     suspend fun dropWaitingFrom(sourceKey: String) = db().ideas().dropWaitingFrom(sourceKey)
 
@@ -221,7 +239,7 @@ class IdeasRepository(
                 return null
             }
             val done = idea.copy(status = IdeaStatus.TASK, decidedAt = now)
-            answered(idea, IdeaStatus.TASK)
+            if (!idea.autoAdded) answered(idea, IdeaStatus.TASK)
             if (idea.autoAdded) runCatching { onAutoAdded(done) }
             return done
         }
@@ -238,7 +256,7 @@ class IdeasRepository(
         return when (result) {
             is WriteResult.Added -> {
                 val done = idea.copy(status = IdeaStatus.ADDED, eventId = result.eventId, decidedAt = now)
-                answered(idea, IdeaStatus.ADDED)
+                if (!idea.autoAdded) answered(idea, IdeaStatus.ADDED)
                 if (idea.autoAdded) runCatching { onAutoAdded(done) }
                 done
             }

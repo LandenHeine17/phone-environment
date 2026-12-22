@@ -128,6 +128,7 @@ object Decide {
             dedupe is Dedupe.Result.Clash -> "Clashes with ${dedupe.event.title}"
             ext.kind == IdeaKind.Event && ext.going == Going.Invited -> "You're invited"
             !autoAddOn -> "Watch-only for now"
+            ext.kind == IdeaKind.Task -> "Tasks always wait for you"
             score < AUTO_SCORE -> "Not sure enough to add on its own"
             !trusted -> "This chat hasn't earned auto-add yet"
             ext.kind == IdeaKind.Event && ext.going != Going.Yes && !official(input) -> "Not sure you're going"

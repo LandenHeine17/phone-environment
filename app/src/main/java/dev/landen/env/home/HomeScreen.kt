@@ -92,6 +92,10 @@ fun HomeScreen(
     /** M12: questions waiting in Review (top left of To-do on the plane). */
     reviewCount: Int = 0,
     onOpenReview: () -> Unit = {},
+    /** M14: "Added Workday to Lunabotics" for something added on its own in the last 12 hours. */
+    autoAdded: String? = null,
+    onUndoAutoAdded: () -> Unit = {},
+    onHideAutoAdded: () -> Unit = {},
 ) {
     val openSettings by rememberUpdatedState(onOpenSettings)
     val haptics = rememberHaptics()
@@ -141,6 +145,7 @@ fun HomeScreen(
                     note?.let { ModeOnNote(it, accent) { note = null } }
                 }
                 if (reviewCount > 0) ReviewChip(reviewCount, accent) { haptics.tick(); onOpenReview() }
+                autoAdded?.let { AutoAddedLine(it, onUndo = { haptics.tick(); onUndoAutoAdded() }, onHide = onHideAutoAdded) }
                 HomeBanners(banners)
                 Spacer(Modifier.height(14.dp))
                 cards()
@@ -256,6 +261,35 @@ private fun ReviewChip(count: Int, accent: Color, onClick: () -> Unit) {
             if (count == 1) "1 question in Review" else "$count questions in Review",
             color = Color.White.copy(alpha = 0.9f),
             fontSize = 15.sp,
+        )
+    }
+}
+
+/** M14: what was added on its own, with Undo right there. */
+@Composable
+private fun AutoAddedLine(text: String, onUndo: () -> Unit, onHide: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(top = 10.dp)
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.34f))
+            .padding(start = 14.dp, end = 4.dp),
+    ) {
+        Text(text, color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(
+            "Undo",
+            color = Color.White,
+            fontSize = 15.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onUndo).padding(horizontal = 12.dp, vertical = 10.dp),
+        )
+        Text(
+            "✕",
+            color = Color.White.copy(alpha = 0.6f),
+            fontSize = 14.sp,
+            modifier = Modifier.clip(CircleShape).clickable(onClickLabel = "Hide", onClick = onHide).padding(horizontal = 10.dp, vertical = 10.dp),
         )
     }
 }

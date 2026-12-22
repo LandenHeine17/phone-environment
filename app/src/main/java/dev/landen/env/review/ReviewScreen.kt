@@ -71,7 +71,7 @@ import kotlinx.coroutines.withContext
 /**
  * The Review room, above To-do: where the app asks about calendar ideas instead of sending
  * notifications. One question per card. Add writes it to that calendar now; nothing is written
- * until you tap. Long-press a card for "Never from this chat".
+ * until you tap. Long-press a card for "Always ask for this chat" or "Never from this chat".
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -158,6 +158,14 @@ fun ReviewScreen(container: AppContainer, onBack: () -> Unit) {
                         onAlready = { run("Okay, it's already there") { container.ideas.alreadyOnIt(idea.id); null } },
                     )
                     DropdownMenu(expanded = menuFor == idea.id, onDismissRequest = { menuFor = null }) {
+                        DropdownMenuItem(
+                            text = { Text("Always ask for this chat") },
+                            onClick = {
+                                menuFor = null
+                                container.settings.update { it.copy(ideasAlwaysAsk = it.ideasAlwaysAsk + idea.sourceKey) }
+                                run("${idea.chatName ?: idea.sourceLabel} will always ask") { null }
+                            },
+                        )
                         DropdownMenuItem(
                             text = { Text("Never from this chat") },
                             onClick = {

@@ -152,7 +152,7 @@ class AppContainer(context: Context) {
             skipApps = s.ideasSkipApps,
             skipChats = s.ideasSkipChats,
             rules = CalendarRules.decode(s.ideasRules),
-            autoAdd = false,
+            autoAdd = s.ideasAutoAdd,
             lockParty = lockPartyPackage(),
         )
     }
@@ -164,8 +164,16 @@ class AppContainer(context: Context) {
             todos = todos,
             settings = ::ideaSettings,
             onNewIdea = { idea -> if (settings.current.modelOn) modelRunner.wake(idea) },
-        )
+            // M14: earned from your own Review answers (or an official school/club email); "Always ask" wins.
+            trusted = { input ->
+                input.sourceKey !in settings.current.ideasAlwaysAsk &&
+                    (dev.landen.env.ideas.Decide.official(input) || ideaTrust.isTrusted(input.sourceKey))
+            },
+        ).also { repo ->
+            repo.answered = { idea, status -> dev.landen.env.ideas.TrustRule.count(status)?.let { ideaTrust.record(idea.sourceKey, it) } }
+        }
     }
+    val ideaTrust: dev.landen.env.ideas.TrustStore by lazy { dev.landen.env.ideas.TrustStore(appContext) }
 
     // --- M13: the on-phone model ---
     val modelStore: ModelStore by lazy { ModelStore(appContext) }

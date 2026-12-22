@@ -149,12 +149,26 @@ class CalendarWriter(private val context: Context) : CalendarAccess {
         }.getOrDefault(false)
     }
 
-    /** Undo for an event this app added (and only those: the caller passes ids it saved itself). */
+    /**
+     * Undo for an event this app added, and only those: the caller passes an id it saved itself, and
+     * the event must still be on one of the five calendars and carry "Added by Phone Env" in its notes.
+     * Anything else (your own event, an invite) is never deleted.
+     */
     override fun delete(eventId: Long): Boolean = runCatching {
-        canWrite() && context.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId), null, null) > 0
+        if (!canWrite()) return@runCatching false
+        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
+        val ours = context.contentResolver.query(
+            uri,
+            arrayOf(CalendarContract.Events.DESCRIPTION, CalendarContract.Events.CALENDAR_DISPLAY_NAME),
+            null, null, null,
+        )?.use { c ->
+            c.moveToFirst() && (c.getString(0) ?: "").contains(MARK) && CalendarRules.canWrite(c.getString(1) ?: "")
+        } ?: false
+        ours && context.contentResolver.delete(uri, null, null) > 0
     }.getOrDefault(false)
 
     private companion object {
         const val TAG = "EnvCalendarWrite"
+        const val MARK = "Added by Phone Env"
     }
 }

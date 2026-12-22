@@ -260,6 +260,9 @@ interface IdeaDao {
     @Query("DELETE FROM calendar_ideas WHERE createdAt < :before")
     suspend fun deleteOlderThan(before: Long): Int
 
+    @Query("SELECT * FROM calendar_ideas WHERE autoAdded = 1 AND status = 'added' AND decidedAt > :since ORDER BY decidedAt DESC LIMIT 1")
+    fun observeLastAutoAdded(since: Long): Flow<CalendarIdeaEntity?>
+
     @Query("DELETE FROM calendar_ideas WHERE sourceKey = :sourceKey AND status = 'review'")
     suspend fun dropWaitingFrom(sourceKey: String): Int
 

@@ -85,6 +85,31 @@ fun CalendarIdeasScreen(container: AppContainer, onBack: () -> Unit, extra: @Com
                 }
             }
 
+            // --- M14: auto-add ---
+            EnvCard(modifier = Modifier.padding(horizontal = Dimens.ScreenPad, vertical = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Add sure things on their own", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (settings.ideasAutoAdd) "On. Home shows \"Added … · Undo\" each time, for 12 hours."
+                            else "Off: watch-only, everything waits in Review.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = settings.ideasAutoAdd, onCheckedChange = { on -> container.settings.update { it.copy(ideasAutoAdd = on) } })
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Only events, only when everything lines up: a clear date and time, you're going, no clash, nothing that repeats, not Abby's classes, " +
+                        "and from a school or club email or a chat where you've added 3 plans from Review as they were. Tasks and anything shared always wait for you. " +
+                        "Long-press a card in Review for \"Always ask for this chat\".",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = { container.ideaTrust.clear() }) { Text("Forget which chats have earned it") }
+            }
+
             extra()
 
             SectionLabel("Calendar access")
@@ -141,6 +166,16 @@ fun CalendarIdeasScreen(container: AppContainer, onBack: () -> Unit, extra: @Com
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
                         Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         TextButton(onClick = { container.settings.update { s -> s.copy(ideasSkipChats = s.ideasSkipChats - key) } }) { Text("Read again") }
+                    }
+                }
+            }
+
+            if (settings.ideasAlwaysAsk.isNotEmpty()) {
+                SectionLabel("Chats that always ask")
+                settings.ideasAlwaysAsk.forEach { key ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                        Text(key.substringAfter('|').ifBlank { key }, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TextButton(onClick = { container.settings.update { s -> s.copy(ideasAlwaysAsk = s.ideasAlwaysAsk - key) } }) { Text("Remove") }
                     }
                 }
             }

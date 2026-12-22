@@ -12,6 +12,8 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import dev.landen.env.core.ui.rememberHaptics
@@ -190,6 +192,9 @@ class MainActivity : ComponentActivity() {
                     val reviewCount by remember { container.ideas.observeReviewCount().catch { emit(0) } }
                         .collectAsStateWithLifecycle(0)
                     val tasks by container.tasksSync.state.collectAsStateWithLifecycle()
+                    val lastAuto by remember { container.ideas.observeLastAutoAdded().catch { emit(null) } }
+                        .collectAsStateWithLifecycle(null)
+                    var hiddenAuto by rememberSaveable { mutableLongStateOf(-1L) }
                     val camera = rememberPlaneCamera()
                     val haptics = rememberHaptics()
                     camera.onHalfway = { haptics.tick() }
@@ -266,6 +271,15 @@ class MainActivity : ComponentActivity() {
                                 showBackdrop = false,
                                 reviewCount = reviewCount,
                                 onOpenReview = { screen = Screen.Review },
+                                autoAdded = lastAuto?.takeIf { it.id != hiddenAuto }?.let { "Added ${it.title} to ${it.calendar}" },
+                                onUndoAutoAdded = {
+                                    val id = lastAuto?.id
+                                    if (id != null) lifecycleScope.launch {
+                                        val why = container.ideas.undo(id)
+                                        android.widget.Toast.makeText(this@MainActivity, why ?: "Removed. It's back in Review.", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                onHideAutoAdded = { hiddenAuto = lastAuto?.id ?: -1L },
                             )
                             Room.Search -> SearchScreen(
                                 state = state,

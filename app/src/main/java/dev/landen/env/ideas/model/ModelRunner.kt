@@ -54,13 +54,18 @@ class ModelRunner(
             store.record(0, 0, "the model didn't start")
             return 0
         }
-        store.record(inputs.size, batch.ms, batch.error)
         val s = settings()
+        var readable = 0
         inputs.forEachIndexed { i, (idea, input) ->
             val fallback = RuleExtractor.extract(input, s.rules)
             val ext = ModelPrompt.parse(batch.outputs.getOrNull(i), input, fallback)
+            if (ext != null) readable++
             ideas.refine(idea.id, input, ext)
         }
+        // Say so in Setup when the model ran but none of its answers were in the app's format
+        // (a model file this LiteRT-LM can't fully read answers with chit-chat): the rules' guesses stand.
+        val error = batch.error ?: if (readable == 0 && batch.outputs.isNotEmpty()) "the model answered, but not in the app's format, so the rules' guesses stand" else null
+        store.record(inputs.size, batch.ms, error)
         inputs.size
     }
 

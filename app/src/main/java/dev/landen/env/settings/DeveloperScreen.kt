@@ -176,12 +176,16 @@ private fun ModelAccuracy(container: AppContainer) {
                                 lines += "Model: didn't start."
                             } else {
                                 container.modelStore.record(graded.size, batch.ms, batch.error)
-                                val byModel = graded.mapIndexed { i, sample ->
+                                val parsed = graded.mapIndexed { i, sample ->
                                     dev.landen.env.ideas.model.ModelPrompt.parse(batch.outputs.getOrNull(i), sample.input, byRules[i])
                                 }
+                                // Like the phone does: an answer that doesn't parse leaves the rules' guess.
+                                val byModel = parsed.mapIndexed { i, e -> e ?: byRules[i] }
                                 val m = dev.landen.env.ideas.model.Accuracy.score(graded, byModel, rules)
-                                lines += "Model: ${m.right} of ${m.total} right (${m.percent}%), ${"%.1f".format(batch.ms / 1000.0)} s" +
+                                lines += "Model + rules: ${m.right} of ${m.total} right (${m.percent}%), ${"%.1f".format(batch.ms / 1000.0)} s" +
                                     (batch.error?.let { " · problem: $it" } ?: "")
+                                lines += "Readable model answers: ${parsed.count { it != null }} of ${parsed.size}" +
+                                    (if (parsed.none { it != null }) " (the model ran but didn't answer in the app's format)" else "")
                                 if (m.misses.isNotEmpty()) lines += "Model missed: " + m.misses.take(6).joinToString("; ")
                             }
                         } else {

@@ -6,13 +6,14 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Versions
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Dump 0.16.1
         run: |
           base=https://dl.google.com/android/maven2/com/google/ai/edge/litertlm/litertlm-android
-          for V in $(curl -sL $base/maven-metadata.xml | grep -oP '(?<=<version>)[^<]+'); do
-            echo "== $V"; curl -sL $base/$V/litertlm-android-$V.pom | tr -d '\n' | grep -oP '<artifactId>(kotlin[^<]*|kotlinx-coroutines[^<]*|litert[^<]*)</artifactId>\s*<version>[^<]+' | sed 's/<[^>]*>/ /g'
-          done
-          V=0.21.0
-          curl -sL -o l.aar $base/$V/litertlm-android-$V.aar; mkdir x; cd x; unzip -q ../l.aar; mkdir c; cd c; unzip -q ../classes.jar
-          javap -v -cp . com.google.ai.edge.litertlm.Engine | grep -A3 "kotlin/Metadata" | head; javap -v -cp . com.google.ai.edge.litertlm.Engine | grep -i -B2 -A6 "RuntimeVisibleAnnotations" | head -30
-          ls META-INF; cat META-INF/*.kotlin_module | head -c 100 | xxd | head
+          V=0.16.1
+          curl -sL $base/$V/litertlm-android-$V.pom | grep -A2 artifactId
+          curl -sL -o l.aar $base/$V/litertlm-android-$V.aar; mkdir x; cd x; unzip -q ../l.aar; cat AndroidManifest.xml; ls -R jni; mkdir c; cd c; unzip -q ../classes.jar
+          for c in Engine EngineConfig Conversation ConversationConfig Message 'Message$Companion' Contents 'Contents$Companion' 'Content$Text' SamplerConfig 'Backend$CPU' 'Backend$GPU' Backend; do javap -cp . -public "com.google.ai.edge.litertlm.$c" | grep -Ev 'component[0-9]|hashCode|equals|\$default' | cut -c1-300; done

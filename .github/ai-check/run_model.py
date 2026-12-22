@@ -5,6 +5,7 @@ seed 7, a fresh conversation for every message.
 Usage: run_model.py prompts.json model.litertlm outputs.json
 """
 import json
+import os
 import sys
 import time
 
@@ -34,6 +35,7 @@ def main():
     prompts = json.load(open(prompts_path))
     results = []
     started = time.time()
+    os.makedirs("/tmp/litert-cache", exist_ok=True)
     with litert_lm.Engine(model_path, backend=litert_lm.Backend.CPU(), max_num_tokens=1536, cache_dir="/tmp/litert-cache") as engine:
         print(f"Model loaded in {time.time() - started:.1f}s", flush=True)
         for p in prompts:

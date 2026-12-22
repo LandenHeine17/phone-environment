@@ -52,7 +52,7 @@ jobs:
       - name: Run the prompts through LiteRT-LM
         if: steps.model.outputs.MODEL_REPO != ''
         run: |
-          pip install --quiet litert-lm-api==0.16.1  # the same LiteRT-LM version the phone runs
+          pip install --quiet litert-lm-api==0.21.0  # the same LiteRT-LM version the phone runs
           python .github/ai-check/run_model.py ai/prompts.json ai/model.litertlm ai/outputs.json
 
       - name: Grade the answers like the phone does

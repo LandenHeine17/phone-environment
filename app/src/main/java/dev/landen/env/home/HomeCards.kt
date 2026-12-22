@@ -64,7 +64,7 @@ fun HomeBanners(banners: List<HomeBanner>) {
         Row(
             Modifier
                 .clip(RoundedCornerShape(20.dp))
-                .background(if (b.urgent) Color(0xD9B3261E) else Color.Black.copy(alpha = 0.38f)),
+                .background(if (b.urgent) Color(0xEE9C1F18) else homeGlass()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -197,8 +197,9 @@ private fun WeatherLine(w: Weather, onClick: () -> Unit) {
     val hiLo = if (w.high != null && w.low != null) " · ${w.temp(w.high)} / ${w.temp(w.low)}" else ""
     Text(
         text = "${w.temp(w.temperature)} ${w.condition}$hiLo" + (w.place?.let { " · $it" } ?: ""),
-        color = Color.White.copy(alpha = 0.85f),
+        color = Color.White.copy(alpha = 0.92f),
         fontSize = 16.sp,
+        style = androidx.compose.ui.text.TextStyle(shadow = HomeTextShadow),
         modifier = Modifier.clickable(onClick = onClick).padding(top = 4.dp),
     )
 }
@@ -210,7 +211,7 @@ private fun CardShell(onClick: (() -> Unit)? = null, content: @Composable () -> 
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(Color.Black.copy(alpha = 0.34f))
+            .background(homeGlass())
             .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
             .let { if (onClick != null) it.clickable(onClick = onClick) else it }
             .padding(horizontal = 18.dp, vertical = 16.dp),
@@ -242,7 +243,7 @@ private fun MusicStrip(np: MusicController.NowPlaying, music: MusicController, o
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(Color.Black.copy(alpha = 0.34f))
+            .background(homeGlass())
             .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
             .clickable { music.open(onOpenApp) }
             .padding(10.dp),

@@ -11,7 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun EnvTheme(accent: Color? = null, content: @Composable () -> Unit) {
-    val base = dynamicDarkColorScheme(LocalContext.current).spaceBlack()
+    val base = dynamicDarkColorScheme(LocalContext.current).spaceBlack().readable()
     val target = accent ?: base.primary
     val primary by animateColorAsState(target, animationSpec = tween(600), label = "accent")
     MaterialTheme(
@@ -48,19 +48,42 @@ fun ColorScheme.spaceBlack(): ColorScheme = copy(
     surfaceContainerHighest = lerp(surfaceContainerHighest, Color.Black, 0.40f),
 )
 
-/** Tints the scheme with [accent] while keeping the wallpaper-based surfaces. */
+/**
+ * Tints the scheme with [accent] while keeping the wallpaper-based surfaces. Every text color is
+ * checked against what it sits on, so a very dark or very bright mode color never makes text clash:
+ * a dark accent is lifted until it reads on the dark panels, and text on accent-filled things turns
+ * white or near-black, whichever reads better.
+ */
 fun ColorScheme.withAccent(accent: Color): ColorScheme {
-    val onAccent = if (accent.luminance() > 0.45f) Color(0xFF15121C) else Color.White
+    val readable = Color(Contrast.ensure(accent.toArgb(), surface.toArgb(), 4.5f))
+    val primaryContainer = lerp(surfaceContainerHighest, readable, 0.38f)
+    val secondaryContainer = lerp(surfaceContainerHigh, readable, 0.22f)
     return copy(
-        primary = accent,
-        onPrimary = onAccent,
-        primaryContainer = lerp(surfaceContainerHighest, accent, 0.38f),
-        onPrimaryContainer = Color.White,
-        secondaryContainer = lerp(surfaceContainerHigh, accent, 0.22f),
-        onSecondaryContainer = Color.White,
-        surfaceTint = accent,
-    )
+        primary = readable,
+        onPrimary = on(readable),
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = on(primaryContainer),
+        secondaryContainer = secondaryContainer,
+        onSecondaryContainer = on(secondaryContainer),
+        surfaceTint = readable,
+    ).readable()
 }
+
+/** Makes sure each container's text color reads on it (the wallpaper-made colors can be close). */
+fun ColorScheme.readable(): ColorScheme = copy(
+    onPrimary = onIfClose(onPrimary, primary),
+    onPrimaryContainer = onIfClose(onPrimaryContainer, primaryContainer),
+    onSecondaryContainer = onIfClose(onSecondaryContainer, secondaryContainer),
+    onTertiaryContainer = onIfClose(onTertiaryContainer, tertiaryContainer),
+    onErrorContainer = onIfClose(onErrorContainer, errorContainer),
+    onSurface = onIfClose(onSurface, surface),
+    onSurfaceVariant = Color(Contrast.ensure(onSurfaceVariant.toArgb(), surfaceContainerHigh.toArgb(), 4.5f)),
+)
+
+private fun on(bg: Color): Color = Color(Contrast.onColor(bg.toArgb()))
+
+private fun onIfClose(fg: Color, bg: Color): Color =
+    if (Contrast.ratio(fg.toArgb(), bg.toArgb()) >= 4.5) fg else on(bg)
 
 val EnvShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),

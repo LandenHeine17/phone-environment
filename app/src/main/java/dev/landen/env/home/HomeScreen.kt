@@ -136,6 +136,8 @@ fun HomeScreen(
         alpha = 1f - left.coerceIn(0f, 1f) * 0.6f
     }
 
+    val light = dev.landen.env.looks.rememberWallpaperIsLight(usingPhoto = look.backdrop == dev.landen.env.looks.Backdrop.Photo && photo != null)
+    androidx.compose.runtime.CompositionLocalProvider(LocalWallpaperLight provides light) {
     Box(Modifier.fillMaxSize()) {
         if (showBackdrop) HomeBackdrop(look = look, photo = photo)
         // Swipes between rooms belong to the plane (M10); long-press empty space still opens settings.
@@ -218,6 +220,7 @@ fun HomeScreen(
             }
         }
     }
+    }
 }
 
 /**
@@ -251,7 +254,7 @@ private fun ModeOnNote(active: ActiveMode, accent: Color, onDismiss: () -> Unit)
             .padding(top = 12.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(Color.Black.copy(alpha = 0.45f))
+            .background(homeGlass())
             .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
             .clickable(onClick = onDismiss)
             .padding(16.dp),
@@ -280,7 +283,7 @@ private fun ReviewChip(count: Int, accent: Color, onClick: () -> Unit) {
             .padding(top = 12.dp)
             .heightIn(min = 40.dp)
             .clip(RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha = 0.34f))
+            .background(homeGlass())
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
@@ -303,7 +306,7 @@ private fun AutoAddedLine(text: String, onUndo: () -> Unit, onHide: () -> Unit) 
             .padding(top = 10.dp)
             .heightIn(min = 40.dp)
             .clip(RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha = 0.34f))
+            .background(homeGlass())
             .padding(start = 14.dp, end = 4.dp),
     ) {
         Text(text, color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -331,7 +334,7 @@ private fun SearchBarButton(onClick: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha = 0.34f))
+            .background(homeGlass())
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
@@ -365,14 +368,15 @@ private fun Clock() {
         lineHeight = 88.sp,
         fontFamily = dev.landen.env.core.theme.DisplayFamily,
         letterSpacing = (-2).sp,
-        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = dev.landen.env.core.theme.TABULAR),
+        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = dev.landen.env.core.theme.TABULAR, shadow = HomeTextShadow),
     )
     Text(
         now.format(dateFormat),
-        color = Color.White.copy(alpha = 0.78f),
+        color = Color.White.copy(alpha = 0.9f),
         fontSize = 17.sp,
         fontWeight = FontWeight.Normal,
         fontFamily = dev.landen.env.core.theme.TextFamily,
         letterSpacing = 0.4.sp,
+        style = androidx.compose.ui.text.TextStyle(shadow = HomeTextShadow),
     )
 }

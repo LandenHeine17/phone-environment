@@ -87,7 +87,7 @@ class MigrationTest {
             assertEquals(0, migrated.modes().rules().size)
             assertEquals(0, migrated.modes().count())
         }
-        assertEquals(3, migrated.openHelper.readableDatabase.version)
+        assertEquals(4, migrated.openHelper.readableDatabase.version)
         migrated.close()
     }
 
@@ -119,7 +119,41 @@ class MigrationTest {
             assertEquals(1, migrated.feed().dismissHandled(row.id, 9))
             assertTrue(migrated.feed().get(row.id)!!.clearedElsewhere)
         }
-        assertEquals(3, migrated.openHelper.readableDatabase.version)
+        assertEquals(4, migrated.openHelper.readableDatabase.version)
+        migrated.close()
+    }
+
+    @Test
+    fun v3ToV4AddsCalendarIdeasAndKeepsTheFeed() {
+        val fresh = EnvDatabase.build(context, TEST_DB)
+        runBlocking { fresh.raw().insert(sampleRaw()) }
+        fresh.close()
+
+        val path = context.getDatabasePath(TEST_DB).path
+        SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL("DROP TABLE IF EXISTS `calendar_ideas`")
+            db.execSQL("UPDATE room_master_table SET identity_hash = 'v3-for-test'")
+            db.version = 3
+        }
+
+        val migrated = EnvDatabase.build(context, TEST_DB)
+        migrated.openHelper.writableDatabase
+        runBlocking {
+            assertEquals(1, migrated.raw().count())
+            val id = migrated.ideas().insert(
+                CalendarIdeaEntity(
+                    createdAt = 1L, kind = "event", title = "FLL – Team Meeting", calendar = "Clubs & Activities",
+                    startAt = 10L, endAt = 20L, hasTime = true, datePhrase = "Sun 2pm", location = null, bring = null,
+                    going = "unknown", repeats = false, score = 0.8, status = "review", reason = "Watch-only for now",
+                    sourceKey = "k", sourcePackage = "com.example", sourceLabel = "Example", chatName = null, sender = null,
+                    feedItemId = null, dedupeKey = "d", eventId = null, byModel = false, fromShare = false,
+                    suspicious = false, autoAdded = false, decidedAt = null,
+                ),
+            )
+            assertTrue(id > 0)
+            assertEquals("FLL – Team Meeting", migrated.ideas().get(id)!!.title)
+        }
+        assertEquals(4, migrated.openHelper.readableDatabase.version)
         migrated.close()
     }
 

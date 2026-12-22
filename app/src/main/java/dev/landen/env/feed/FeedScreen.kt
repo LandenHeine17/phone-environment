@@ -124,6 +124,9 @@ class FeedActions(
     val onDismissUndo: () -> Unit = {},
     val onForgetRule: (String) -> Unit = {},
     val onOpenLearned: () -> Unit = {},
+    /** M12: "Don't scan this chat" for calendar ideas (or read it again). */
+    val onToggleScan: (FeedRow) -> Unit = {},
+    val isScanOff: (FeedRow) -> Boolean = { false },
 )
 
 /**
@@ -177,6 +180,8 @@ fun FeedScreen(
             onDismissUndo = viewModel::dismissUndo,
             onForgetRule = viewModel::forgetRule,
             onOpenLearned = onOpenLearned,
+            onToggleScan = viewModel::toggleScan,
+            isScanOff = viewModel::isScanOff,
         )
     }
     FeedContent(state, messages, gmail, actions)
@@ -318,6 +323,8 @@ fun FeedContent(state: FeedUiState, messages: List<FeedMessageEntity>, gmail: Gm
             onToggleQuiet = { actions.onToggleQuiet(row); menuFor = null },
             onDismissRow = { actions.onDismiss(row); menuFor = null },
             onAddTodo = { actions.onAddTodo(row); menuFor = null },
+            scanOff = actions.isScanOff(row),
+            onToggleScan = { actions.onToggleScan(row); menuFor = null },
         )
     }
 }

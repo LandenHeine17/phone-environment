@@ -7,7 +7,7 @@ enum class Screen {
     Home, Search, Feed, Todo, Feedback, Review,
     Dismissed, Learned,
     Setup, FeedSettings, CardSettings, Developer, RawLog, Injector,
-    Modes, ModeEdit, Backup;
+    Modes, ModeEdit, Backup, CalendarIdeas;
 
     /** A plain name for feedback notes ("from To-do"). */
     val title: String
@@ -15,7 +15,7 @@ enum class Screen {
             Home -> "Home"; Search -> "Search"; Feed -> "Feed"; Todo -> "To-do"; Feedback -> "Feedback"; Review -> "Review"
             Dismissed -> "Recently dismissed"; Learned -> "What I've learned"; Setup -> "Setup"; FeedSettings -> "Feed settings"
             CardSettings -> "Home cards"; Developer -> "Developer"; RawLog -> "Raw log"; Injector -> "Test notifications"
-            Modes -> "Modes"; ModeEdit -> "Edit mode"; Backup -> "Backup"
+            Modes -> "Modes"; ModeEdit -> "Edit mode"; Backup -> "Backup"; CalendarIdeas -> "Calendar ideas"
         }
 
     /** Where Back goes from a sheet. Rooms use the plane's own Back (one room toward Home). */

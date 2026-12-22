@@ -104,6 +104,13 @@ interface FeedDao {
     @Query("DELETE FROM feed_items WHERE latestTime < :before")
     suspend fun deleteOlderThan(before: Long): Int
 
+    /** M12: apps that showed up in the Feed (for Settings → Calendar ideas). */
+    @Query("SELECT packageName, MAX(appLabel) AS appLabel FROM feed_items WHERE isSample = 0 GROUP BY packageName ORDER BY appLabel COLLATE NOCASE")
+    suspend fun apps(): List<AppRef>
+
+    @Query("SELECT title FROM feed_items WHERE threadKey = :threadKey LIMIT 1")
+    suspend fun titleForThread(threadKey: String): String?
+
     @Query("DELETE FROM feed_items WHERE isSample = 1")
     suspend fun deleteSamples()
 
@@ -195,4 +202,51 @@ interface ModeDao {
 
     @Query("DELETE FROM modes")
     suspend fun deleteAllModes()
+}
+
+@Dao
+interface IdeaDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(idea: CalendarIdeaEntity): Long
+
+    @Update
+    suspend fun update(idea: CalendarIdeaEntity)
+
+    @Query("SELECT * FROM calendar_ideas WHERE id = :id")
+    suspend fun get(id: Long): CalendarIdeaEntity?
+
+    @Query("SELECT * FROM calendar_ideas WHERE dedupeKey = :key")
+    suspend fun byDedupeKey(key: String): CalendarIdeaEntity?
+
+    @Query("SELECT * FROM calendar_ideas WHERE status = 'review' ORDER BY CASE WHEN startAt IS NULL THEN 1 ELSE 0 END, startAt, createdAt DESC")
+    fun observeReview(): Flow<List<CalendarIdeaEntity>>
+
+    @Query("SELECT COUNT(*) FROM calendar_ideas WHERE status = 'review'")
+    fun observeReviewCount(): Flow<Int>
+
+    @Query("SELECT * FROM calendar_ideas WHERE status IN ('skipped', 'already') AND createdAt >= :since ORDER BY createdAt DESC LIMIT 100")
+    fun observeSkipped(since: Long): Flow<List<CalendarIdeaEntity>>
+
+    @Query("SELECT * FROM calendar_ideas WHERE createdAt >= :since ORDER BY createdAt DESC LIMIT 200")
+    suspend fun recent(since: Long): List<CalendarIdeaEntity>
+
+    /** Ideas still open whose time is within [from, to], to merge copies from two sources. */
+    @Query("SELECT * FROM calendar_ideas WHERE status IN ('review', 'added') AND startAt BETWEEN :from AND :to")
+    suspend fun around(from: Long, to: Long): List<CalendarIdeaEntity>
+
+    /** Waiting cards whose event has passed disappear on their own. */
+    @Query("UPDATE calendar_ideas SET status = 'expired', decidedAt = :now WHERE status = 'review' AND kind = 'event' AND COALESCE(endAt, startAt) < :now")
+    suspend fun expirePassed(now: Long): Int
+
+    @Query("DELETE FROM calendar_ideas WHERE createdAt < :before")
+    suspend fun deleteOlderThan(before: Long): Int
+
+    @Query("DELETE FROM calendar_ideas WHERE sourceKey = :sourceKey AND status = 'review'")
+    suspend fun dropWaitingFrom(sourceKey: String): Int
+
+    @Query("DELETE FROM calendar_ideas WHERE sourceKey LIKE 'sample|%'")
+    suspend fun deleteSamples(): Int
+
+    @Query("DELETE FROM calendar_ideas")
+    suspend fun deleteAll()
 }

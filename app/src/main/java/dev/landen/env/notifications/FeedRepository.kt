@@ -16,6 +16,7 @@ import dev.landen.env.notifications.model.Pipeline
 import dev.landen.env.notifications.model.Section
 import dev.landen.env.notifications.model.ShadeSync
 import dev.landen.env.todo.DetectInput
+import dev.landen.env.ideas.IdeaInput
 import dev.landen.env.todo.TodoRepository
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -35,6 +36,8 @@ class FeedRepository(
     private val problems: ProblemLog? = null,
     /** A learned rule decided a notification (for the "caught N times" count). Never allowed to throw. */
     private val onLearnedHit: (String) -> Unit = {},
+    /** M12: calendar ideas. Each new message goes through the prefilter; never allowed to break saving. */
+    private val ideas: (suspend (IdeaInput) -> Unit)? = null,
 ) {
     private val mutex = Mutex()
 
@@ -178,7 +181,41 @@ class FeedRepository(
                 runCatching { dao.raw().setHandlerError(rawId, "todo: ${e.javaClass.simpleName}") }
             }
         }
+        // 6. Calendar ideas (M12). Apps Lock Party blocks are read like any other; Lock Party's own posts never are.
+        if (ideas != null && merged.newMessages.isNotEmpty() && !draft.passThrough) {
+            runCatching { suggestIdeas(c, draft, merged.newMessages, id, hadCode) }.onFailure { e ->
+                Log.w(TAG, "idea check failed for ${c.packageName}: ${e.javaClass.simpleName}")
+                problems?.add("calendar idea check (${c.packageName})", e)
+            }
+        }
         IngestResult(true, draft.threadKey, id, hadCode, c, draft.passThrough)
+    }
+
+    private suspend fun suggestIdeas(c: Captured, draft: FeedDraft, newMessages: List<CapturedMessage>, feedItemId: Long, hadCode: Boolean) {
+        val consider = ideas ?: return
+        if (draft.isConversation) {
+            // A chat that reposts the same notification with one more message: only the new ones count.
+            for (m in newMessages.filter { !it.isSelf }.takeLast(3)) {
+                consider(
+                    IdeaInput(
+                        packageName = c.packageName, appLabel = c.label, section = draft.section,
+                        sender = m.sender ?: draft.sender, title = draft.title, text = m.text,
+                        postTime = m.time.takeIf { it > 0 } ?: c.postTime, isConversation = true, isGroup = draft.isGroup,
+                        hadCode = hadCode, threadKey = draft.threadKey, feedItemId = feedItemId,
+                    ),
+                )
+            }
+        } else {
+            val body = c.bigText?.takeIf { it.isNotBlank() } ?: c.text ?: draft.preview
+            consider(
+                IdeaInput(
+                    packageName = c.packageName, appLabel = c.label, section = draft.section,
+                    sender = draft.sender, title = c.title ?: draft.title, text = body,
+                    postTime = c.postTime, isConversation = false, hadCode = hadCode,
+                    threadKey = draft.threadKey, feedItemId = feedItemId,
+                ),
+            )
+        }
     }
 
     private suspend fun suggestTodos(c: Captured, draft: FeedDraft, newMessages: List<CapturedMessage>, feedItemId: Long) {
@@ -296,7 +333,11 @@ class FeedRepository(
         db().raw().deleteOlderThan(now - 7 * DAY)
         db().feed().deleteOlderThan(now - 30 * DAY)
         runCatching { todos?.cleanup(now) }
+        runCatching { onCleanup(now) }
     }
+
+    /** M12: calendar ideas follow the same schedule (set by the container). */
+    var onCleanup: suspend (Long) -> Unit = {}
 
     private companion object {
         const val TAG = "EnvFeed"

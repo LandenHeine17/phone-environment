@@ -62,6 +62,15 @@ data class EnvSettings(
     val feedHandleTop: Boolean = true,
     /** Where the top handle sits across the screen, 0 = left, 1 = right. */
     val feedHandleX: Float = 0.5f,
+    // --- M12: calendar ideas ---
+    /** Read messages for plans and questions for Review. */
+    val ideasOn: Boolean = true,
+    /** Apps switched off in Settings → Calendar ideas: never reach the prefilter, so they cost nothing. */
+    val ideasSkipApps: Set<String> = emptySet(),
+    /** Chats switched off with a long-press on a Feed card ("Don't scan this chat"). */
+    val ideasSkipChats: Set<String> = emptySet(),
+    /** The calendar rules table, edited in Settings (blank = the defaults from your calendar-update skill). */
+    val ideasRules: String = "",
 )
 
 class SettingsStore(context: Context) {
@@ -100,6 +109,10 @@ class SettingsStore(context: Context) {
         takeoverAllApps = prefs.getBoolean("takeover_all_apps", false),
         feedHandleTop = prefs.getBoolean("feed_handle_top", true),
         feedHandleX = prefs.getFloat("feed_handle_x", 0.5f).coerceIn(0f, 1f),
+        ideasOn = prefs.getBoolean("ideas_on", true),
+        ideasSkipApps = prefs.getStringSet("ideas_skip_apps", emptySet())!!.toSet(),
+        ideasSkipChats = prefs.getStringSet("ideas_skip_chats", emptySet())!!.toSet(),
+        ideasRules = prefs.getString("ideas_rules", "")!!,
     )
 
     fun update(block: (EnvSettings) -> EnvSettings) {
@@ -151,6 +164,10 @@ class SettingsStore(context: Context) {
             putBoolean("takeover_all_apps", s.takeoverAllApps)
             putBoolean("feed_handle_top", s.feedHandleTop)
             putFloat("feed_handle_x", s.feedHandleX)
+            putBoolean("ideas_on", s.ideasOn)
+            putStringSet("ideas_skip_apps", s.ideasSkipApps)
+            putStringSet("ideas_skip_chats", s.ideasSkipChats)
+            putString("ideas_rules", s.ideasRules)
         }
     }
 }

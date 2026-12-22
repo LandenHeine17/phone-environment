@@ -1,0 +1,258 @@
+package dev.landen.env.ideas
+
+import android.util.Log
+import dev.landen.env.data.CalendarIdeaEntity
+import dev.landen.env.data.EnvDatabase
+import dev.landen.env.todo.TodoRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** What the pipeline needs to know from Settings, read fresh for each message. */
+data class IdeaSettings(
+    val on: Boolean = true,
+    val skipApps: Set<String> = emptySet(),
+    val skipChats: Set<String> = emptySet(),
+    val rules: CalendarRules = CalendarRules.DEFAULT,
+    val autoAdd: Boolean = false,
+    val includeLine: Boolean = false,
+    val lockParty: String? = null,
+)
+
+/**
+ * The calendar pipeline's storage and its Review answers. Runs after the Feed saved a message
+ * (never allowed to break that), on the same one-at-a-time queue.
+ */
+class IdeasRepository(
+    private val db: suspend () -> EnvDatabase,
+    private val writer: CalendarAccess,
+    private val todos: TodoRepository,
+    private val settings: () -> IdeaSettings,
+    /** M13: a source's trust from your Review answers (and official senders). */
+    private val trusted: (IdeaInput) -> Boolean = { false },
+    /** M13: wakes the on-phone model for new ideas (no-op until a model is imported). */
+    private val onNewIdea: (CalendarIdeaEntity) -> Unit = {},
+    /** M14: an event or task was added on its own (Home shows "Added … · Undo"). */
+    private val onAutoAdded: (CalendarIdeaEntity) -> Unit = {},
+    /** M14: a task goes to Google Tasks when connected, else to To-do on the phone. */
+    private val addTask: (suspend (title: String, due: Long?, hasTime: Boolean, sourcePackage: String?, feedItemId: Long?) -> Unit)? = null,
+) {
+    private val mutex = Mutex()
+
+    fun observeReview(): Flow<List<CalendarIdeaEntity>> = flow { emitAll(db().ideas().observeReview()) }
+    fun observeReviewCount(): Flow<Int> = flow { emitAll(db().ideas().observeReviewCount()) }
+    fun observeSkipped(): Flow<List<CalendarIdeaEntity>> = flow { emitAll(db().ideas().observeSkipped(System.currentTimeMillis() - 7 * DAY)) }
+
+    /**
+     * One message. Returns the idea that was saved (in Review, added, skipped), or null when there
+     * was nothing in it. [extraction] lets the model's answer replace the rules' guess (M13).
+     */
+    suspend fun consider(input: IdeaInput, extraction: Extraction? = null, now: Long = System.currentTimeMillis()): CalendarIdeaEntity? = mutex.withLock {
+        val s = settings()
+        if (!s.on && !input.fromShare) return null
+        if (Prefilter.check(input, s.skipApps, s.skipChats, s.lockParty) != Prefilter.Verdict.Keep) return null
+        val ext = extraction ?: RuleExtractor.extract(input, s.rules)
+        val c = build(input, ext, s, now) ?: return null
+        val dao = db().ideas()
+        if (dao.byDedupeKey(c.dedupeKey) != null) return null
+        // The same plan from two sources (the GroupMe post and the club email): one card, the second only adds detail.
+        if (c.startAt != null) {
+            val twin = dao.around(c.startAt - 3 * HOUR, c.startAt + 3 * HOUR).firstOrNull { o ->
+                Dedupe.sameEvent(c.title, ext.org, c.startAt, c.hasTime, ExistingEvent(o.id, o.title, o.startAt ?: 0, o.endAt ?: 0, !o.hasTime, o.calendar, o.location))
+            }
+            if (twin != null) {
+                if (twin.location == null && c.location != null || twin.bring == null && c.bring != null) {
+                    dao.update(twin.copy(location = twin.location ?: c.location, bring = twin.bring ?: c.bring))
+                }
+                return null
+            }
+        }
+        var saved = c.copy(id = dao.insert(c))
+        if (saved.id <= 0) return null
+        if (saved.autoAdded) {
+            val done = carryOut(saved)
+            // If the write didn't work (calendar not synced, permission off), it waits in Review instead.
+            saved = done ?: saved.copy(status = IdeaStatus.REVIEW, reason = lastError ?: "Couldn't add it on its own", autoAdded = false, decidedAt = null)
+            dao.update(saved)
+        }
+        if (saved.status == IdeaStatus.REVIEW && !saved.byModel) runCatching { onNewIdea(saved) }
+        saved
+    }
+
+    /** Builds the candidate: resolve the time, pick the calendar and name, check the calendar, decide. */
+    internal fun build(input: IdeaInput, ext: Extraction, s: IdeaSettings, now: Long): CalendarIdeaEntity? {
+        if (ext.kind == IdeaKind.None) return null
+        val text = Prefilter.combined(input)
+        val fromPeople = input.isConversation
+        val calendar = s.rules.pickCalendar("$text ${ext.org.orEmpty()} ${ext.what}", fromPeople) ?: CalendarRules.PERSONAL
+        val resolved = Resolve.resolve(ext, input.postTime, ext.kind)
+        val title = if (ext.kind == IdeaKind.Task) ext.what else s.rules.title(ext.org, ext.what, calendar)
+        val existing = resolved?.let { writer.around(it.start - 3 * HOUR, (it.end ?: it.start) + 3 * HOUR) }.orEmpty()
+        val dedupe = if (resolved != null && ext.kind == IdeaKind.Event) Dedupe.check(title, ext.org, resolved, ext.where, existing) else Dedupe.Result.New
+        val decision = Decide.decide(input, ext, calendar, resolved, dedupe, s.rules, ext.confidence, s.autoAdd, trusted(input), now) ?: return null
+        val dayKey = resolved?.start?.let { if (resolved.hasTime) it / (30 * 60_000L) else Instant.ofEpochMilli(it).atZone(ZONE).toLocalDate().toEpochDay() }
+        return CalendarIdeaEntity(
+            createdAt = now,
+            kind = if (ext.kind == IdeaKind.Task) KIND_TASK else KIND_EVENT,
+            title = title,
+            calendar = calendar,
+            startAt = resolved?.start,
+            endAt = resolved?.end,
+            hasTime = resolved?.hasTime == true,
+            datePhrase = ext.whenPhrase,
+            location = ext.where,
+            bring = ext.bring,
+            going = ext.going.name.lowercase(),
+            repeats = ext.repeats,
+            score = ext.confidence,
+            status = decision.status,
+            reason = decision.reason,
+            sourceKey = input.sourceKey,
+            sourcePackage = input.packageName,
+            sourceLabel = input.appLabel,
+            chatName = input.title?.takeIf { input.isConversation },
+            sender = input.sender,
+            feedItemId = input.feedItemId,
+            dedupeKey = "${Dedupe.keyWords(title).sorted().joinToString(" ")}|${dayKey ?: "-"}|${if (dayKey == null) input.sourceKey else ""}",
+            eventId = (dedupe as? Dedupe.Result.Same)?.event?.id,
+            byModel = ext.byModel,
+            fromShare = input.fromShare,
+            suspicious = InjectionGuard.isSuspicious(text),
+            autoAdded = decision.autoAdded,
+            decidedAt = if (decision.status == IdeaStatus.REVIEW) null else now,
+        )
+    }
+
+    // --- Review answers ---
+
+    /** Add: writes it to that calendar now (or To-do / Google Tasks for a task). */
+    suspend fun add(id: Long, title: String? = null, calendar: String? = null): String? {
+        val dao = db().ideas()
+        val idea = dao.get(id) ?: return "That card is gone."
+        val next = idea.copy(title = title?.trim()?.takeIf { it.isNotEmpty() } ?: idea.title, calendar = calendar ?: idea.calendar)
+        val done = carryOut(next) ?: return lastError ?: "Couldn't add it."
+        dao.update(done)
+        return null
+    }
+
+    /** "Update it": a known event got a new place. */
+    suspend fun updateEvent(id: Long): String? {
+        val dao = db().ideas()
+        val idea = dao.get(id) ?: return "That card is gone."
+        val eventId = idea.eventId ?: return "Couldn't find the event to update."
+        val loc = idea.location ?: return "Nothing to update."
+        if (!writer.updateLocation(eventId, idea.calendar, loc)) return "Couldn't update it. Phone Env only changes its five calendars."
+        dao.update(idea.copy(status = IdeaStatus.ADDED, decidedAt = System.currentTimeMillis()))
+        return null
+    }
+
+    suspend fun taskInstead(id: Long): String? {
+        val dao = db().ideas()
+        val idea = dao.get(id) ?: return "That card is gone."
+        val done = carryOut(idea.copy(kind = KIND_TASK)) ?: return lastError ?: "Couldn't add the task."
+        dao.update(done)
+        return null
+    }
+
+    suspend fun notGoing(id: Long) = decide(id, IdeaStatus.NOT_GOING)
+    suspend fun alreadyOnIt(id: Long) = decide(id, IdeaStatus.ALREADY)
+
+    private suspend fun decide(id: Long, status: String) {
+        val dao = db().ideas()
+        val idea = dao.get(id) ?: return
+        dao.update(idea.copy(status = status, decidedAt = System.currentTimeMillis()))
+        answered(idea, status)
+    }
+
+    /** Long-press → "Never from this chat": its waiting cards go, and it's never scanned again (Settings can undo). */
+    suspend fun dropWaitingFrom(sourceKey: String) = db().ideas().dropWaitingFrom(sourceKey)
+
+    /** Hook for learning (M14 counts your answers per source). */
+    var answered: (CalendarIdeaEntity, String) -> Unit = { _, _ -> }
+
+    @Volatile private var lastError: String? = null
+
+    /** Does the write. Returns the updated row, or null with [lastError] set. */
+    private suspend fun carryOut(idea: CalendarIdeaEntity): CalendarIdeaEntity? {
+        lastError = null
+        val now = System.currentTimeMillis()
+        if (idea.kind == KIND_TASK) {
+            val due = idea.startAt
+            val t = taskTitle(idea)
+            runCatching {
+                val add = addTask
+                if (add != null) add(t, due, idea.hasTime, idea.sourcePackage, idea.feedItemId)
+                else todos.addFromIdea(t, due, idea.hasTime, idea.datePhrase, idea.sourcePackage, idea.feedItemId)
+            }.onFailure { e ->
+                Log.w(TAG, "task add failed: ${e.javaClass.simpleName}")
+                lastError = "Couldn't add the task."
+                return null
+            }
+            val done = idea.copy(status = IdeaStatus.TASK, decidedAt = now)
+            answered(idea, IdeaStatus.TASK)
+            if (idea.autoAdded) runCatching { onAutoAdded(done) }
+            return done
+        }
+        val start = idea.startAt ?: run { lastError = "Pick a date first."; return null }
+        val result = writer.add(
+            calendar = idea.calendar,
+            title = idea.title,
+            start = start,
+            end = idea.endAt,
+            allDay = !idea.hasTime,
+            location = idea.location,
+            description = description(idea),
+        )
+        return when (result) {
+            is WriteResult.Added -> {
+                val done = idea.copy(status = IdeaStatus.ADDED, eventId = result.eventId, decidedAt = now)
+                answered(idea, IdeaStatus.ADDED)
+                if (idea.autoAdded) runCatching { onAutoAdded(done) }
+                done
+            }
+            is WriteResult.Failed -> {
+                lastError = result.why
+                null
+            }
+        }
+    }
+
+    /** "From GroupMe: Lunabotics, Dec 21" and what to bring. Never the whole message. */
+    fun description(idea: CalendarIdeaEntity): String = buildList {
+        val day = DateTimeFormatter.ofPattern("MMM d", Locale.US).format(Instant.ofEpochMilli(idea.createdAt).atZone(ZONE))
+        val where = listOfNotNull(idea.chatName ?: idea.sender).firstOrNull()
+        add(if (idea.fromShare) "Shared to Phone Env, $day" else "From ${idea.sourceLabel}${where?.let { ": $it" } ?: ""}, $day")
+        idea.bring?.let { add("Bring: $it") }
+        add("Added by Phone Env")
+    }.joinToString("\n")
+
+    private fun taskTitle(idea: CalendarIdeaEntity): String =
+        if (idea.kind == KIND_TASK || idea.bring == null) idea.title else "Bring ${idea.bring} (${idea.title})"
+
+    /** Passed events leave Review; ideas follow the Feed's 30-day schedule. */
+    suspend fun cleanup(now: Long = System.currentTimeMillis()) {
+        val dao = db().ideas()
+        dao.expirePassed(now)
+        dao.deleteOlderThan(now - 30 * DAY)
+    }
+
+    suspend fun get(id: Long): CalendarIdeaEntity? = db().ideas().get(id)
+    suspend fun save(idea: CalendarIdeaEntity) = db().ideas().update(idea)
+    suspend fun clearAll() = db().ideas().deleteAll()
+    suspend fun clearSamples() = db().ideas().deleteSamples()
+
+    companion object {
+        private const val TAG = "EnvIdeas"
+        const val KIND_EVENT = "event"
+        const val KIND_TASK = "task"
+        const val HOUR = 60 * 60_000L
+        const val DAY = 24 * HOUR
+        val ZONE: ZoneId = ZoneId.of(CalendarRules.ZONE)
+    }
+}

@@ -76,6 +76,31 @@ class TodoRepository(
         ).takeIf { it > 0 }
     }
 
+    /** M12: a task you okayed in Review (or one added on its own). Goes straight to Active. */
+    suspend fun addFromIdea(title: String, dueAt: Long?, hasTime: Boolean, datePhrase: String?, sourcePackage: String?, feedItemId: Long?): Long? {
+        val clean = title.trim().take(200)
+        if (clean.isEmpty()) return null
+        val key = "idea|" + dedupeKey(sourcePackage ?: "-", clean, dueAt)
+        val dao = db().todos()
+        dao.byDedupeKey(key)?.let { return it.id }
+        return dao.insert(
+            TodoEntity(
+                title = clean,
+                dueAt = dueAt,
+                hasTime = hasTime,
+                datePhrase = datePhrase,
+                sourceFeedItemId = feedItemId,
+                sourcePackage = sourcePackage,
+                patternKey = null,
+                origin = ORIGIN_IDEA,
+                status = STATUS_ACTIVE,
+                createdAt = System.currentTimeMillis(),
+                doneAt = null,
+                dedupeKey = key,
+            ),
+        ).takeIf { it > 0 }
+    }
+
     suspend fun accept(id: Long) = changeSuggestion(id, accepted = true)
     suspend fun dismissSuggestion(id: Long) = changeSuggestion(id, accepted = false)
 
@@ -135,6 +160,7 @@ class TodoRepository(
         const val ORIGIN_MANUAL = "manual"
         const val ORIGIN_SUGGESTED = "suggested"
         const val ORIGIN_CANVAS = "canvas"
+        const val ORIGIN_IDEA = "idea"
 
         /** Same app + same words + same minute = the same task (re-posts, edits, reconnects). */
         fun dedupeKey(pkg: String, title: String, dueAt: Long?): String {

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -86,6 +87,8 @@ fun SettingsSheet(
                 SettingRow("What I've learned", subtitle = "What the Feed hides, quiets or keeps on top", icon = EnvIcons.Inbox, onClick = { onOpen(Screen.Learned) })
                 GroupDivider()
                 SettingRow("Home cards", subtitle = "Weather, calendar, music", icon = Icons.Filled.Star, onClick = { onOpen(Screen.CardSettings) })
+                GroupDivider()
+                SettingRow("Calendar ideas", subtitle = "Plans from messages, Review, which apps are read", icon = Icons.Filled.DateRange, onClick = { onOpen(Screen.CalendarIdeas) })
             }
 
             SectionLabel("Look and feel")

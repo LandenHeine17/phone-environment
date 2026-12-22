@@ -395,6 +395,16 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
         }
     }
 
+    /** M12: a chat switched off for calendar ideas never reaches the prefilter. Its waiting cards go too. */
+    fun toggleScan(row: FeedRow) {
+        val key = row.item.threadKey
+        val off = key in c.settings.current.ideasSkipChats
+        c.settings.update { s -> s.copy(ideasSkipChats = if (off) s.ideasSkipChats - key else s.ideasSkipChats + key) }
+        if (!off) viewModelScope.launch(Dispatchers.IO) { runCatching { c.ideas.dropWaitingFrom(key) } }
+    }
+
+    fun isScanOff(row: FeedRow): Boolean = row.item.threadKey in c.settings.current.ideasSkipChats
+
     fun toggleQuiet(pkg: String) = c.settings.update { s ->
         s.copy(quietApps = if (pkg in s.quietApps) s.quietApps - pkg else s.quietApps + pkg)
     }

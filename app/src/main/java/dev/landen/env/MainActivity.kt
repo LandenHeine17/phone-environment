@@ -186,6 +186,8 @@ class MainActivity : ComponentActivity() {
                     val rules by remember { container.modeRepository.observeRules().catch { emit(emptyList()) } }
                         .collectAsStateWithLifecycle(emptyList())
 
+                    val reviewCount by remember { container.ideas.observeReviewCount().catch { emit(0) } }
+                        .collectAsStateWithLifecycle(0)
                     val camera = rememberPlaneCamera()
                     val haptics = rememberHaptics()
                     camera.onHalfway = { haptics.tick() }
@@ -258,6 +260,8 @@ class MainActivity : ComponentActivity() {
                                 look = look,
                                 photo = photo,
                                 showBackdrop = false,
+                                reviewCount = reviewCount,
+                                onOpenReview = { screen = Screen.Review },
                             )
                             Room.Search -> SearchScreen(
                                 state = state,
@@ -287,7 +291,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Room.Todo -> TodoScreen(viewModel = todoViewModel, onClose = home, onOpenFeedback = { openFeedback(Screen.Todo) })
                             Room.Feedback -> FeedbackScreen(container, fromScreen = feedbackFrom.title, onBack = home)
-                            Room.Review -> ReviewScreen(onBack = {
+                            Room.Review -> ReviewScreen(container, onBack = {
                                 screen = Screen.of(PlaneMap.backTarget(Room.Review, camera.cameFrom) ?: Room.Home)
                             })
                         }
@@ -323,6 +327,7 @@ class MainActivity : ComponentActivity() {
                                     })
                                     Screen.ModeEdit -> ModeEditScreen(container, editingModeId, onBack = back)
                                     Screen.Backup -> BackupScreen(container, onBack = back)
+                                    Screen.CalendarIdeas -> dev.landen.env.settings.CalendarIdeasScreen(container, onBack = back)
                                     else -> Unit
                                 }
                             }
@@ -395,6 +400,7 @@ class MainActivity : ComponentActivity() {
             SCREEN_SETUP -> screen = Screen.Setup
             SCREEN_DISMISSED -> screen = Screen.Dismissed
             SCREEN_FEED -> screen = Screen.Feed
+            SCREEN_REVIEW -> screen = Screen.Review
             else -> return
         }
         intent.removeExtra(EXTRA_SCREEN)
@@ -564,6 +570,7 @@ class MainActivity : ComponentActivity() {
         const val SCREEN_SETUP = "setup"
         const val SCREEN_DISMISSED = "dismissed"
         const val SCREEN_FEED = "feed"
+        const val SCREEN_REVIEW = "review"
     }
 
     private fun requestDefaultHome() {

@@ -89,6 +89,9 @@ fun HomeScreen(
     photo: ImageBitmap? = null,
     /** On the plane (M10) the backdrop is drawn once behind every room, so Home leaves it out. */
     showBackdrop: Boolean = true,
+    /** M12: questions waiting in Review (top left of To-do on the plane). */
+    reviewCount: Int = 0,
+    onOpenReview: () -> Unit = {},
 ) {
     val openSettings by rememberUpdatedState(onOpenSettings)
     val haptics = rememberHaptics()
@@ -137,6 +140,7 @@ fun HomeScreen(
                 ) {
                     note?.let { ModeOnNote(it, accent) { note = null } }
                 }
+                if (reviewCount > 0) ReviewChip(reviewCount, accent) { haptics.tick(); onOpenReview() }
                 HomeBanners(banners)
                 Spacer(Modifier.height(14.dp))
                 cards()
@@ -230,6 +234,29 @@ private fun ModeOnNote(active: ActiveMode, accent: Color, onDismiss: () -> Unit)
                 lineHeight = 19.sp,
             )
         }
+    }
+}
+
+/** "2 questions in Review": calendar ideas waiting for you. Never a notification. */
+@Composable
+private fun ReviewChip(count: Int, accent: Color, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .padding(top = 12.dp)
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color.Black.copy(alpha = 0.34f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            if (count == 1) "1 question in Review" else "$count questions in Review",
+            color = Color.White.copy(alpha = 0.9f),
+            fontSize = 15.sp,
+        )
     }
 }
 

@@ -5,6 +5,10 @@ import dev.landen.env.cards.CalendarSource
 import dev.landen.env.cards.MusicController
 import dev.landen.env.cards.WeatherRepository
 import dev.landen.env.data.DbHolder
+import dev.landen.env.ideas.CalendarRules
+import dev.landen.env.ideas.CalendarWriter
+import dev.landen.env.ideas.IdeaSettings
+import dev.landen.env.ideas.IdeasRepository
 import dev.landen.env.extras.ShizukuExtras
 import dev.landen.env.feedback.FeedbackStore
 import dev.landen.env.gmail.GmailClient
@@ -109,7 +113,27 @@ class AppContainer(context: Context) {
             skipTodos = { pkg -> safeMode.isOn || pkg in settings.current.quietApps || pkg == lockPartyPackage() },
             problems = problems,
             onLearnedHit = { id -> learnedStats.record(id) },
+            ideas = { input -> ideas.consider(input) },
+        ).also { repo -> repo.onCleanup = { now -> ideas.cleanup(now) } }
+    }
+
+    // --- M12: calendar ideas ---
+    val calendarWriter: CalendarWriter by lazy { CalendarWriter(appContext) }
+
+    fun ideaSettings(): IdeaSettings {
+        val s = settings.current
+        return IdeaSettings(
+            on = s.ideasOn,
+            skipApps = s.ideasSkipApps,
+            skipChats = s.ideasSkipChats,
+            rules = CalendarRules.decode(s.ideasRules),
+            autoAdd = false,
+            lockParty = lockPartyPackage(),
         )
+    }
+
+    val ideas: IdeasRepository by lazy {
+        IdeasRepository(db = ::database, writer = calendarWriter, todos = todos, settings = ::ideaSettings)
     }
 
     /** "Caught N times" for each learned rule. */

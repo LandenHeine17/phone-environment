@@ -111,6 +111,8 @@ fun LearnSheet(
     onToggleQuiet: () -> Unit,
     onDismissRow: () -> Unit,
     onAddTodo: () -> Unit,
+    scanOff: Boolean = false,
+    onToggleScan: (() -> Unit)? = null,
 ) {
     val item = row.item
     val scheme = MaterialTheme.colorScheme
@@ -240,6 +242,9 @@ fun LearnSheet(
             HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))
             Spacer(Modifier.height(4.dp))
             SheetLine("Add to To-do", onAddTodo)
+            if (onToggleScan != null && row.teachable) {
+                SheetLine(if (scanOff) "Read this chat for calendar plans again" else "Don't scan this chat for calendar plans", onToggleScan)
+            }
             SheetLine(if (row.quiet) "Stop keeping ${item.appLabel} quiet" else "Keep ${item.appLabel} quiet (no preview or reply)", onToggleQuiet)
             SheetLine("Dismiss", onDismissRow)
             SheetLine(if (more) "Hide section choices" else "Move to a section…", { more = !more })

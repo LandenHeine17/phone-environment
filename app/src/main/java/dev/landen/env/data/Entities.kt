@@ -18,6 +18,8 @@ import androidx.room.PrimaryKey
  *   Todo             M6. Links back to a FeedItem (no foreign key: the Feed cleans up after 30 days).
  *   TodoPattern      M6. Keep/dismiss counts per app + task word.
  *   Mode, Rule       M7. Rules cascade-delete with their mode.
+ *   CalendarIdea     M12. A plan found in a message: the fields pulled out and a pointer to the
+ *                    Feed row, never the message itself. Purged on the Feed's 30-day schedule.
  *
  * Schema changes need a Migration in EnvDatabase (M8). Never bump the version without one.
  */
@@ -173,3 +175,54 @@ data class RuleEntity(
     val lon: Double?,
     val radiusMeters: Int,
 )
+
+/**
+ * M12. One calendar idea: an event or task found in a message, waiting in Review or already handled.
+ * Holds only the pulled-out fields and a pointer to the Feed row (never the message text), and goes
+ * on the Feed's 30-day schedule. The database is excluded from backups.
+ */
+@Entity(
+    tableName = "calendar_ideas",
+    indices = [Index("status"), Index("startAt"), Index(value = ["dedupeKey"], unique = true)],
+)
+data class CalendarIdeaEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val createdAt: Long,
+    /** event / task */
+    val kind: String,
+    val title: String,
+    /** The calendar it would go to (one of the five allowed). */
+    val calendar: String,
+    val startAt: Long?,
+    val endAt: Long?,
+    val hasTime: Boolean,
+    /** The words the date came from ("Sat 10am"). */
+    val datePhrase: String?,
+    val location: String?,
+    val bring: String?,
+    /** yes / invited / unknown */
+    val going: String,
+    val repeats: Boolean,
+    val score: Double,
+    /** See IdeaStatus. */
+    val status: String,
+    /** Why it's waiting for you, in a few words. */
+    val reason: String?,
+    val sourceKey: String,
+    val sourcePackage: String,
+    val sourceLabel: String,
+    val chatName: String?,
+    val sender: String?,
+    val feedItemId: Long?,
+    val dedupeKey: String,
+    /** The calendar event this added (or matched), so later changes and Undo find it. */
+    val eventId: Long?,
+    val byModel: Boolean,
+    val fromShare: Boolean,
+    val suspicious: Boolean,
+    val autoAdded: Boolean,
+    val decidedAt: Long?,
+)
+
+/** M12: one app seen in the Feed. */
+data class AppRef(val packageName: String, val appLabel: String)

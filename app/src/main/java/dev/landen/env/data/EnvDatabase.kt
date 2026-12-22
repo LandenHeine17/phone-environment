@@ -11,8 +11,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         RawNotificationEntity::class, FeedItemEntity::class, FeedMessageEntity::class,
         TodoEntity::class, TodoPatternEntity::class, ModeEntity::class, RuleEntity::class,
+        CalendarIdeaEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class EnvDatabase : RoomDatabase() {
@@ -20,6 +21,7 @@ abstract class EnvDatabase : RoomDatabase() {
     abstract fun feed(): FeedDao
     abstract fun todos(): TodoDao
     abstract fun modes(): ModeDao
+    abstract fun ideas(): IdeaDao
 
     companion object {
         const val NAME = "env.db"
@@ -83,6 +85,24 @@ abstract class EnvDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        /** v3 to v4 (M12): the calendar ideas table. Nothing else changes. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `calendar_ideas` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                        "`kind` TEXT NOT NULL, `title` TEXT NOT NULL, `calendar` TEXT NOT NULL, `startAt` INTEGER, `endAt` INTEGER, " +
+                        "`hasTime` INTEGER NOT NULL, `datePhrase` TEXT, `location` TEXT, `bring` TEXT, `going` TEXT NOT NULL, " +
+                        "`repeats` INTEGER NOT NULL, `score` REAL NOT NULL, `status` TEXT NOT NULL, `reason` TEXT, `sourceKey` TEXT NOT NULL, " +
+                        "`sourcePackage` TEXT NOT NULL, `sourceLabel` TEXT NOT NULL, `chatName` TEXT, `sender` TEXT, `feedItemId` INTEGER, " +
+                        "`dedupeKey` TEXT NOT NULL, `eventId` INTEGER, `byModel` INTEGER NOT NULL, `fromShare` INTEGER NOT NULL, " +
+                        "`suspicious` INTEGER NOT NULL, `autoAdded` INTEGER NOT NULL, `decidedAt` INTEGER)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_calendar_ideas_status` ON `calendar_ideas` (`status`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_calendar_ideas_startAt` ON `calendar_ideas` (`startAt`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_calendar_ideas_dedupeKey` ON `calendar_ideas` (`dedupeKey`)")
+            }
+        }
+
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
     }
 }

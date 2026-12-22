@@ -117,6 +117,26 @@ fun InjectorScreen(container: AppContainer, onBack: () -> Unit) {
                     }
                 }) { Text("Clear samples") }
             }
+            // M12: calendar samples go straight into the calendar pipeline (not the Feed) and land in Review.
+            Text("Calendar ideas", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = {
+                    scope.launch {
+                        status = withContext(Dispatchers.IO) {
+                            val list = dev.landen.env.ideas.CalendarSamples.load(context)
+                            val results = list.map { s -> runCatching { container.ideas.consider(s.input) }.getOrNull() }
+                            val byStatus = results.groupingBy { it?.status ?: "nothing found" }.eachCount()
+                            "Ran ${list.size} calendar samples: " + byStatus.entries.joinToString(", ") { "${it.value} ${it.key}" }
+                        }
+                    }
+                }) { Text("Calendar samples") }
+                TextButton(onClick = {
+                    scope.launch {
+                        withContext(Dispatchers.IO) { runCatching { container.ideas.clearSamples() } }
+                        status = "Calendar samples cleared"
+                    }
+                }) { Text("Clear them") }
+            }
             samples.forEach { s ->
                 OutlinedButton(onClick = { inject(s.json, s.name) }, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                     Text(s.name)

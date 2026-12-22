@@ -507,6 +507,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Voice launch: Home on screen is when Android lets the twist keep-alive service start.
+        runCatching { container.twist.sync() }
         container.updates.checkIfDue() // runs in the background after a delay
         refreshSystem()
         runCatching { container.extras.refresh() }

@@ -30,9 +30,9 @@ import kotlinx.coroutines.launch
  * Watches for two quick wrist twists and opens the voice launcher.
  *
  * Battery: the gyroscope is only read while the screen is on, the setting is on and safe mode is
- * off. Screen off unregisters it right away. It runs in the app's process, which the notification
- * listener keeps alive, so it works over other apps and on the lock screen (screen on). Not during
- * a call, and not while the voice launcher is already up.
+ * off. Screen off unregisters it right away. A small foreground service ([TwistService]) keeps the
+ * process counted as running, so readings keep coming over other apps and on the lock screen
+ * (screen on). Not during a call, and not while the voice launcher is already up.
  */
 class TwistWatcher(
     context: Context,
@@ -81,6 +81,17 @@ class TwistWatcher(
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
     }
 
+    /** True while the keep-alive service is up (for Setup). */
+    private val _keptAlive = MutableStateFlow(false)
+    val keptAlive: StateFlow<Boolean> = _keptAlive.asStateFlow()
+    private var serviceAsked = false
+
+    /** Called by [TwistService] when it starts or stops. */
+    fun serviceRunning(running: Boolean) {
+        _keptAlive.value = running
+        if (!running) serviceAsked = false
+    }
+
     init {
         scope.launch {
             combine(settings.state, safeMode.on) { s, safe -> Triple(s.voiceTwist, s.voiceTwistSensitivity, safe) }
@@ -95,32 +106,47 @@ class TwistWatcher(
 
     private fun syncNow() {
         val s = settings.current
-        val enabled = s.voiceTwist && !safeMode.isOn && gyro != null
+        val screenOn = runCatching { power.isInteractive }.getOrDefault(false)
+        val plan = TwistPlan.decide(
+            settingOn = s.voiceTwist,
+            safeMode = safeMode.isOn,
+            hasGyro = gyro != null,
+            screenOn = screenOn,
+            voiceShowing = voiceShowing,
+        )
         // The screen on/off receiver lives as long as the feature is on.
-        if (enabled && !receiverOn) {
+        if (plan.keepAlive && !receiverOn) {
             runCatching {
                 val f = IntentFilter().apply {
                     addAction(Intent.ACTION_SCREEN_ON)
                     addAction(Intent.ACTION_SCREEN_OFF)
+                    addAction(Intent.ACTION_USER_PRESENT)
                 }
                 app.registerReceiver(screenReceiver, f, Context.RECEIVER_NOT_EXPORTED)
                 receiverOn = true
             }.onFailure { Log.w(TAG, "screen receiver failed", it) }
-        } else if (!enabled && receiverOn) {
+        } else if (!plan.keepAlive && receiverOn) {
             runCatching { app.unregisterReceiver(screenReceiver) }
             receiverOn = false
         }
-        val screenOn = runCatching { power.isInteractive }.getOrDefault(false)
-        val want = enabled && screenOn && !voiceShowing
+        // Keep the process counted as running, or Android stops the gyroscope readings once
+        // Phone Env isn't on screen (build 49's "works once" bug). Android only lets this start
+        // while Phone Env is on screen or exempt from battery limits, so every sync retries.
+        if (plan.keepAlive && !_keptAlive.value && !serviceAsked) {
+            serviceAsked = TwistService.start(app)
+        } else if (!plan.keepAlive && (_keptAlive.value || serviceAsked)) {
+            TwistService.stop(app)
+            serviceAsked = false
+        }
         val sens = TwistDetector.Sensitivity.of(s.voiceTwistSensitivity)
         if (detector.sensitivity != sens) detector.sensitivity = sens
-        if (want && !registered) {
+        if (plan.readSensor && !registered) {
             val t = thread ?: HandlerThread("twist").also { it.start(); thread = it }
             registered = runCatching {
                 sensors.registerListener(listener, gyro, SensorManager.SENSOR_DELAY_GAME, Handler(t.looper))
             }.getOrDefault(false)
             detector.reset()
-        } else if (!want && registered) {
+        } else if (!plan.readSensor && registered) {
             runCatching { sensors.unregisterListener(listener) }
             registered = false
         }

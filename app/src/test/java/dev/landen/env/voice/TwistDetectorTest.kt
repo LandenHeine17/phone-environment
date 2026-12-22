@@ -105,6 +105,22 @@ class TwistDetectorTest {
         assertEquals(2, count(motion(still, *pair, Seg(2000, 0f), *pair, still)))
     }
 
+    /** Over and over, the way you'd use it all day: every double twist counts, with gaps in between. */
+    @Test fun worksEveryTimeNotJustOnce() {
+        val d = TwistDetector()
+        val pair = motion(still, Seg(140, 9f), Seg(140, -9f), Seg(140, 9f), Seg(140, -9f), still)
+        var t = 0L
+        var hits = 0
+        repeat(10) { round ->
+            // The sensor stops and starts again between uses (screen off, voice screen up), so
+            // timestamps jump ahead; the detector is reset like the watcher does.
+            t += (5_000L + round * 37_000L) * 1_000_000L
+            d.reset()
+            pair.forEach { v -> if (d.onReading(t, v[0], v[1], v[2])) hits++; t += stepMs * 1_000_000L }
+        }
+        assertEquals(10, hits)
+    }
+
     @Test fun sensitivityFromSettingsIndex() {
         assertEquals(TwistDetector.Sensitivity.Low, TwistDetector.Sensitivity.of(0))
         assertEquals(TwistDetector.Sensitivity.Medium, TwistDetector.Sensitivity.of(1))

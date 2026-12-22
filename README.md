@@ -196,8 +196,9 @@ calendar for calendar keyword rules. Home shows a banner if one is missing.
 Setup → **Voice launch**. Allow the microphone, then:
 
 - **Two wrist twists:** on by default. The gyroscope is only read while the screen is on. "How hard
-  to twist" picks Firm, Normal or Light. Twists work over other apps as long as notification access
-  is on (that keeps Phone Env running); not during calls.
+  to twist" picks Firm, Normal or Light. Twists work over other apps and on the lock screen; not
+  during calls. A quiet "Voice launch" notification keeps it running (Android pauses motion readings
+  for apps in the background otherwise). Long-press it → turn off to hide it; twists keep working.
 - **Side key:** Settings → Advanced features → Side button → Double press → Open app → **Voice
   launch** (not Phone Env, which opens Home).
 - Two apps with the same name (Google's and Samsung's Calendar): say "Google Calendar" or "Samsung

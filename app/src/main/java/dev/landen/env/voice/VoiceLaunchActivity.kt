@@ -152,16 +152,22 @@ class VoiceLaunchActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // Twisted again or side key again while it's up: start over.
-        if (!awaitingUnlock) {
-            tries = 0
-            start()
-        }
+        // Twisted again or side key again while it's still around: always start over, even if an
+        // unlock it was waiting on never answered (that used to leave it stuck).
+        awaitingUnlock = false
+        tries = 0
+        input.cancel()
+        start()
     }
 
     override fun onStart() {
         super.onStart()
         container.twist.voiceShowing = true
+        // Came back after an unlock that never called back: don't stay stuck on "Unlock to open".
+        if (awaitingUnlock && getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != true) {
+            awaitingUnlock = false
+            (ui as? Ui.Unlock)?.let { launchNow(it.app) }
+        }
     }
 
     override fun onStop() {

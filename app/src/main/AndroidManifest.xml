@@ -27,6 +27,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- M9 Feed handle (optional, off by default): the thin strip over other apps that opens the Feed. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Voice launch: a small foreground service keeps twist detection running over other apps
+         (Android stops motion readings to background apps otherwise). One quiet, hideable notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- M9 Private Space: lets the default Home app list Private Space apps while it's unlocked. -->
     <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES" />
     <!-- M9 Shizuku extras (optional): only granted if you set it up through Shizuku or adb. Used for
@@ -121,6 +125,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Voice launch: keeps the app counted as running so twists keep registering. Does no work itself. -->
+        <service
+            android:name=".voice.TwistService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Reads the gyroscope while the screen is on to detect a double wrist twist that opens voice app launch." />
+        </service>
 
         <!-- M12: "Share to Phone Env" (Outlook, a browser, a PDF viewer). Shared text only ever makes Review cards. -->
         <activity

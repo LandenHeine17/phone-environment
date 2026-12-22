@@ -46,6 +46,7 @@ internal fun VoiceLaunchSection(container: AppContainer, settings: EnvSettings, 
     val access = SystemChecks.hasNotificationAccess(context)
     val listening by container.twist.listening.collectAsStateWithLifecycle()
     val lastTwist by container.twist.lastTwist.collectAsStateWithLifecycle()
+    val keptAlive by container.twist.keptAlive.collectAsStateWithLifecycle()
 
     Extra(
         icon = EnvIcons.Mic,
@@ -107,9 +108,15 @@ internal fun VoiceLaunchSection(container: AppContainer, settings: EnvSettings, 
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Text(
+                if (keptAlive) "Keeps one quiet \"Voice launch\" notification at the bottom of your panel so Android doesn't pause twists in other apps. You can hide it (long-press it → turn off) and twists keep working."
+                else "Not running in the background yet, so twists only work while Phone Env is open. Go to Home once; if this stays, allow \"Battery: don't put this app to sleep\" above.",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (keptAlive) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+            )
             if (!access) {
                 Text(
-                    "Notification access is off, so twists only work while Phone Env is open. Turning it on keeps Phone Env running so twists work over other apps too.",
+                    "Notification access is off. Twists can still work, but turning it on helps Android keep Phone Env running.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )

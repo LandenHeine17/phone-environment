@@ -224,7 +224,7 @@ class MainActivity : ComponentActivity() {
                     BackHandler(enabled = screen == Screen.Home) { }
                     // Back in a room moves the camera one room toward Home. With predictive back the camera
                     // leans with your thumb, so you can peek and cancel.
-                    PredictiveBackHandler(enabled = screen.room != null && screen != Screen.Home) { progress ->
+                    PredictiveBackHandler(enabled = screen.room != null && screen != Screen.Home && !camera.overviewOn) { progress ->
                         val target = PlaneMap.backTarget(camera.settled, camera.cameFrom) ?: Room.Home
                         try {
                             progress.collect { e -> camera.peek(target, e.progress) }
@@ -235,6 +235,9 @@ class MainActivity : ComponentActivity() {
                             throw e
                         }
                     }
+
+                    // Back in the zoomed-out view floats you back into the room you were in.
+                    BackHandler(enabled = camera.overviewOn && screen.room != null) { camera.closeOverview() }
 
                     HomePlane(
                         camera = camera,

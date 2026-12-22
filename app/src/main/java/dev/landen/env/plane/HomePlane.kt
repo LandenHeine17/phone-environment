@@ -2,6 +2,10 @@ package dev.landen.env.plane
 
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
@@ -66,7 +70,7 @@ fun rememberPlaneCamera(start: Room = Room.Home): PlaneCamera {
     }
     // The bubbles' clock: ticks every frame while the camera moves, stops (and costs nothing) at rest.
     LaunchedEffect(camera) {
-        snapshotFlow { camera.moving }.collectLatest { moving ->
+        snapshotFlow { camera.moving || camera.overview > 0.001f }.collectLatest { moving ->
             if (!moving) return@collectLatest
             var last = withFrameNanos { it }
             while (true) {
@@ -125,6 +129,7 @@ fun HomePlane(
                 camera.height = it.height.toFloat()
             }
             .nestedScroll(camera.nestedScroll)
+            .pointerInput(camera) { pinches(camera) }
             .pointerInput(camera, slop) { planeDrags(camera, slop) { edges } },
     ) {
         background()
@@ -139,17 +144,16 @@ fun HomePlane(
                         .fillMaxSize()
                         .then(if (isHome) Modifier else Modifier.roomMargins())
                         .graphicsLayer {
-                            val t = camera.travel
-                            val z = Bubbles.zoom(t)
+                            val v = camera.view
                             // Offsets are between room centers, so each room keeps its own layout at rest.
-                            val (ox, oy) = Bubbles.offset(r, camera.x, camera.y, t, camera.width, camera.height)
-                            val (bx, by) = Bubbles.bob(r, camera.seconds, t)
+                            val (ox, oy) = Bubbles.offset(r, v, camera.width, camera.height)
+                            val (bx, by) = Bubbles.bob(r, camera.seconds, v.bubble)
                             translationX = ox + bx.dp.toPx()
                             translationY = oy + by.dp.toPx()
-                            scaleX = z
-                            scaleY = z
-                            alpha = Bubbles.alpha(r, camera.x, camera.y)
-                            shape = RoundedCornerShape(Bubbles.radiusDp(r, t).dp.toPx())
+                            scaleX = v.zoom
+                            scaleY = v.zoom
+                            alpha = Bubbles.alpha(r, camera.x, camera.y, v.overview)
+                            shape = RoundedCornerShape(Bubbles.radiusDp(r, v.bubble).dp.toPx())
                             clip = true
                         }
                         .then(if (isHome) Modifier else Modifier.background(glass.copy(alpha = 0.86f)))
@@ -162,7 +166,76 @@ fun HomePlane(
                 }
             }
         }
+        Overview(camera)
         overlay()
+    }
+}
+
+/**
+ * The zoomed-out view of every bubble: names under each one, and a tap on a bubble floats you
+ * into it (a tap between bubbles goes back to where you were). Touches stop here, so nothing
+ * inside the little rooms gets pressed by accident.
+ */
+@Composable
+private fun BoxScope.Overview(camera: PlaneCamera) {
+    val showing by remember { derivedStateOf { camera.overview > 0.01f } }
+    if (!showing) return
+    val measurer = rememberTextMeasurer()
+    val label = MaterialTheme.typography.titleMedium.copy(color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+    Canvas(
+        Modifier
+            .matchParentSize()
+            .pointerInput(camera) {
+                detectTapGestures { p ->
+                    val v = camera.view
+                    val room = Bubbles.roomAt(p.x, p.y, v, size.width.toFloat(), size.height.toFloat())
+                    val (ox, oy) = Bubbles.offset(room, v, size.width.toFloat(), size.height.toFloat())
+                    val inside = abs(p.x - size.width / 2f - ox) < size.width * v.zoom * 0.6f &&
+                        abs(p.y - size.height / 2f - oy) < size.height * v.zoom * 0.6f
+                    camera.closeOverview(if (inside) room else camera.settled)
+                }
+            },
+    ) {
+        val v = camera.view
+        val a = ((v.overview - 0.5f) * 2f).coerceIn(0f, 1f)
+        if (a <= 0f) return@Canvas
+        for (r in Room.entries) {
+            val (ox, oy) = Bubbles.offset(r, v, size.width, size.height)
+            val (bx, by) = Bubbles.bob(r, camera.seconds, v.bubble)
+            val text = measurer.measure(r.title, label)
+            val cx = size.width / 2f + ox + bx.dp.toPx()
+            val bottom = size.height / 2f + oy + by.dp.toPx() + size.height * v.zoom / 2f
+            drawText(text, topLeft = Offset(cx - text.size.width / 2f, bottom + 6.dp.toPx()), alpha = a)
+            if (r == camera.settled) {
+                drawCircle(Color.White.copy(alpha = 0.9f * a), radius = 3.dp.toPx(), center = Offset(cx, bottom + 6.dp.toPx() + text.size.height + 6.dp.toPx()))
+            }
+        }
+    }
+}
+
+/**
+ * Pinch anywhere to zoom out to every bubble (and pinch apart to zoom back in). Watches before
+ * the rooms do, so a pinch inside a list zooms instead of scrolling.
+ */
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.pinches(camera: PlaneCamera) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var pinching = false
+        var scale = 1f
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.changes.none { it.pressed }) break
+            if (event.changes.count { it.pressed } >= 2) {
+                if (!pinching) {
+                    pinching = true
+                    camera.beginPinch()
+                }
+                scale *= event.calculateZoom()
+                camera.pinchTo(scale)
+                event.changes.forEach { if (it.positionChanged()) it.consume() }
+            }
+        }
+        if (pinching) camera.endPinch()
     }
 }
 
@@ -174,11 +247,10 @@ private fun Modifier.roomMargins(): Modifier = this
 
 /** A thin rim of light around a bubble: brighter on top, a touch of the mode's color at the bottom. */
 private fun DrawScope.drawRim(camera: PlaneCamera, r: Room, accent: Color) {
-    val t = camera.travel
-    val b = Bubbles.bubbleness(t)
+    val b = camera.view.bubble
     val strength = if (r == Room.Home) b else 0.55f + 0.45f * b
     if (strength <= 0.01f) return
-    val radius = Bubbles.radiusDp(r, t).dp.toPx()
+    val radius = Bubbles.radiusDp(r, b).dp.toPx()
     val stroke = (1.2f + 0.8f * b).dp.toPx()
     drawRoundRect(
         brush = Brush.verticalGradient(
@@ -202,22 +274,22 @@ private fun EmptyBubbles(camera: PlaneCamera, accent: Color, glass: Color) {
     val measurer = rememberTextMeasurer()
     val label = MaterialTheme.typography.titleLarge.copy(color = Color.White.copy(alpha = 0.85f))
     Canvas(Modifier.fillMaxSize()) {
-        val t = camera.travel
-        if (t <= 0.01f) return@Canvas
+        val v = camera.view
+        if (v.bubble <= 0.01f) return@Canvas
         val composed = camera.composed
-        val z = Bubbles.zoom(t)
-        val b = Bubbles.bubbleness(t)
+        val z = v.zoom
+        val b = v.bubble
         val margin = 8.dp.toPx()
         for (r in Room.entries) {
             if (r in composed) continue
-            if (!Bubbles.onScreen(r, camera.x, camera.y, t, size.width, size.height)) continue
-            val (ox, oy) = Bubbles.offset(r, camera.x, camera.y, t, size.width, size.height)
-            val (bx, by) = Bubbles.bob(r, camera.seconds, t)
+            if (!Bubbles.onScreen(r, v, size.width, size.height)) continue
+            val (ox, oy) = Bubbles.offset(r, v, size.width, size.height)
+            val (bx, by) = Bubbles.bob(r, camera.seconds, b)
             val w = (size.width - 2 * margin) * z
             val h = (size.height - 2 * margin) * z
             val cx = size.width / 2f + ox + bx.dp.toPx()
             val cy = size.height / 2f + oy + by.dp.toPx()
-            val radius = Bubbles.radiusDp(r, t).dp.toPx() * z
+            val radius = Bubbles.radiusDp(r, b).dp.toPx() * z
             val a = Bubbles.alpha(r, camera.x, camera.y) * b
             val topLeft = Offset(cx - w / 2f, cy - h / 2f)
             drawRoundRect(glass.copy(alpha = 0.7f * a), topLeft, Size(w, h), CornerRadius(radius, radius))
@@ -258,6 +330,8 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.planeDra
 ) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Main)
+        // In the zoomed-out view a tap picks a bubble; drags don't move the camera.
+        if (camera.overviewOn || camera.overview > 0.01f) return@awaitEachGesture
         val e = edges()
         val p = down.position
         val inSafeArea = p.y > e.top && p.y < size.height - e.bottom && p.x > e.left && p.x < size.width - e.right

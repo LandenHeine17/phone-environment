@@ -65,8 +65,25 @@ class PlaneCamera(
     /** A running clock in seconds for the bubbles' bob; it only ticks while the camera moves. */
     var seconds by mutableFloatStateOf(0f)
 
-    /** Rooms that need to exist right now: Home always, plus whatever is on or coming onto the screen. */
-    val composed: Set<Room> by derivedStateOf { setOfNotNull(Room.Home, settled, heading, leaving) }
+    /**
+     * The zoomed-out view of every bubble: 0 = off, 1 = fully zoomed out. A pinch drives it
+     * directly; letting go springs it fully in or out.
+     */
+    var overview by mutableFloatStateOf(0f)
+        private set
+
+    /** True once the zoomed-out view is open (or opening); a tap on a bubble or Back closes it. */
+    var overviewOn by mutableStateOf(false)
+        private set
+
+    /** Rooms that need to exist right now: Home always, plus whatever is on or coming onto the screen (all of them in the overview). */
+    val composed: Set<Room> by derivedStateOf {
+        if (overview > 0.001f) Room.entries.toSet() else setOfNotNull(Room.Home, settled, heading, leaving)
+    }
+
+    /** This frame's camera for the bubbles. Read it only in the draw phase. */
+    val view: Bubbles.View
+        get() = Bubbles.view(x, y, travel, overview)
 
     var width = 1f
     var height = 1f
@@ -83,6 +100,8 @@ class PlaneCamera(
     var onHalfway: () -> Unit = {}
 
     private var glide: Job? = null
+    private var overviewJob: Job? = null
+    private var pinchStart = 0f
     private var axis: Axis? = null
     /** Finger travel along [axis] since the drag started, in px (right/down positive). */
     private var finger = 0f
@@ -226,8 +245,58 @@ class PlaneCamera(
         glideTo(PlaneMap.nearest(x, y), 0f, 0f)
     }
 
+    /** Two fingers went down: any drag stops, and the pinch takes over the zoom. */
+    fun beginPinch() {
+        if (axis != null || diag != null) {
+            axis = null
+            diag = null
+            glideTo(settled, 0f, 0f)
+        }
+        overviewJob?.cancel()
+        pinchStart = overview
+    }
+
+    /** [scale] is how far the fingers have pinched since they went down (below 1 = together = zoom out). */
+    fun pinchTo(scale: Float) {
+        overview = (pinchStart + (1f - scale) * 2.2f).coerceIn(0f, 1f)
+        val on = overview > 0.001f
+        if (on && !overviewOn) {
+            overviewOn = true
+            onHalfway()
+        }
+    }
+
+    /** Fingers lifted: past about 40% the view opens fully, otherwise it closes. */
+    fun endPinch() {
+        if (overview > 0.4f) openOverview() else closeOverview()
+    }
+
+    fun openOverview() {
+        if (!overviewOn) onHalfway()
+        overviewOn = true
+        animateOverview(1f)
+    }
+
+    /** Closes the zoomed-out view, floating into [room] (the room you were in, unless you tapped another). */
+    fun closeOverview(room: Room = settled) {
+        overviewOn = false
+        if (room != settled || !atRest) glideTo(room, 0f, 0f)
+        animateOverview(0f)
+    }
+
+    private fun animateOverview(target: Float) {
+        overviewJob?.cancel()
+        if (animationsOff) {
+            overview = target
+            return
+        }
+        val spec = spring<Float>(dampingRatio = 0.8f, stiffness = 260f)
+        overviewJob = scope.launch { animate(overview, target, 0f, spec) { v, _ -> overview = v } }
+    }
+
     /** Home press, Back, a card that opens To-do: fly straight there. */
     fun flyTo(room: Room) {
+        if (overviewOn || overview > 0f) { closeOverview(room); return }
         if (room == settled && atRest) return
         axis = null
         diag = null

@@ -121,15 +121,14 @@ fun Field(camera: PlaneCamera, look: ModeLook, accent: Color, style: FieldStyle,
         }
 
         // A soft halo of the mode's color behind each bubble while you move.
-        val t = camera.travel
-        val b = Bubbles.bubbleness(t)
+        val v = camera.view
+        val b = v.bubble
         if (b > 0.01f) {
-            val z = Bubbles.zoom(t)
             for (r in Room.entries) {
-                if (!Bubbles.onScreen(r, cx, cy, t, w, h)) continue
-                val (ox, oy) = Bubbles.offset(r, cx, cy, t, w, h)
+                if (!Bubbles.onScreen(r, v, w, h)) continue
+                val (ox, oy) = Bubbles.offset(r, v, w, h)
                 val center = Offset(w / 2f + ox, h / 2f + oy)
-                val radius = maxOf(w, h) * 0.55f * z
+                val radius = maxOf(w, h) * 0.55f * v.zoom
                 drawCircle(
                     Brush.radialGradient(0f to tint.copy(alpha = 0.20f * b), 1f to Color.Transparent, center = center, radius = radius),
                     radius = radius,
@@ -139,15 +138,14 @@ fun Field(camera: PlaneCamera, look: ModeLook, accent: Color, style: FieldStyle,
         }
 
         // The window for Home: cut the space away where the Home bubble is, so the wallpaper shows there.
-        if (Bubbles.onScreen(Room.Home, cx, cy, t, w, h)) {
-            val z = Bubbles.zoom(t)
-            val (ox, oy) = Bubbles.offset(Room.Home, cx, cy, t, w, h)
-            val (bx, by) = Bubbles.bob(Room.Home, camera.seconds, t)
-            val hw = w * z
-            val hh = h * z
+        if (Bubbles.onScreen(Room.Home, v, w, h)) {
+            val (ox, oy) = Bubbles.offset(Room.Home, v, w, h)
+            val (bx, by) = Bubbles.bob(Room.Home, camera.seconds, b)
+            val hw = w * v.zoom
+            val hh = h * v.zoom
             val left = w / 2f + ox + bx.dp.toPx() - hw / 2f
             val top = h / 2f + oy + by.dp.toPx() - hh / 2f
-            val radius = Bubbles.radiusDp(Room.Home, t).dp.toPx() * z
+            val radius = Bubbles.radiusDp(Room.Home, b).dp.toPx() * v.zoom
             drawRoundRect(
                 color = Color.Black,
                 topLeft = Offset(left, top),

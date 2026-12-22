@@ -245,8 +245,29 @@ fun ModeEditScreen(container: AppContainer, modeId: Long?, onBack: () -> Unit) {
     var look by remember { mutableStateOf(ModeLook()) }
     var photoUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var removePhoto by remember { mutableStateOf(false) }
+    // Album: a folder (Samsung Gallery albums are folders) or photos picked one by one.
+    var albumTree by remember { mutableStateOf<android.net.Uri?>(null) }
+    var albumPicks by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
+    var removeAlbum by remember { mutableStateOf(false) }
+    var albumChoice by remember { mutableStateOf(false) }
     val extrasStatus by container.extras.status.collectAsStateWithLifecycle()
     val resolver = LocalContext.current.contentResolver
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            albumTree = uri
+            albumPicks = emptyList()
+            removeAlbum = false
+            look = look.copy(backdrop = Backdrop.Album)
+        }
+    }
+    val photosPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(dev.landen.env.looks.ModeLooksStore.MAX_ALBUM)) { uris ->
+        if (uris.isNotEmpty()) {
+            albumPicks = uris
+            albumTree = null
+            removeAlbum = false
+            look = look.copy(backdrop = Backdrop.Album)
+        }
+    }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             photoUri = uri
@@ -312,8 +333,22 @@ fun ModeEditScreen(container: AppContainer, modeId: Long?, onBack: () -> Unit) {
                 } else if (removePhoto) {
                     container.looks.deletePhoto(id)
                 }
+                val tree = albumTree
+                when {
+                    tree != null -> container.looks.setAlbumFolder(id, tree, resolver)
+                    albumPicks.isNotEmpty() -> if (container.looks.saveAlbumPhotos(id, albumPicks, resolver) == 0) error = "Couldn't use those photos."
+                    removeAlbum -> container.looks.deleteAlbum(id, resolver)
+                }
                 val hasPhoto = container.looks.photoFile(id).exists()
-                container.looks.set(id, if (look.backdrop == Backdrop.Photo && !hasPhoto) look.copy(backdrop = Backdrop.Tinted) else look)
+                val hasAlbum = container.looks.hasAlbum(id)
+                container.looks.set(
+                    id,
+                    when {
+                        look.backdrop == Backdrop.Photo && !hasPhoto -> look.copy(backdrop = Backdrop.Tinted)
+                        look.backdrop == Backdrop.Album && !hasAlbum -> look.copy(backdrop = Backdrop.Tinted)
+                        else -> look
+                    },
+                )
                 container.modes.refreshSoon()
             }.onSuccess { onBack() }.onFailure { error = "Couldn't save (storage problem). Nothing changed." }
         }
@@ -352,7 +387,36 @@ fun ModeEditScreen(container: AppContainer, modeId: Long?, onBack: () -> Unit) {
                     removePhoto = true
                     if (look.backdrop == Backdrop.Photo) look = look.copy(backdrop = Backdrop.Tinted)
                 },
+                hasAlbum = albumTree != null || albumPicks.isNotEmpty() || (!removeAlbum && original?.let { container.looks.hasAlbum(it.id) } == true),
+                albumNote = when {
+                    albumTree != null -> "Album folder picked. New photos you add to it show up too."
+                    albumPicks.isNotEmpty() -> "${albumPicks.size} photos picked."
+                    else -> null
+                },
+                onPickAlbum = { albumChoice = true },
+                onRemoveAlbum = {
+                    albumTree = null
+                    albumPicks = emptyList()
+                    removeAlbum = true
+                    if (look.backdrop == Backdrop.Album) look = look.copy(backdrop = Backdrop.Tinted)
+                },
             )
+            if (albumChoice) {
+                AlertDialog(
+                    onDismissRequest = { albumChoice = false },
+                    title = { Text("Pick an album") },
+                    text = { Text("Pick a folder to use a whole album (in Samsung Gallery each album is a folder, like Pictures or DCIM/Camera), or pick up to ${dev.landen.env.looks.ModeLooksStore.MAX_ALBUM} photos one by one.") },
+                    confirmButton = {
+                        TextButton(onClick = { albumChoice = false; runCatching { folderPicker.launch(null) } }) { Text("Pick a folder") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            albumChoice = false
+                            runCatching { photosPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                        }) { Text("Pick photos") }
+                    },
+                )
+            }
 
             if (!isDefault) {
                 Heading("Priority: $priority")
@@ -530,6 +594,10 @@ private fun LookSection(
     onLook: (ModeLook) -> Unit,
     onPickPhoto: () -> Unit,
     onRemovePhoto: () -> Unit,
+    hasAlbum: Boolean = false,
+    albumNote: String? = null,
+    onPickAlbum: () -> Unit = {},
+    onRemoveAlbum: () -> Unit = {},
 ) {
     Heading("Look on Home")
     Text("Home always shows your wallpaper, or a picture you pick. The color choices tint the space around the other rooms.", style = MaterialTheme.typography.bodySmall)
@@ -538,7 +606,13 @@ private fun LookSection(
         Backdrop.entries.forEach { b ->
             FilterChip(
                 selected = look.backdrop == b,
-                onClick = { if (b == Backdrop.Photo && !hasPhoto) onPickPhoto() else onLook(look.copy(backdrop = b)) },
+                onClick = {
+                    when {
+                        b == Backdrop.Photo && !hasPhoto -> onPickPhoto()
+                        b == Backdrop.Album && !hasAlbum -> onPickAlbum()
+                        else -> onLook(look.copy(backdrop = b))
+                    }
+                },
                 label = { Text(b.title) },
             )
         }
@@ -548,6 +622,25 @@ private fun LookSection(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onPickPhoto) { Text(if (hasPhoto) "Change picture" else "Pick a picture") }
             if (hasPhoto) TextButton(onClick = onRemovePhoto) { Text("Remove picture") }
+        }
+    }
+    if (look.backdrop == Backdrop.Album || hasAlbum) {
+        albumNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onPickAlbum) { Text(if (hasAlbum) "Change album" else "Pick an album") }
+            if (hasAlbum) TextButton(onClick = onRemoveAlbum) { Text("Remove album") }
+        }
+        if (look.backdrop == Backdrop.Album) {
+            Text("Next photo", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                dev.landen.env.looks.ModeLook.ALBUM_EVERY.forEach { m ->
+                    FilterChip(
+                        selected = look.albumEvery == m,
+                        onClick = { onLook(look.copy(albumEvery = m)) },
+                        label = { Text(when (m) { 0 -> "Each visit"; 1 -> "1 min"; 60 -> "1 hour"; else -> "$m min" }) },
+                    )
+                }
+            }
         }
     }
     // Small preview of the shade.

@@ -12,6 +12,7 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -166,10 +167,36 @@ class MainActivity : ComponentActivity() {
             val fastAnimations by container.extras.fastAnimations.collectAsStateWithLifecycle()
             val look = looks[active.mode.id] ?: ModeLook()
             val maxPx = remember { resources.displayMetrics.let { maxOf(it.widthPixels, it.heightPixels) } }
-            val photo by produceState<ImageBitmap?>(null, active.mode.id, photoVersion, look.backdrop) {
-                value = if (look.backdrop == Backdrop.Photo) {
-                    withContext(Dispatchers.IO) { container.looks.loadPhoto(active.mode.id, maxPx)?.asImageBitmap() }
-                } else null
+            // Bumped each time you float back to Home (an album set to "each visit" moves on then).
+            var homeVisits by remember { mutableIntStateOf(0) }
+            val photo by produceState<ImageBitmap?>(null, active.mode.id, photoVersion, look.backdrop, look.albumEvery) {
+                when (look.backdrop) {
+                    Backdrop.Photo -> value = withContext(Dispatchers.IO) { container.looks.loadPhoto(active.mode.id, maxPx)?.asImageBitmap() }
+                    Backdrop.Album -> {
+                        val photos = withContext(Dispatchers.IO) { container.looks.albumPhotos(active.mode.id) }
+                        if (photos.isEmpty()) { value = null; return@produceState }
+                        suspend fun show(i: Int) {
+                            val p = photos[((i % photos.size) + photos.size) % photos.size]
+                            withContext(Dispatchers.IO) { container.looks.loadUri(p, maxPx)?.asImageBitmap() }?.let { value = it }
+                        }
+                        val every = look.albumEvery
+                        // Only while you can see it: no photo work with the screen off or another app open.
+                        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                            if (every <= 0) {
+                                val start = (Math.random() * photos.size).toInt()
+                                snapshotFlow { homeVisits }.collect { v -> show(start + v) }
+                            } else {
+                                val period = every * 60_000L
+                                while (true) {
+                                    val now = System.currentTimeMillis()
+                                    show((now / period).toInt())
+                                    delay(period - now % period)
+                                }
+                            }
+                        }
+                    }
+                    else -> value = null
+                }
             }
             // Shizuku extras (grayscale, quiet status bar, animation speed) follow the mode. No-op unless set up.
             LaunchedEffect(active.mode.id, look, safeMode, fastAnimations) {
@@ -209,7 +236,7 @@ class MainActivity : ComponentActivity() {
                             if (room == Room.Feedback && screen != Screen.Feedback) feedbackFrom = screen
                             screen = Screen.of(room)
                         }
-                        if (room == Room.Home) homeArrivals++
+                        if (room == Room.Home) { homeArrivals++; homeVisits++ }
                         // M14: To-do and Home pull Google Tasks (at most every 5 minutes, only when connected).
                         if (room == Room.Todo || room == Room.Home) container.tasksSync.refresh()
                     }

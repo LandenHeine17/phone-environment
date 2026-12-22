@@ -35,18 +35,21 @@ import androidx.compose.ui.platform.LocalContext
  */
 @Composable
 fun HomeBackdrop(look: ModeLook, photo: ImageBitmap?, modifier: Modifier = Modifier) {
-    val light = rememberWallpaperIsLight(usingPhoto = look.backdrop == Backdrop.Photo && photo != null)
+    val light = rememberWallpaperIsLight(usingPhoto = look.showsPicture && photo != null)
     val dim by animateFloatAsState(look.dim.coerceIn(0f, 0.85f), tween(600), label = "dim")
     val edge by animateFloatAsState(if (light) 0.55f else 0.35f, tween(600), label = "edge")
     Box(modifier.fillMaxSize()) {
-        if (look.backdrop == Backdrop.Photo && photo != null) {
-            Image(
-                bitmap = photo,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                colorFilter = if (look.grayscale) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null,
-                modifier = Modifier.fillMaxSize(),
-            )
+        if (look.showsPicture && photo != null) {
+            // An album's next photo fades in over the last one.
+            androidx.compose.animation.Crossfade(targetState = photo, animationSpec = tween(1200), label = "photo") { p ->
+                Image(
+                    bitmap = p,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    colorFilter = if (look.grayscale) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim * 0.55f)))
         Box(

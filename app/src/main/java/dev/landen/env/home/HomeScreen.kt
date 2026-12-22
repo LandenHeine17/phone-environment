@@ -136,7 +136,7 @@ fun HomeScreen(
         alpha = 1f - left.coerceIn(0f, 1f) * 0.6f
     }
 
-    val light = dev.landen.env.looks.rememberWallpaperIsLight(usingPhoto = look.backdrop == dev.landen.env.looks.Backdrop.Photo && photo != null)
+    val light = dev.landen.env.looks.rememberWallpaperIsLight(usingPhoto = look.showsPicture && photo != null)
     androidx.compose.runtime.CompositionLocalProvider(LocalWallpaperLight provides light) {
     Box(Modifier.fillMaxSize()) {
         if (showBackdrop) HomeBackdrop(look = look, photo = photo)

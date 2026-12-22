@@ -531,7 +531,7 @@ private fun LookSection(
     onRemovePhoto: () -> Unit,
 ) {
     Heading("Look on Home")
-    Text("What's behind Home while this mode is on.", style = MaterialTheme.typography.bodySmall)
+    Text("Home always shows your wallpaper, or a picture you pick. The color choices tint the space around the other rooms.", style = MaterialTheme.typography.bodySmall)
     Spacer(Modifier.height(8.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Backdrop.entries.forEach { b ->

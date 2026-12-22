@@ -87,7 +87,7 @@ fun HomeScreen(
     onOpenFeedback: () -> Unit = {},
     look: ModeLook = ModeLook(),
     photo: ImageBitmap? = null,
-    /** On the plane (M10) the backdrop is drawn once behind every room, so Home leaves it out. */
+    /** Your picture behind Home (the wallpaper shows through, or the mode's photo), with a light shade. */
     showBackdrop: Boolean = true,
     /** M12: questions waiting in Review (top left of To-do on the plane). */
     reviewCount: Int = 0,
@@ -118,7 +118,7 @@ fun HomeScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        if (showBackdrop) HomeBackdrop(look = look, accent = accent, photo = photo)
+        if (showBackdrop) HomeBackdrop(look = look, photo = photo)
         // Swipes between rooms belong to the plane (M10); long-press empty space still opens settings.
         Box(
             Modifier

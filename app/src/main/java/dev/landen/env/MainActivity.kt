@@ -237,7 +237,7 @@ class MainActivity : ComponentActivity() {
                     HomePlane(
                         camera = camera,
                         accent = Color(active.mode.accent),
-                        background = { Field(camera, look = look, accent = Color(active.mode.accent), style = fieldStyle, photo = photo) },
+                        background = { Field(camera, look = look, accent = Color(active.mode.accent), style = fieldStyle) },
                         overlay = { PlaneChrome(camera, accent = Color(active.mode.accent)) },
                     ) { room ->
                         val home = { screen = Screen.Home }
@@ -269,7 +269,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenFeedback = { openFeedback(Screen.Home) },
                                 look = look,
                                 photo = photo,
-                                showBackdrop = false,
+                                showBackdrop = true,
                                 reviewCount = reviewCount,
                                 onOpenReview = { screen = Screen.Review },
                                 autoAdded = lastAuto?.takeIf { it.id != hiddenAuto }?.let { "Added ${it.title} to ${it.calendar}" },

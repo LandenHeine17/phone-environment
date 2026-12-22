@@ -15,10 +15,10 @@ import java.io.File
 
 /** What sits behind Home while a mode is on. */
 enum class Backdrop(val title: String, val blurb: String) {
-    Wallpaper("Wallpaper", "Your phone's wallpaper with a light shade"),
-    Tinted("Tinted", "Your wallpaper with the mode's color washed over it"),
-    Gradient("Color", "A deep gradient in the mode's color"),
-    Photo("Photo", "A picture you pick"),
+    Wallpaper("Wallpaper", "Your wallpaper on Home, dark space around the other rooms"),
+    Tinted("Tinted", "Your wallpaper on Home, space tinted with the mode's color"),
+    Gradient("Color", "Your wallpaper on Home, space glowing in the mode's color"),
+    Photo("Photo", "A picture you pick, on Home only"),
 }
 
 /**

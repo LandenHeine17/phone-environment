@@ -30,9 +30,10 @@ class EnvApp : Application(), Configuration.Provider {
         runCatching {
             if (getSharedPreferences("env_settings", MODE_PRIVATE).getBoolean("feed_handle", false)) container.edgeHandle.sync()
         }
-        // Voice launch: watch for two wrist twists while the screen is on (on unless turned off).
+        // Voice launch and shake commands: watch for twists and shakes while the screen is on (on unless turned off).
         runCatching {
-            if (getSharedPreferences("env_settings", MODE_PRIVATE).getBoolean("voice_twist", true)) container.twist.sync()
+            val prefs = getSharedPreferences("env_settings", MODE_PRIVATE)
+            if (prefs.getBoolean("voice_twist", true) || prefs.getBoolean("voice_shake", true)) container.twist.sync()
         }
     }
 

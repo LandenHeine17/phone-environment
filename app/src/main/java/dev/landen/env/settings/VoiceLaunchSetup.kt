@@ -134,7 +134,7 @@ internal fun VoiceLaunchSection(container: AppContainer, settings: EnvSettings, 
     }
 }
 
-private fun ago(t: Long): String {
+internal fun ago(t: Long): String {
     val s = (System.currentTimeMillis() - t) / 1000
     return when {
         s < 60 -> "just now"

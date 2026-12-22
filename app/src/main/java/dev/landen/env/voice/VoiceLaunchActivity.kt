@@ -14,7 +14,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
@@ -31,11 +30,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -50,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -60,7 +55,6 @@ import androidx.lifecycle.lifecycleScope
 import dev.landen.env.EnvApp
 import dev.landen.env.MainActivity
 import dev.landen.env.core.theme.EnvTheme
-import dev.landen.env.core.ui.EnvIcons
 import dev.landen.env.home.AppEntry
 import dev.landen.env.home.AppIcon
 import dev.landen.env.home.LocalIconCache
@@ -111,7 +105,7 @@ class VoiceLaunchActivity : ComponentActivity() {
         )
         // Starts loading the app list now if the process just woke up.
         container.apps
-        input = VoiceInput(this, object : VoiceInput.Events {
+        input = VoiceInput(this, events = object : VoiceInput.Events {
             override fun onListening() {
                 val u = ui
                 if (u !is Ui.Listening) ui = Ui.Listening()
@@ -358,26 +352,6 @@ class VoiceLaunchActivity : ComponentActivity() {
                         if (i == 0) Button(onClick = action) { Text(label) } else OutlinedButton(onClick = action) { Text(label) }
                     }
                 }
-            }
-        }
-    }
-
-    @Composable
-    private fun MicDot(active: Boolean, level: Float) {
-        val grow by animateFloatAsState(if (active) 1f + level * 0.35f else 1f, tween(120), label = "mic")
-        Box(contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .size(72.dp)
-                    .scale(grow)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = if (active) 0.25f else 0.12f)),
-            )
-            Box(
-                Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(EnvIcons.Mic, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(28.dp))
             }
         }
     }

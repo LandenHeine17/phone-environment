@@ -13,7 +13,12 @@ import java.util.Locale
  * to the regular recognizer once if the on-device language pack isn't there). Gives back every
  * guess the recognizer has, best first, so the matcher can pick the right app. Main thread only.
  */
-class VoiceInput(private val context: Context, private val events: Events) {
+class VoiceInput(
+    private val context: Context,
+    /** Shake commands: whole sentences, with a little more time to think mid-sentence. */
+    private val sentences: Boolean = false,
+    private val events: Events,
+) {
 
     interface Events {
         fun onListening()
@@ -56,14 +61,17 @@ class VoiceInput(private val context: Context, private val events: Events) {
     }
 
     private fun intent(): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+        putExtra(
+            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+            if (sentences) RecognizerIntent.LANGUAGE_MODEL_FREE_FORM else RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH,
+        )
         putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
         // App names are short: stop soon after you stop talking.
-        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
-        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
+        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, if (sentences) 1_600L else 900L)
+        putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, if (sentences) 1_200L else 700L)
         if (hints.isNotEmpty()) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(hints.take(200)))
     }
 

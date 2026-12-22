@@ -95,6 +95,11 @@ data class EnvSettings(
     val voiceTwist: Boolean = true,
     /** 0 = low (twist harder), 1 = medium, 2 = high ([dev.landen.env.voice.TwistDetector.Sensitivity]). */
     val voiceTwistSensitivity: Int = 1,
+    // --- Shake commands ---
+    /** Two quick chops (screen on) open the command screen: to-dos, calls, texts. */
+    val voiceShake: Boolean = true,
+    /** 0 = low (shake harder), 1 = medium, 2 = high ([dev.landen.env.voice.ShakeDetector.Sensitivity]). */
+    val voiceShakeSensitivity: Int = 1,
 )
 
 class SettingsStore(context: Context) {
@@ -148,6 +153,8 @@ class SettingsStore(context: Context) {
         ideasAlwaysAsk = prefs.getStringSet("ideas_always_ask", emptySet())!!.toSet(),
         voiceTwist = prefs.getBoolean("voice_twist", true),
         voiceTwistSensitivity = prefs.getInt("voice_twist_sensitivity", 1).coerceIn(0, 2),
+        voiceShake = prefs.getBoolean("voice_shake", true),
+        voiceShakeSensitivity = prefs.getInt("voice_shake_sensitivity", 1).coerceIn(0, 2),
     )
 
     fun update(block: (EnvSettings) -> EnvSettings) {
@@ -214,6 +221,8 @@ class SettingsStore(context: Context) {
             putStringSet("ideas_always_ask", s.ideasAlwaysAsk)
             putBoolean("voice_twist", s.voiceTwist)
             putInt("voice_twist_sensitivity", s.voiceTwistSensitivity)
+            putBoolean("voice_shake", s.voiceShake)
+            putInt("voice_shake_sensitivity", s.voiceShakeSensitivity)
         }
     }
 }

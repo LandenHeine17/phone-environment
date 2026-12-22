@@ -31,6 +31,13 @@
          (Android stops motion readings to background apps otherwise). One quiet, hideable notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Shake commands. Contacts turn a name into a number and are read only when you use a command;
+         nothing is copied or sent anywhere. Calls and texts always wait for your tap on a screen that
+         shows who and what; without these two permissions they open in the Phone or Messages app instead. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <!-- M9 Private Space: lets the default Home app list Private Space apps while it's unlocked. -->
     <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES" />
     <!-- M9 Shizuku extras (optional): only granted if you set it up through Shizuku or adb. Used for
@@ -126,14 +133,27 @@
             </intent-filter>
         </activity>
 
-        <!-- Voice launch: keeps the app counted as running so twists keep registering. Does no work itself. -->
+        <!-- Shake commands: chop twice, say a to-do, a call or a text. Not exported: only Phone Env opens it,
+             so no other app can put words in it. Shows over the lock screen; acting needs an unlock. -->
+        <activity
+            android:name=".voice.CommandActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Env.Overlay"
+            android:taskAffinity="dev.landen.env.command"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale" />
+
+        <!-- Voice launch and shake commands: keeps the app counted as running so twists and shakes keep registering. Does no work itself. -->
         <service
             android:name=".voice.TwistService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Reads the gyroscope while the screen is on to detect a double wrist twist that opens voice app launch." />
+                android:value="Reads the motion sensors while the screen is on to detect a double wrist twist that opens voice app launch and a double chop that opens voice commands." />
         </service>
 
         <!-- M12: "Share to Phone Env" (Outlook, a browser, a PDF viewer). Shared text only ever makes Review cards. -->

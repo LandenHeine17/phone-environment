@@ -67,8 +67,8 @@ import java.util.Locale
 
 /**
  * Home: clock, the mode chip, banners, cards, pinned apps and the search bar.
- * Gestures: swipe up = Search, swipe down = Feed, swipe right = To-do, swipe left = Feedback,
- * long-press empty space = settings. The gear (top right) also opens settings.
+ * Home sits in the middle of the plane: drag down for the Feed, up for Search, right for To-do,
+ * left for Feedback. Long-press empty space = settings. The gear (top right) also opens settings.
  */
 @Composable
 fun HomeScreen(
@@ -87,6 +87,8 @@ fun HomeScreen(
     onOpenFeedback: () -> Unit = {},
     look: ModeLook = ModeLook(),
     photo: ImageBitmap? = null,
+    /** On the plane (M10) the backdrop is drawn once behind every room, so Home leaves it out. */
+    showBackdrop: Boolean = true,
 ) {
     val openSettings by rememberUpdatedState(onOpenSettings)
     val haptics = rememberHaptics()
@@ -109,17 +111,12 @@ fun HomeScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        HomeBackdrop(look = look, accent = accent, photo = photo)
+        if (showBackdrop) HomeBackdrop(look = look, accent = accent, photo = photo)
+        // Swipes between rooms belong to the plane (M10); long-press empty space still opens settings.
         Box(
             Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) { detectTapGestures(onLongPress = { haptics.longPress(); openSettings() }) }
-                .swipeGestures(
-                    onSwipeUp = onOpenSearch,
-                    onSwipeDown = onOpenFeed,
-                    onSwipeLeft = { haptics.tick(); onOpenFeedback() },
-                    onSwipeRight = onOpenTodo,
-                )
                 .safeDrawingPadding()
                 .padding(horizontal = 20.dp),
         ) {

@@ -8,6 +8,20 @@ import android.service.notification.NotificationListenerService
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import dev.landen.env.core.ui.rememberHaptics
+import dev.landen.env.looks.HomeBackdrop
+import dev.landen.env.plane.HomePlane
+import dev.landen.env.plane.PlaneMap
+import dev.landen.env.plane.Room
+import dev.landen.env.plane.rememberPlaneCamera
+import dev.landen.env.review.ReviewScreen
+import kotlinx.coroutines.CancellationException
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -115,6 +129,8 @@ class MainActivity : ComponentActivity() {
     /** The screen you were on when you opened Feedback, saved with each note. */
     private var feedbackFrom by mutableStateOf(Screen.Home)
     private var system by mutableStateOf(SystemState())
+    /** Bumped by a Home press, so the camera flies back even if `screen` already says Home. */
+    private var flyHome by mutableIntStateOf(0)
 
     private val bannerPrefs by lazy { getSharedPreferences("home_banners", MODE_PRIVATE) }
     private var batteryBannerDismissed by mutableStateOf(false)
@@ -167,19 +183,48 @@ class MainActivity : ComponentActivity() {
                     val rules by remember { container.modeRepository.observeRules().catch { emit(emptyList()) } }
                         .collectAsStateWithLifecycle(emptyList())
 
-                    BackHandler(enabled = true) {
-                        if (screen != Screen.Home) screen = screen.parent
-                        // On Home: do nothing, like a normal launcher.
+                    val camera = rememberPlaneCamera()
+                    val haptics = rememberHaptics()
+                    camera.onHalfway = { haptics.tick() }
+                    camera.onSettle = { room ->
+                        // The camera committed to a room (a drag, Back, or a fly-to). Sheets stay as they are.
+                        if (screen.room != null) {
+                            if (room == Room.Feedback && screen != Screen.Feedback) feedbackFrom = screen
+                            screen = Screen.of(room)
+                        }
+                    }
+                    // A card, a notification, a sheet's Back or Settings → To-do moves the camera to that room.
+                    val targetRoom = screen.room
+                    LaunchedEffect(targetRoom) {
+                        if (targetRoom != null && targetRoom != camera.settled) camera.flyTo(targetRoom)
+                    }
+                    // Home press (or swipe-home) while already here: fly back to Home from anywhere.
+                    LaunchedEffect(flyHome) { if (flyHome > 0) camera.flyTo(Room.Home) }
+
+                    // Back on a sheet goes up one level; on Home it does nothing, like a normal launcher.
+                    BackHandler(enabled = screen.room == null) { screen = screen.parent }
+                    BackHandler(enabled = screen == Screen.Home) { }
+                    // Back in a room moves the camera one room toward Home. With predictive back the camera
+                    // leans with your thumb, so you can peek and cancel.
+                    PredictiveBackHandler(enabled = screen.room != null && screen != Screen.Home) { progress ->
+                        val target = PlaneMap.backTarget(camera.settled, camera.cameFrom) ?: Room.Home
+                        try {
+                            progress.collect { e -> camera.peek(target, e.progress) }
+                            screen = Screen.of(target)
+                            camera.flyTo(target)
+                        } catch (e: CancellationException) {
+                            camera.cancelPeek()
+                            throw e
+                        }
                     }
 
-                    AnimatedContent(
-                        targetState = screen,
-                        transitionSpec = { transitionFor(initialState, targetState) },
-                        label = "screens",
-                    ) { current ->
-                        val back = { screen = current.parent }
-                        when (current) {
-                            Screen.Home -> HomeScreen(
+                    HomePlane(
+                        camera = camera,
+                        background = { HomeBackdrop(look = look, accent = Color(active.mode.accent), photo = photo) },
+                    ) { room ->
+                        val home = { screen = Screen.Home }
+                        when (room) {
+                            Room.Home -> HomeScreen(
                                 state = state,
                                 banners = banners(update, settings, system, safeMode, dbReset, dbDown, rules),
                                 cards = {
@@ -206,8 +251,9 @@ class MainActivity : ComponentActivity() {
                                 onOpenFeedback = { openFeedback(Screen.Home) },
                                 look = look,
                                 photo = photo,
+                                showBackdrop = false,
                             )
-                            Screen.Search -> SearchScreen(
+                            Room.Search -> SearchScreen(
                                 state = state,
                                 onQueryChange = viewModel::setQuery,
                                 onLaunch = { key ->
@@ -218,12 +264,13 @@ class MainActivity : ComponentActivity() {
                                 onAppInfo = container.apps::openAppInfo,
                                 onShortcut = { shortcut -> onSearchShortcut(shortcut) },
                                 privateLocked = privateSpace.exists && privateSpace.locked && settings.showPrivateSpace,
+                                active = camera.settled == Room.Search && screen == Screen.Search,
                             )
-                            Screen.Feed -> {
+                            Room.Feed -> {
                                 LaunchedEffect(Unit) { container.gmail.refresh() }
                                 FeedScreen(
                                     viewModel = feedViewModel,
-                                    onClose = back,
+                                    onClose = home,
                                     onOpenDismissed = { screen = Screen.Dismissed },
                                     onOpenLearned = { screen = Screen.Learned },
                                     onOpenAccessSettings = { screen = Screen.Setup },
@@ -232,27 +279,47 @@ class MainActivity : ComponentActivity() {
                                     onFixGmail = { screen = Screen.Setup },
                                 )
                             }
-                            Screen.Todo -> TodoScreen(viewModel = todoViewModel, onClose = back, onOpenFeedback = { openFeedback(Screen.Todo) })
-                            Screen.Feedback -> FeedbackScreen(container, fromScreen = feedbackFrom.title, onBack = back)
-                            Screen.Dismissed -> DismissedScreen(container, onBack = back)
-                            Screen.Learned -> dev.landen.env.settings.LearnedScreen(container, onBack = back)
-                            Screen.Setup -> SetupScreen(container, onBack = back, onOpenCardSettings = { screen = Screen.CardSettings })
-                            Screen.FeedSettings -> FeedSettingsScreen(container, onBack = back)
-                            Screen.CardSettings -> CardSettingsScreen(container, onBack = back)
-                            Screen.Developer -> DeveloperScreen(
-                                container,
-                                onBack = back,
-                                onOpenRawLog = { screen = Screen.RawLog },
-                                onOpenInjector = { screen = Screen.Injector },
-                            )
-                            Screen.RawLog -> RawLogScreen(container, onBack = back)
-                            Screen.Injector -> InjectorScreen(container, onBack = back)
-                            Screen.Modes -> ModesScreen(container, onBack = back, onEdit = { id ->
-                                editingModeId = id
-                                screen = Screen.ModeEdit
+                            Room.Todo -> TodoScreen(viewModel = todoViewModel, onClose = home, onOpenFeedback = { openFeedback(Screen.Todo) })
+                            Room.Feedback -> FeedbackScreen(container, fromScreen = feedbackFrom.title, onBack = home)
+                            Room.Review -> ReviewScreen(onBack = {
+                                screen = Screen.of(PlaneMap.backTarget(Room.Review, camera.cameFrom) ?: Room.Home)
                             })
-                            Screen.ModeEdit -> ModeEditScreen(container, editingModeId, onBack = back)
-                            Screen.Backup -> BackupScreen(container, onBack = back)
+                        }
+                    }
+
+                    // Settings, Setup, Modes and the other deep screens open as sheets over whatever room you're in.
+                    AnimatedContent(
+                        targetState = screen.takeIf { it.room == null },
+                        transitionSpec = { sheetTransition(initialState, targetState) },
+                        label = "sheets",
+                    ) { current ->
+                        if (current != null) {
+                            // Touches stop at the sheet, so a drag here never moves the camera underneath.
+                            Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
+                                val back = { screen = current.parent }
+                                when (current) {
+                                    Screen.Dismissed -> DismissedScreen(container, onBack = back)
+                                    Screen.Learned -> dev.landen.env.settings.LearnedScreen(container, onBack = back)
+                                    Screen.Setup -> SetupScreen(container, onBack = back, onOpenCardSettings = { screen = Screen.CardSettings })
+                                    Screen.FeedSettings -> FeedSettingsScreen(container, onBack = back)
+                                    Screen.CardSettings -> CardSettingsScreen(container, onBack = back)
+                                    Screen.Developer -> DeveloperScreen(
+                                        container,
+                                        onBack = back,
+                                        onOpenRawLog = { screen = Screen.RawLog },
+                                        onOpenInjector = { screen = Screen.Injector },
+                                    )
+                                    Screen.RawLog -> RawLogScreen(container, onBack = back)
+                                    Screen.Injector -> InjectorScreen(container, onBack = back)
+                                    Screen.Modes -> ModesScreen(container, onBack = back, onEdit = { id ->
+                                        editingModeId = id
+                                        screen = Screen.ModeEdit
+                                    })
+                                    Screen.ModeEdit -> ModeEditScreen(container, editingModeId, onBack = back)
+                                    Screen.Backup -> BackupScreen(container, onBack = back)
+                                    else -> Unit
+                                }
+                            }
                         }
                     }
 
@@ -309,6 +376,7 @@ class MainActivity : ComponentActivity() {
         // Pressing Home (or swiping home) while already here returns to Home.
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             screen = Screen.Home
+            flyHome++
             settingsOpen = false
             modePickerOpen = false
         }
@@ -514,18 +582,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun transitionFor(from: Screen, to: Screen): ContentTransform {
+/** Sheets slide up a little and fade in over the plane, and back down when they close. */
+private fun sheetTransition(from: Screen?, to: Screen?): ContentTransform {
     val duration = 220
     val spec = tween<androidx.compose.ui.unit.IntOffset>(duration)
     return when {
-        to == Screen.Search -> slideInVertically(spec) { it } + fadeIn() togetherWith fadeOut(tween(duration))
-        from == Screen.Search -> fadeIn(tween(duration)) togetherWith slideOutVertically(spec) { it } + fadeOut()
-        to == Screen.Feed && from == Screen.Home -> slideInVertically(spec) { -it } + fadeIn() togetherWith fadeOut(tween(duration))
-        from == Screen.Feed && to == Screen.Home -> fadeIn(tween(duration)) togetherWith slideOutVertically(spec) { -it } + fadeOut()
-        to == Screen.Todo && from == Screen.Home -> slideInHorizontally(spec) { -it } + fadeIn() togetherWith fadeOut(tween(duration))
-        from == Screen.Todo && to == Screen.Home -> fadeIn(tween(duration)) togetherWith slideOutHorizontally(spec) { -it } + fadeOut()
-        to == Screen.Feedback -> slideInHorizontally(spec) { it } + fadeIn() togetherWith fadeOut(tween(duration))
-        from == Screen.Feedback -> fadeIn(tween(duration)) togetherWith slideOutHorizontally(spec) { it } + fadeOut()
+        from == null -> slideInVertically(spec) { it / 8 } + fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))
+        to == null -> fadeIn(tween(duration)) togetherWith slideOutVertically(spec) { it / 8 } + fadeOut(tween(duration))
         else -> fadeIn(tween(duration)) togetherWith fadeOut(tween(duration))
     }
 }

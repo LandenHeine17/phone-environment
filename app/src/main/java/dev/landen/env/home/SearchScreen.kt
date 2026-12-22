@@ -47,12 +47,21 @@ fun SearchScreen(
     onAppInfo: (String) -> Unit,
     onShortcut: (SearchShortcut) -> Unit = {},
     privateLocked: Boolean = false,
+    /** On the plane, Search is built while you drag toward it; the keyboard only opens once you've arrived. */
+    active: Boolean = true,
 ) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
 
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(active) {
+        if (active) {
+            runCatching { focus.requestFocus() }
+        } else {
+            keyboard?.hide()
+            onQueryChange("")
+        }
+    }
     DisposableEffect(Unit) {
         onDispose {
             keyboard?.hide()

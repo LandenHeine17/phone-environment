@@ -88,7 +88,7 @@ private val Overdue = Color(0xFFFF8A80)
 /**
  * To-do: Suggested (keep or drop), Active by due date and Done folded away, with the quick-add
  * box pinned to the bottom where your thumb is. Tap a to-do for details and where it came from.
- * Swipe left to go back Home.
+ * Drag left (or Back) to go back Home.
  */
 @Composable
 fun TodoScreen(viewModel: TodoViewModel, onClose: () -> Unit, onOpenFeedback: () -> Unit = {}) {
@@ -119,7 +119,7 @@ fun TodoScreen(viewModel: TodoViewModel, onClose: () -> Unit, onOpenFeedback: ()
     EnvPanel(
         title = "To-do",
         onBack = onClose,
-        modifier = Modifier.swipeGestures(onSwipeLeft = onClose).imePadding(),
+        modifier = Modifier.imePadding(),
         subtitle = subtitle,
         actions = {
             Box {

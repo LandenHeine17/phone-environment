@@ -199,7 +199,8 @@ calendar for calendar keyword rules. Home shows a banner if one is missing.
 
 Setup → **Voice launch**. Allow the microphone, then:
 
-- **Two wrist twists:** on by default. The gyroscope is only read while the screen is on. "How hard
+- **Two wrist twists:** on by default. Twist out and back twice, quickly, then hold still for a moment
+  (since build 55 a third swing, same-way flicks, fidgeting, walking and bumps don't count). The gyroscope is only read while the screen is on. "How hard
   to twist" picks Firm, Normal or Light. Twists work over other apps and on the lock screen; not
   during calls. A quiet "Voice launch" notification keeps it running (Android pauses motion readings
   for apps in the background otherwise). Long-press it → turn off to hide it; twists keep working.

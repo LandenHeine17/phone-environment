@@ -103,7 +103,7 @@ internal fun VoiceLaunchSection(container: AppContainer, settings: EnvSettings, 
                 }
             }
             Text(
-                "If it opens by accident, pick Firm. If your twists don't register, pick Light." +
+                "Twist out and back twice, quickly, then hold still for a moment. If it still opens by accident, pick Firm. If your twists don't register, pick Light." +
                     (if (lastTwist > 0) " Last twist: ${ago(lastTwist)}." else ""),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

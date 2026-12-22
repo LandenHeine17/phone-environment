@@ -102,6 +102,26 @@
             android:windowSoftInputMode="adjustResize"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale" />
 
+        <!-- Voice launch: say an app and it opens. Two wrist twists open it (screen on), and it's its own
+             entry in the app list so Samsung's side key (double press → Open app) can point at it.
+             Shows over the lock screen; the app you name opens only after you unlock. -->
+        <activity
+            android:name=".voice.VoiceLaunchActivity"
+            android:exported="true"
+            android:label="@string/voice_label"
+            android:icon="@mipmap/ic_launcher"
+            android:theme="@style/Theme.Env.Overlay"
+            android:taskAffinity="dev.landen.env.voice"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- M12: "Share to Phone Env" (Outlook, a browser, a PDF viewer). Shared text only ever makes Review cards. -->
         <activity
             android:name=".share.ShareActivity"

@@ -22,6 +22,8 @@ class EnvNotificationListener : NotificationListenerService() {
         val c = container
         // M9: the optional edge handle lives as long as the listener keeps the app running.
         runCatching { c.edgeHandle.sync() }
+        // Voice launch: the twist watcher lives as long as the listener keeps the app running too.
+        runCatching { c.twist.sync() }
         c.health.lastConnected = System.currentTimeMillis()
         c.health.everGranted = true
         c.listener = this

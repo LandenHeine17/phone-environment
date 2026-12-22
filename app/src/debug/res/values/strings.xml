@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Env Dev</string>
+    <string name="voice_label">Dev voice launch</string>
 </resources>

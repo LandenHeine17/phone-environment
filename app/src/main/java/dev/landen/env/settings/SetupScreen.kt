@@ -178,6 +178,9 @@ fun SetupScreen(container: AppContainer, onBack: () -> Unit, onOpenCardSettings:
 
             FeedPanelSection(container, settings, overlay, snoozed, tick, onChanged = { tick++ })
 
+            SectionLabel("Voice launch")
+            VoiceLaunchSection(container, settings, tick)
+
             SectionLabel("Optional extras")
             Text(
                 "All off until you turn them on. If one stops working, Home keeps working without it.",

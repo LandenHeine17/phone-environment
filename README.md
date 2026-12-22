@@ -145,6 +145,10 @@ If Home is broken or crashing:
   can fold them into Noise instead). Tap a Review card to read the whole message. Feedback notes that
   are already in a GitHub issue step out of the list, so the next issue has only new ones. Backups
   are version 5 (older ones still restore).
+- **Voice launch:** twist your wrist twice with the screen on (or double-press the side key once
+  it's pointed at "Voice launch"), say an app's name, and it opens. It only opens when it's sure;
+  otherwise it says "Didn't catch that" and listens again (3 tries). Works over the lock screen:
+  it listens right away and the app opens after you unlock. Apps only for now.
 
 ## Where things are
 
@@ -186,6 +190,19 @@ calendar for calendar keyword rules. Home shows a banner if one is missing.
   isn't needed. Everything the app changes is put back when the mode ends, in safe mode, or from
   "Put every setting back".
 - **Private Space:** apps show in search marked Private and still need your lock.
+
+### Voice launch
+
+Setup → **Voice launch**. Allow the microphone, then:
+
+- **Two wrist twists:** on by default. The gyroscope is only read while the screen is on. "How hard
+  to twist" picks Firm, Normal or Light. Twists work over other apps as long as notification access
+  is on (that keeps Phone Env running); not during calls.
+- **Side key:** Settings → Advanced features → Side button → Double press → Open app → **Voice
+  launch** (not Phone Env, which opens Home).
+- Two apps with the same name (Google's and Samsung's Calendar): say "Google Calendar" or "Samsung
+  Calendar". A few nicknames work too ("insta", "texts", "yt music", "canvas").
+- Apps open the normal way, so Lock Party still sees and blocks them.
 
 ## Lock Party
 

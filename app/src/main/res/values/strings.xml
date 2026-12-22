@@ -2,4 +2,5 @@
     <string name="app_name">Phone Env</string>
     <string name="feed_tile_label">Feed</string>
     <string name="share_label">Phone Env</string>
+    <string name="voice_label">Voice launch</string>
 </resources>

@@ -90,6 +90,11 @@ data class EnvSettings(
     val ideasTodayNote: Boolean = false,
     /** School terms for repeating plans ([dev.landen.env.ideas.Repeats]); empty = UNL's 2026-2027 dates. */
     val ideasTerms: String = "",
+    // --- Voice launch ---
+    /** Two quick wrist twists (screen on) open the voice launcher. */
+    val voiceTwist: Boolean = true,
+    /** 0 = low (twist harder), 1 = medium, 2 = high ([dev.landen.env.voice.TwistDetector.Sensitivity]). */
+    val voiceTwistSensitivity: Int = 1,
 )
 
 class SettingsStore(context: Context) {
@@ -141,6 +146,8 @@ class SettingsStore(context: Context) {
         ideasTerms = prefs.getString("ideas_terms", "")!!,
         ideasAutoAdd = prefs.getBoolean("ideas_auto_add", false),
         ideasAlwaysAsk = prefs.getStringSet("ideas_always_ask", emptySet())!!.toSet(),
+        voiceTwist = prefs.getBoolean("voice_twist", true),
+        voiceTwistSensitivity = prefs.getInt("voice_twist_sensitivity", 1).coerceIn(0, 2),
     )
 
     fun update(block: (EnvSettings) -> EnvSettings) {
@@ -205,6 +212,8 @@ class SettingsStore(context: Context) {
             putString("ideas_terms", s.ideasTerms)
             putBoolean("ideas_auto_add", s.ideasAutoAdd)
             putStringSet("ideas_always_ask", s.ideasAlwaysAsk)
+            putBoolean("voice_twist", s.voiceTwist)
+            putInt("voice_twist_sensitivity", s.voiceTwistSensitivity)
         }
     }
 }

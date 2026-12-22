@@ -30,6 +30,10 @@ class EnvApp : Application(), Configuration.Provider {
         runCatching {
             if (getSharedPreferences("env_settings", MODE_PRIVATE).getBoolean("feed_handle", false)) container.edgeHandle.sync()
         }
+        // Voice launch: watch for two wrist twists while the screen is on (on unless turned off).
+        runCatching {
+            if (getSharedPreferences("env_settings", MODE_PRIVATE).getBoolean("voice_twist", true)) container.twist.sync()
+        }
     }
 
     // WorkManager starts on demand (not at app start), so it never slows Home down.

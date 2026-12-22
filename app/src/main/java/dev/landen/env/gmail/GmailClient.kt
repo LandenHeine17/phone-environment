@@ -31,7 +31,7 @@ import java.security.MessageDigest
 import kotlin.coroutines.resume
 
 /** One unread email, kept in memory only (never saved, never logged). */
-data class MailItem(val id: String, val from: String, val subject: String, val time: Long)
+data class MailItem(val id: String, val from: String, val subject: String, val time: Long, val snippet: String = "")
 
 data class GmailState(
     /** Turned on in Setup and signed in once. */
@@ -71,6 +71,10 @@ class GmailClient(context: Context, private val settings: SettingsStore, private
     private val _state = MutableStateFlow(GmailState(on = settings.current.gmailOn, email = settings.current.gmailEmail))
     val state: StateFlow<GmailState> = _state.asStateFlow()
 
+    /** M14: each unread email seen for the first time this run goes to calendar ideas (subject + Gmail's short preview). */
+    var onNewMail: (MailItem) -> Unit = {}
+    private val seen = HashSet<String>()
+
     private val request: AuthorizationRequest
         get() = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE))).build()
 
@@ -98,6 +102,7 @@ class GmailClient(context: Context, private val settings: SettingsStore, private
     }
 
     fun disconnect() {
+        seen.clear()
         settings.update { it.copy(gmailOn = false, gmailEmail = null) }
         _state.value = GmailState()
     }
@@ -136,13 +141,15 @@ class GmailClient(context: Context, private val settings: SettingsStore, private
                                 "subject" -> subject = h.optString("value")
                             }
                         }
-                        MailItem(id, from.ifBlank { "Unknown sender" }, subject.ifBlank { "(no subject)" }, m.optString("internalDate").toLongOrNull() ?: 0L)
+                        val snippet = android.text.Html.fromHtml(m.optString("snippet"), android.text.Html.FROM_HTML_MODE_LEGACY).toString()
+                        MailItem(id, from.ifBlank { "Unknown sender" }, subject.ifBlank { "(no subject)" }, m.optString("internalDate").toLongOrNull() ?: 0L, snippet)
                     }.getOrNull()
                 }
                 Triple(items, list.optInt("resultSizeEstimate", items.size), list.has("nextPageToken"))
             }
         }
         result.onSuccess { (items, estimate, more) ->
+            items.filter { seen.add(it.id) }.forEach { m -> runCatching { onNewMail(m) } }
             _state.update {
                 it.copy(loading = false, items = items, unread = maxOf(estimate, items.size), more = more, error = null, needsReconnect = false, updatedAt = System.currentTimeMillis())
             }

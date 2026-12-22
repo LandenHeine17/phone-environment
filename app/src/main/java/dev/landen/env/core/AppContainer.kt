@@ -38,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Everything the app shares, wired by hand. Everything is lazy: Home's startup path builds the
@@ -74,7 +75,28 @@ class AppContainer(context: Context) {
     val looks: ModeLooksStore by lazy { ModeLooksStore(appContext) }
     val extras: ShizukuExtras by lazy { ShizukuExtras(appContext, appScope) }
     val edgeHandle: EdgeHandle by lazy { EdgeHandle(appContext, settings, safeMode, appScope) }
-    val gmail: GmailClient by lazy { GmailClient(appContext, settings, appScope) }
+    val gmail: GmailClient by lazy {
+        GmailClient(appContext, settings, appScope).also { g ->
+            // M14: personal Gmail feeds calendar ideas too (same rules, same Review; codes are swapped out first).
+            g.onNewMail = { m -> appScope.launch { runCatching { ideas.consider(mailIdea(m)) } } }
+        }
+    }
+
+    private fun mailIdea(m: dev.landen.env.gmail.MailItem): dev.landen.env.ideas.IdeaInput {
+        val codes = dev.landen.env.notifications.model.CodeDetector.find(m.subject + "\n" + m.snippet).sortedByDescending { it.length }
+        fun clean(t: String) = codes.fold(t) { acc, c -> acc.replace(c, dev.landen.env.notifications.model.CodeDetector.PLACEHOLDER) }
+        return dev.landen.env.ideas.IdeaInput(
+            packageName = GmailClient.GMAIL_PACKAGE,
+            appLabel = "Gmail",
+            section = dev.landen.env.notifications.model.Section.Updates,
+            sender = m.from,
+            title = clean(m.subject),
+            text = clean(m.snippet),
+            postTime = m.time.takeIf { it > 0 } ?: System.currentTimeMillis(),
+            isConversation = false,
+            hadCode = codes.isNotEmpty(),
+        )
+    }
 
     // --- M2/M3: notifications ---
 

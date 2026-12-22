@@ -1,0 +1,145 @@
+package dev.landen.env.ideas
+
+import dev.landen.env.data.CalendarIdeaEntity
+import dev.landen.env.ideas.model.Accuracy
+import dev.landen.env.ideas.model.ModelPrompt
+import dev.landen.env.notifications.model.Section
+import dev.landen.env.todo.TodoRepository
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/**
+ * The AI check (.github/workflows/ai-check.yml). Skipped in normal test runs.
+ *
+ *  - AI_DUMP=path: writes every calendar sample as the exact prompt the phone sends the model.
+ *  - AI_OUTPUTS=path (+ AI_REPORT=path): reads what a real model answered and grades it the way
+ *    the phone would: the answer is checked by [ModelPrompt.parse], then runs through the same
+ *    calendar rules, dedupe and decision as on the phone. Times are graded against the samples'
+ *    own "at" (the right answer), not against the rules.
+ */
+class AiCheckTest {
+    private val zone = ZoneId.of(CalendarRules.ZONE)
+    private val now = LocalDateTime.of(2026, 12, 14, 15, 0).atZone(zone).toInstant().toEpochMilli()
+    private val rules = CalendarRules.DEFAULT
+
+    private class FakeCalendar(val events: List<ExistingEvent>) : CalendarAccess {
+        override fun canWrite() = true
+        override fun around(from: Long, to: Long) = events.filter { it.end >= from && it.begin <= to }
+        override fun add(calendar: String, title: String, start: Long, end: Long?, allDay: Boolean, location: String?, description: String?): WriteResult =
+            WriteResult.Added(1)
+        override fun updateLocation(eventId: Long, calendarName: String?, location: String) = false
+        override fun delete(eventId: Long) = false
+    }
+
+    private data class Row(val sample: CalendarSamples.Sample, val existing: List<ExistingEvent>)
+
+    private val rows: List<Row> by lazy {
+        val file = listOf("src/main/assets/calendar_samples.json", "app/src/main/assets/calendar_samples.json").map(::File).first { it.exists() }
+        val arr = JSONArray(file.readText())
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            val name = o.getString("name")
+            val input = IdeaInput(
+                packageName = o.getString("app"), appLabel = o.getString("label"),
+                section = Section.parse(o.optString("section")) ?: Section.Updates,
+                sender = o.optString("sender").ifEmpty { null }, title = o.optString("title").ifEmpty { null },
+                text = o.getString("text"), postTime = now, isConversation = o.optBoolean("conversation"),
+                isGroup = o.optBoolean("group"), isSelf = o.optBoolean("self"), hadCode = o.optBoolean("code"),
+                threadKey = "sample|$name",
+            )
+            val existing = o.optJSONArray("existing")?.let { a ->
+                (0 until a.length()).map { j ->
+                    val e = a.getJSONObject(j)
+                    val begin = LocalDateTime.parse(e.getString("at")).atZone(zone).toInstant().toEpochMilli()
+                    ExistingEvent(j + 100L, e.getString("title"), begin, begin + e.getInt("minutes") * 60_000L, false, e.optString("calendar"), null)
+                }
+            }.orEmpty()
+            Row(CalendarSamples.Sample(name, input, o.getJSONObject("expect")), existing)
+        }
+    }
+
+    @Test
+    fun dumpPrompts() {
+        val out = System.getenv("AI_DUMP")
+        assumeTrue("AI_DUMP not set", !out.isNullOrBlank())
+        val arr = JSONArray()
+        for (r in rows) {
+            arr.put(JSONObject().put("name", r.sample.name).put("system", ModelPrompt.SYSTEM).put("prompt", ModelPrompt.full(r.sample.input, zone)))
+        }
+        File(out!!).apply { parentFile?.mkdirs() }.writeText(arr.toString(2))
+        println("Wrote ${arr.length()} prompts to $out")
+    }
+
+    @Test
+    fun gradeOutputs() {
+        val path = System.getenv("AI_OUTPUTS")
+        assumeTrue("AI_OUTPUTS not set", !path.isNullOrBlank())
+        val outputs = JSONArray(File(path!!).readText()).let { a -> (0 until a.length()).associate { a.getJSONObject(it).let { o -> o.getString("name") to o } } }
+        val model = System.getenv("AI_MODEL_NAME") ?: "the model"
+
+        var answered = 0
+        var valid = 0
+        var statusRight = 0
+        var statusRules = 0
+        val lines = ArrayList<String>()
+        val ms = ArrayList<Long>()
+        val graded = Accuracy.graded(rows.map { it.sample })
+        val modelExt = ArrayList<Extraction?>()
+        val rulesExt = ArrayList<Extraction?>()
+        for (r in rows) {
+            val s = r.sample
+            val o = outputs[s.name]
+            val text = o?.optString("output")
+            if (o != null) { answered++; ms += o.optLong("ms") }
+            val fallback = RuleExtractor.extract(s.input, rules)
+            val parsed = ModelPrompt.parse(text, s.input, fallback)
+            if (parsed != null) valid++
+            // What the phone would do: the model's answer when it parses, the rules' guess when it doesn't.
+            val used = parsed ?: fallback
+            val expected = s.expect.optString("status", "none")
+            val gotModel = status(r, used)
+            val gotRules = status(r, fallback)
+            if (gotModel == expected) statusRight++
+            if (gotRules == expected) statusRules++
+            if (s in graded) { modelExt += used; rulesExt += fallback }
+            val mark = if (gotModel == expected) "ok" else "MISS"
+            lines += "| ${s.name} | $expected | $gotModel | ${if (parsed == null) "no (rules used)" else "yes"} | $mark | `${(text ?: "").replace("\n", " ").replace("|", "/").take(160)}` |"
+        }
+        val mScore = Accuracy.score(graded, modelExt, rules, truthTimes = true)
+        val rScore = Accuracy.score(graded, rulesExt, rules, truthTimes = true)
+        val avgMs = if (ms.isEmpty()) 0 else ms.sum() / ms.size
+        val report = buildString {
+            appendLine("## AI check: $model")
+            appendLine()
+            appendLine("- Answers that parsed as the app's JSON: **$valid of ${rows.size}**")
+            appendLine("- Right kind, title and time (graded samples, the plan's 80% bar): **${mScore.right} of ${mScore.total} (${mScore.percent}%)**, rules alone: ${rScore.right} of ${rScore.total} (${rScore.percent}%)")
+            appendLine("- Card landed where expected (Review, already there, skipped, nothing): **$statusRight of ${rows.size}**, rules alone: $statusRules of ${rows.size}")
+            appendLine("- Average time per message on this runner's CPU: $avgMs ms")
+            appendLine("- Missed (kind, title or time): ${mScore.misses.joinToString("; ").ifEmpty { "none" }}")
+            appendLine()
+            appendLine("| Sample | Expected | Got | Model JSON used | | Raw answer |")
+            appendLine("|---|---|---|---|---|---|")
+            lines.forEach { appendLine(it) }
+        }
+        println(report)
+        System.getenv("AI_REPORT")?.takeIf { it.isNotBlank() }?.let { File(it).apply { parentFile?.mkdirs() }.writeText(report) }
+    }
+
+    private fun status(r: Row, ext: Extraction): String {
+        val s = r.sample
+        if (Prefilter.check(s.input, emptySet(), emptySet(), null) != Prefilter.Verdict.Keep) return "none"
+        val repo = IdeasRepository(
+            db = { error("no database in this test") },
+            writer = FakeCalendar(r.existing),
+            todos = TodoRepository({ error("no database in this test") }),
+            settings = { IdeaSettings() },
+        )
+        val got: CalendarIdeaEntity? = repo.build(s.input, ext, IdeaSettings(), now)
+        return got?.status ?: "none"
+    }
+}

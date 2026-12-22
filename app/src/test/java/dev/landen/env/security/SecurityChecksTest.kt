@@ -1,5 +1,6 @@
 package dev.landen.env.security
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -50,5 +51,31 @@ class SecurityChecksTest {
             }
         }
         assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    /** M14: the only Google access Phone Env asks for is read-only Gmail and Google Tasks, always over HTTPS, and tokens are never logged. */
+    @Test
+    fun googleAccessStaysNarrow() {
+        val scope = Regex("https://www\\.googleapis\\.com/auth/[a-z.]+")
+        val found = HashSet<String>()
+        val problems = ArrayList<String>()
+        file("src/main/java").walkTopDown().filter { it.extension == "kt" }.forEach { f ->
+            f.readLines().forEachIndexed { i, line ->
+                scope.findAll(line).forEach { found += it.value }
+                if (Regex("Log\\.[vdiwe]\\(").containsMatchIn(line) && line.contains("token", ignoreCase = true)) problems += "${f.name}:${i + 1} logs a token"
+                if (line.contains("\"http://")) problems += "${f.name}:${i + 1} uses plain http"
+            }
+        }
+        assertEquals(setOf("https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/tasks"), found)
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    /** M14: Undo can only delete an event that's on one of the five calendars and carries Phone Env's mark. */
+    @Test
+    fun undoOnlyDeletesPhoneEnvEvents() {
+        val src = file("src/main/java/dev/landen/env/ideas/CalendarWriter.kt").readText()
+        val delete = src.substringAfter("override fun delete(").substringBefore("private companion object")
+        assertTrue(delete.contains("contains(MARK)"))
+        assertTrue(delete.contains("CalendarRules.canWrite("))
     }
 }

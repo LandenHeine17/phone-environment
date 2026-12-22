@@ -30,12 +30,51 @@ enum class Room(val col: Int, val row: Int, val title: String) {
 
 enum class Axis { Horizontal, Vertical }
 
+/** What the start of a drag turned out to be. Diagonal is only picked when the swipe is clearly diagonal. */
+enum class DragPick { Undecided, Horizontal, Vertical, Diagonal }
+
 object PlaneMap {
     /** The room one step away, or null for a wall. [dCol]/[dRow] are -1, 0 or 1 (never both non-zero). */
     fun neighbor(from: Room, dCol: Int, dRow: Int): Room? {
         if (dCol != 0 && dRow != 0) return null // no diagonals
         if (dCol == 0 && dRow == 0) return null
         return Room.at(from.col + dCol, from.row + dRow)
+    }
+
+    /** The room diagonally across from [from], or null. [dCol]/[dRow] are -1 or 1. */
+    fun diagonal(from: Room, dCol: Int, dRow: Int): Room? {
+        if (dCol == 0 || dRow == 0) return null
+        return Room.at(from.col + dCol, from.row + dRow)
+    }
+
+    /** The diagonal room a finger moving ([fingerX], [fingerY]) heads for (finger right/down = camera left/up). */
+    fun diagonalForFinger(from: Room, fingerX: Float, fingerY: Float): Room? {
+        if (fingerX == 0f || fingerY == 0f) return null
+        return diagonal(from, -fingerX.sign.toInt(), -fingerY.sign.toInt())
+    }
+
+    /** A drag within this many degrees of 45° may go diagonal… */
+    const val DIAGONAL_START = 10f
+    /** …and only if it's still within this many degrees once it has gone [DIAGONAL_CONFIRM]× the slop. */
+    const val DIAGONAL_KEEP = 12f
+    const val DIAGONAL_CONFIRM = 3f
+
+    /**
+     * Picks the drag's direction from how far the finger has moved. Straight is the default: a drag
+     * only goes diagonal when it starts within 10° of a perfect diagonal, a room is there, and it
+     * stays that way for three times the usual distance (about 36 dp). Anything else locks to
+     * the stronger axis, so an ordinary sloppy swipe never goes diagonal by accident.
+     */
+    fun pickDrag(dx: Float, dy: Float, slop: Float, hasDiagonal: Boolean): DragPick {
+        val ax = abs(dx)
+        val ay = abs(dy)
+        val dist = kotlin.math.hypot(ax, ay)
+        if (dist < slop) return DragPick.Undecided
+        val straight = if (ax > ay) DragPick.Horizontal else DragPick.Vertical
+        if (!hasDiagonal) return straight
+        val off45 = abs(Math.toDegrees(kotlin.math.atan2(ay.toDouble(), ax.toDouble())).toFloat() - 45f)
+        if (dist < slop * DIAGONAL_CONFIRM) return if (off45 <= DIAGONAL_START) DragPick.Undecided else straight
+        return if (off45 <= DIAGONAL_KEEP) DragPick.Diagonal else straight
     }
 
     /**

@@ -248,7 +248,8 @@ private data class Edges(val top: Float, val bottom: Float, val left: Float, val
 /**
  * Drags on parts of a room that don't scroll. Runs after the room's own handlers, so a list that
  * scrolls, a card that swipes away or a text field that selects keeps its drag; only an unclaimed
- * drag moves the camera. The first [slop] px pick the axis: no diagonals.
+ * drag moves the camera. The start of the drag picks its direction: straight unless the swipe is
+ * clearly diagonal and a room sits diagonally across (see [PlaneMap.pickDrag]).
  */
 private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.planeDrags(
     camera: PlaneCamera,
@@ -264,38 +265,50 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.planeDra
         camera.catch()
         val tracker = VelocityTracker()
         tracker.addPosition(down.uptimeMillis, down.position)
-        var axis: Axis? = null
+        var pick = DragPick.Undecided
         var total = Offset.Zero
         var claimedByChild = false
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Main)
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
             if (!change.pressed) {
-                if (axis != null) {
-                    val v = tracker.calculateVelocity()
-                    camera.release(if (axis == Axis.Horizontal) v.x else v.y)
-                } else if (!camera.isDragging) {
-                    camera.settleNearest()
+                val v = tracker.calculateVelocity()
+                when (pick) {
+                    DragPick.Horizontal -> camera.release(v.x)
+                    DragPick.Vertical -> camera.release(v.y)
+                    DragPick.Diagonal -> camera.releaseDiagonal(v.x, v.y)
+                    DragPick.Undecided -> if (!camera.isDragging) camera.settleNearest()
                 }
                 break
             }
             tracker.addPosition(change.uptimeMillis, change.position)
-            if (axis == null) {
+            if (pick == DragPick.Undecided) {
                 if (change.isConsumed || claimedByChild) {
                     // A list, swipeable card or text field took this drag.
                     claimedByChild = true
                     continue
                 }
                 total += change.positionChange()
-                if (abs(total.x) > slop || abs(total.y) > slop) {
-                    axis = if (abs(total.x) > abs(total.y)) Axis.Horizontal else Axis.Vertical
-                    camera.beginDrag(axis)
-                    camera.dragBy(if (axis == Axis.Horizontal) total.x else total.y)
-                    change.consume()
+                val hasDiagonal = PlaneMap.diagonalForFinger(camera.settled, total.x, total.y) != null
+                pick = PlaneMap.pickDrag(total.x, total.y, slop, hasDiagonal)
+                when (pick) {
+                    DragPick.Horizontal -> { camera.beginDrag(Axis.Horizontal); camera.dragBy(total.x); change.consume() }
+                    DragPick.Vertical -> { camera.beginDrag(Axis.Vertical); camera.dragBy(total.y); change.consume() }
+                    DragPick.Diagonal -> {
+                        camera.beginDiagonal(if (total.x > 0) 1 else -1, if (total.y > 0) 1 else -1)
+                        camera.dragDiagonal(total.x, total.y)
+                        change.consume()
+                    }
+                    DragPick.Undecided -> Unit
                 }
             } else {
                 val d = change.positionChange()
-                camera.dragBy(if (axis == Axis.Horizontal) d.x else d.y)
+                when (pick) {
+                    DragPick.Horizontal -> camera.dragBy(d.x)
+                    DragPick.Vertical -> camera.dragBy(d.y)
+                    DragPick.Diagonal -> camera.dragDiagonal(d.x, d.y)
+                    DragPick.Undecided -> Unit
+                }
                 change.consume()
             }
         }

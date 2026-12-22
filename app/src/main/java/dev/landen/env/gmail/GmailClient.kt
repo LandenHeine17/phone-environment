@@ -31,7 +31,7 @@ import java.security.MessageDigest
 import kotlin.coroutines.resume
 
 /** One unread email, kept in memory only (never saved, never logged). */
-data class MailItem(val id: String, val from: String, val subject: String, val time: Long, val snippet: String = "")
+data class MailItem(val id: String, val from: String, val subject: String, val time: Long, val snippet: String = "", val body: String = "")
 
 data class GmailState(
     /** Turned on in Setup and signed in once. */
@@ -71,7 +71,7 @@ class GmailClient(context: Context, private val settings: SettingsStore, private
     private val _state = MutableStateFlow(GmailState(on = settings.current.gmailOn, email = settings.current.gmailEmail))
     val state: StateFlow<GmailState> = _state.asStateFlow()
 
-    /** M14: each unread email seen for the first time this run goes to calendar ideas (subject + Gmail's short preview). */
+    /** M14: each unread email seen for the first time this run goes to calendar ideas (subject and the message's text). */
     var onNewMail: (MailItem) -> Unit = {}
     private val seen = HashSet<String>()
 
@@ -99,6 +99,15 @@ class GmailClient(context: Context, private val settings: SettingsStore, private
             _state.update { it.copy(on = true, email = email, needsReconnect = false, error = null) }
             load(token)
         }
+    }
+
+    /**
+     * M14: a Gmail notification just arrived, so look at the inbox now (if it's connected) instead
+     * of waiting for the Feed to open. Nothing polls; this only runs when Gmail itself notifies.
+     */
+    fun onGmailNotification() {
+        if (!settings.current.gmailOn) return
+        refresh(maxAgeMs = 15_000L)
     }
 
     fun disconnect() {
@@ -149,7 +158,14 @@ class GmailClient(context: Context, private val settings: SettingsStore, private
             }
         }
         result.onSuccess { (items, estimate, more) ->
-            items.filter { seen.add(it.id) }.forEach { m -> runCatching { onNewMail(m) } }
+            val fresh = items.filter { seen.add(it.id) }
+            if (fresh.isNotEmpty()) {
+                // The whole message, not just Gmail's 200-character preview, so a date at the bottom is still found.
+                val full = withContext(Dispatchers.IO) {
+                    fresh.map { m -> runCatching { m.copy(body = MailBody.text(get("users/me/messages/${m.id}?format=full", token))) }.getOrDefault(m) }
+                }
+                full.forEach { m -> runCatching { onNewMail(m) } }
+            }
             _state.update {
                 it.copy(loading = false, items = items, unread = maxOf(estimate, items.size), more = more, error = null, needsReconnect = false, updatedAt = System.currentTimeMillis())
             }

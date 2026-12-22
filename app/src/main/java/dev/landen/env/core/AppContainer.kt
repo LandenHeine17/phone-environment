@@ -85,7 +85,7 @@ class AppContainer(context: Context) {
     }
 
     private fun mailIdea(m: dev.landen.env.gmail.MailItem): dev.landen.env.ideas.IdeaInput {
-        val codes = dev.landen.env.notifications.model.CodeDetector.find(m.subject + "\n" + m.snippet).sortedByDescending { it.length }
+        val codes = dev.landen.env.notifications.model.CodeDetector.find(m.subject + "\n" + m.snippet + "\n" + m.body).sortedByDescending { it.length }
         fun clean(t: String) = codes.fold(t) { acc, c -> acc.replace(c, dev.landen.env.notifications.model.CodeDetector.PLACEHOLDER) }
         return dev.landen.env.ideas.IdeaInput(
             packageName = GmailClient.GMAIL_PACKAGE,
@@ -93,7 +93,7 @@ class AppContainer(context: Context) {
             section = dev.landen.env.notifications.model.Section.Updates,
             sender = m.from,
             title = clean(m.subject),
-            text = clean(m.snippet),
+            text = clean(m.body.ifBlank { m.snippet }),
             postTime = m.time.takeIf { it > 0 } ?: System.currentTimeMillis(),
             isConversation = false,
             hadCode = codes.isNotEmpty(),
@@ -140,7 +140,11 @@ class AppContainer(context: Context) {
             skipTodos = { pkg -> safeMode.isOn || pkg in settings.current.quietApps || pkg == lockPartyPackage() },
             problems = problems,
             onLearnedHit = { id -> learnedStats.record(id) },
-            ideas = { input -> ideas.consider(input) },
+            ideas = { input ->
+                ideas.consider(input)
+                // M14: a Gmail notification fetches that email's full text through the Gmail API (when connected).
+                if (input.packageName == GmailClient.GMAIL_PACKAGE && settings.current.gmailOn) gmail.onGmailNotification()
+            },
         ).also { repo -> repo.onCleanup = { now -> ideas.cleanup(now) } }
     }
 

@@ -361,6 +361,7 @@ class MainActivity : ComponentActivity() {
                             Room.Notes -> dev.landen.env.rooms.NotesRoom(container)
                             Room.Music -> dev.landen.env.rooms.MusicRoom(container, onOpenApp = { pkg -> container.launchPackage(pkg) })
                             Room.Weather -> dev.landen.env.rooms.WeatherRoom(container, onOpenSetup = { screen = Screen.Setup })
+                            Room.Apps -> dev.landen.env.rooms.AppsRoom(container)
                         }
                     }
 
@@ -482,15 +483,25 @@ class MainActivity : ComponentActivity() {
         screen = Screen.Feedback
     }
 
+    /** A widget's own setup screen (Apps room) reports back here. */
+    @Deprecated("AppWidgetHost starts the setup screen with startActivityForResult")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == dev.landen.env.rooms.Widgets.REQUEST_CONFIGURE) container.widgets.onConfigureResult(resultCode == RESULT_OK)
+    }
+
     override fun onStart() {
         super.onStart()
         runCatching { container.music.start() }
+        container.widgets.start()
         runCatching { container.edgeHandle.screenVisible("home", true) }
     }
 
     override fun onStop() {
         super.onStop()
         runCatching { container.music.stop() }
+        container.widgets.stop()
         runCatching { container.edgeHandle.screenVisible("home", false) }
     }
 

@@ -48,6 +48,10 @@
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
+        <!-- Apps room (optional): list the widgets your apps offer. -->
+        <intent>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent>
         <!-- Setup checks whether the Shizuku app is installed. -->
         <package android:name="moe.shizuku.privileged.api" />
     </queries>

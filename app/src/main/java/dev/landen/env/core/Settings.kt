@@ -82,6 +82,8 @@ data class EnvSettings(
     val modelOn: Boolean = true,
     /** Where each room sits on the Home map, and which optional rooms are on it ([dev.landen.env.plane.RoomLayout]). Empty = the default. */
     val roomLayout: String = "",
+    /** The Apps room's grid of apps and widgets (see AppGrid.encode). */
+    val appGrid: String = "",
     /** Calendar ideas: put one line of the message in the event's notes (off: only "From GroupMe: Lunabotics"). */
     val ideasIncludeLine: Boolean = false,
     /** Calendar ideas: one quiet notification when a new Review card is for today (off by default). */
@@ -133,6 +135,7 @@ class SettingsStore(context: Context) {
         ideasRules = prefs.getString("ideas_rules", "")!!,
         modelOn = prefs.getBoolean("model_on", true),
         roomLayout = prefs.getString("room_layout", "")!!,
+        appGrid = prefs.getString("app_grid", "")!!,
         ideasIncludeLine = prefs.getBoolean("ideas_include_line", false),
         ideasTodayNote = prefs.getBoolean("ideas_today_note", false),
         ideasTerms = prefs.getString("ideas_terms", "")!!,
@@ -196,6 +199,7 @@ class SettingsStore(context: Context) {
             putString("ideas_rules", s.ideasRules)
             putBoolean("model_on", s.modelOn)
             putString("room_layout", s.roomLayout)
+            putString("app_grid", s.appGrid)
             putBoolean("ideas_include_line", s.ideasIncludeLine)
             putBoolean("ideas_today_note", s.ideasTodayNote)
             putString("ideas_terms", s.ideasTerms)

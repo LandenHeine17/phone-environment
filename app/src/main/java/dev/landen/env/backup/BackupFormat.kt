@@ -35,6 +35,8 @@ data class Backup(
     val roomLayout: String? = null,
     /** The Notes room's page (version 4; null in older files). */
     val notes: String? = null,
+    /** The Apps room's grid (version 5; null in older files). Widgets only come back on the same install. */
+    val appGrid: String? = null,
 )
 
 /**
@@ -43,7 +45,7 @@ data class Backup(
  * is something you can move off the phone.
  */
 object BackupFormat {
-    const val VERSION = 4
+    const val VERSION = 5
 
     fun encode(b: Backup, now: Long): String {
         val o = JSONObject()
@@ -112,6 +114,7 @@ object BackupFormat {
         })
         b.roomLayout?.let { o.put("roomLayout", it) }
         b.notes?.takeIf { it.isNotBlank() }?.let { o.put("notes", it) }
+        b.appGrid?.takeIf { it.isNotBlank() }?.let { o.put("appGrid", it) }
         return o.toString(2)
     }
 
@@ -197,7 +200,10 @@ object BackupFormat {
             dev.landen.env.plane.RoomLayout.decode(o.optString("roomLayout").take(500)).encode()
         } else null
         val notes = if (o.has("notes") && !o.isNull("notes")) o.optString("notes").take(50_000).ifBlank { null } else null
-        return Backup(modes, rules, todos, feedback, learned, roomLayout, notes)
+        val appGrid = if (o.has("appGrid") && !o.isNull("appGrid")) {
+            dev.landen.env.rooms.AppGrid.decode(o.optString("appGrid").take(40_000)).encode().ifBlank { null }
+        } else null
+        return Backup(modes, rules, todos, feedback, learned, roomLayout, notes, appGrid)
     }
 
     private fun JSONArray?.objects(): List<JSONObject> =

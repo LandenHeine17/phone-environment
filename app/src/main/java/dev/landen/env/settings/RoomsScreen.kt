@@ -8,6 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +82,7 @@ private fun describe(room: Room): String = when (room) {
     Room.Notes -> "One page of notes that saves as you type"
     Room.Music -> "What's playing, big, with the controls"
     Room.Weather -> "Now, today's high and low"
+    Room.Apps -> "Your apps in a grid like a normal home screen, plus widgets you can size"
     else -> ""
 }
 
@@ -88,5 +90,6 @@ private fun icon(room: Room): ImageVector = when (room) {
     Room.Calendar -> Icons.Filled.DateRange
     Room.Notes -> Icons.Filled.Edit
     Room.Music -> Icons.Filled.PlayArrow
+    Room.Apps -> Icons.Filled.Home
     else -> Icons.Filled.Star
 }

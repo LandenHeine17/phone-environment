@@ -61,11 +61,20 @@ class BackupFormatTest {
         val back = BackupFormat.decode(text)
         assertEquals(layout, back.roomLayout)
         assertEquals("milk\neggs", back.notes)
-        val old = BackupFormat.decode(BackupFormat.encode(Backup(listOf(free), emptyList(), emptyList()), 5L).replace("\"version\": 4", "\"version\": 3"))
+        val old = BackupFormat.decode(BackupFormat.encode(Backup(listOf(free), emptyList(), emptyList()), 5L).replace("\"version\": ${BackupFormat.VERSION}", "\"version\": 3"))
         assertNull(old.roomLayout)
         assertNull(old.notes)
         // A broken map in the file can't put Home anywhere odd.
         val broken = BackupFormat.decode(text.replace(layout, "Home:2,2;Feed:0,0"))
         assertEquals(dev.landen.env.plane.Cell(0, 0), dev.landen.env.plane.RoomLayout.decode(broken.roomLayout).cell(dev.landen.env.plane.Room.Home))
+    }
+
+    @Test
+    fun appGridRoundTripsAndOlderFilesHaveNone() {
+        val grid = dev.landen.env.rooms.AppGrid().add(dev.landen.env.rooms.GridThing.App("com.a/.Main#0")).add(dev.landen.env.rooms.GridThing.Widget(12), 2, 2).encode()
+        val text = BackupFormat.encode(Backup(listOf(free), emptyList(), emptyList(), appGrid = grid), 5L)
+        assertEquals(grid, BackupFormat.decode(text).appGrid)
+        val v4 = org.json.JSONObject(text).put("version", 4).apply { remove("appGrid") }.toString()
+        assertNull(BackupFormat.decode(v4).appGrid)
     }
 }

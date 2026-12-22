@@ -203,6 +203,9 @@ class AppContainer(context: Context) {
     val modelRunner: ModelRunner by lazy { ModelRunner(appContext, ::database, ideas, modelStore, modelClient, ::ideaSettings) }
 
     /** "Caught N times" for each learned rule. */
+    /** The Apps room's widgets (Phone Env is their host). */
+    val widgets: dev.landen.env.rooms.Widgets by lazy { dev.landen.env.rooms.Widgets(appContext) }
+
     val learnedStats: dev.landen.env.notifications.LearnedStats by lazy { dev.landen.env.notifications.LearnedStats(appContext) }
 
     // --- M6: To-do ---

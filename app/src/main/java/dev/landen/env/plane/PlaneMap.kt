@@ -21,6 +21,7 @@ enum class Room(val title: String, val optional: Boolean = false) {
     Notes("Notes", optional = true),
     Music("Music", optional = true),
     Weather("Weather", optional = true),
+    Apps("Apps", optional = true),
 }
 
 object PlaneMap {

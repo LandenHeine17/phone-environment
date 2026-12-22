@@ -109,7 +109,7 @@ private suspend fun export(context: Context, c: AppContainer, uri: Uri): Pair<In
         BackupTodo(it.title, it.dueAt, it.hasTime, it.status == TodoRepository.STATUS_DONE, it.createdAt, it.doneAt)
     }
     val text = BackupFormat.encode(
-        Backup(modes, rules, todos, c.feedback.entries.value, c.settings.current.learnedRules, c.settings.current.roomLayout.ifBlank { null }, c.notes.text.value),
+        Backup(modes, rules, todos, c.feedback.entries.value, c.settings.current.learnedRules, c.settings.current.roomLayout.ifBlank { null }, c.notes.text.value, c.settings.current.appGrid.ifBlank { null }),
         System.currentTimeMillis(),
     )
     withContext(Dispatchers.IO) {
@@ -133,6 +133,8 @@ private suspend fun restore(c: AppContainer, b: Backup): Int {
     if (b.feedback.isNotEmpty()) c.feedback.merge(b.feedback)
     b.roomLayout?.let { layout -> c.settings.update { it.copy(roomLayout = layout) } }
     b.notes?.let { c.notes.merge(it) }
+    // Apps come back; widgets only if this is the same install (Android gives new installs new widget ids).
+    b.appGrid?.let { grid -> c.settings.update { it.copy(appGrid = grid) } }
     if (b.learned.isNotEmpty()) c.settings.update { s ->
         val mine = s.learnedRules.filterNot { r -> b.learned.any { it.sameTarget(r) } }
         s.copy(learnedRules = (b.learned + mine).distinctBy { it.id })

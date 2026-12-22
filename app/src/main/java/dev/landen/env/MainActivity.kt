@@ -236,6 +236,7 @@ class MainActivity : ComponentActivity() {
 
                     HomePlane(
                         camera = camera,
+                        accent = Color(active.mode.accent),
                         background = { Field(camera, look = look, accent = Color(active.mode.accent), style = fieldStyle, photo = photo) },
                         overlay = { PlaneChrome(camera, accent = Color(active.mode.accent)) },
                     ) { room ->

@@ -73,7 +73,7 @@ fun SearchScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.72f))
+            .then(if (dev.landen.env.core.ui.LocalGlassRooms.current) Modifier else Modifier.background(Color.Black.copy(alpha = 0.72f)))
             .safeDrawingPadding()
             .imePadding()
             .padding(horizontal = 16.dp),

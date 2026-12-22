@@ -62,8 +62,9 @@ val CardShape = RoundedCornerShape(Dimens.CardRadius)
 val RowShape = RoundedCornerShape(Dimens.RowRadius)
 
 /**
- * M11: true for screens drawn as rooms on the Home plane. Their panels turn to see-through glass so
- * the field behind the map shows; sheets stay solid.
+ * True for screens drawn as rooms on the Home plane. The room's bubble already draws the glass and
+ * the rim, so panels inside it draw no background of their own and drop the back arrow (Back and a
+ * drag both float you home); sheets stay solid with their arrow.
  */
 val LocalGlassRooms = androidx.compose.runtime.staticCompositionLocalOf { false }
 
@@ -92,11 +93,11 @@ fun EnvPanel(
     Box(
         modifier
             .fillMaxSize()
-            .background(if (glass) MaterialTheme.colorScheme.surface.copy(alpha = 0.74f) else MaterialTheme.colorScheme.surface)
+            .then(if (glass) Modifier else Modifier.background(MaterialTheme.colorScheme.surface))
             .background(panelGlow()),
     ) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            EnvTopBar(title, onBack, subtitle, actions)
+            EnvTopBar(title, if (glass) null else onBack, subtitle, actions)
             Column(Modifier.weight(1f).fillMaxWidth(), content = content)
             bottomBar?.invoke()
         }
@@ -119,7 +120,7 @@ fun EnvTopBar(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
             }
         } else {
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text(

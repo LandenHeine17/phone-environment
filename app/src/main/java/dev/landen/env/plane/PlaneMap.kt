@@ -75,9 +75,9 @@ object Snap {
     const val FLICK_DP_PER_S = 1000f
     /** A wall stretches at most this far (dp). */
     const val WALL_MAX_DP = 80f
-    /** Spring: a hint of give, no wobble. */
-    const val DAMPING = 0.85f
-    const val STIFFNESS = 400f
+    /** Spring: soft and floaty, with a small drift past the room before it settles, like a bubble. */
+    const val DAMPING = 0.72f
+    const val STIFFNESS = 300f
     /** The first part of a drag picks the axis. */
     const val SLOP_DP = 12f
 

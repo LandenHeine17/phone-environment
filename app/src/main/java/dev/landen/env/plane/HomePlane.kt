@@ -1,6 +1,27 @@
 package dev.landen.env.plane
 
 import android.provider.Settings
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -43,12 +64,30 @@ fun rememberPlaneCamera(start: Room = Room.Home): PlaneCamera {
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         }.getOrDefault(false)
     }
+    // The bubbles' clock: ticks every frame while the camera moves, stops (and costs nothing) at rest.
+    LaunchedEffect(camera) {
+        snapshotFlow { camera.moving }.collectLatest { moving ->
+            if (!moving) return@collectLatest
+            var last = withFrameNanos { it }
+            while (true) {
+                val now = withFrameNanos { it }
+                camera.seconds += (now - last) / 1_000_000_000f
+                last = now
+            }
+        }
+    }
     return camera
 }
 
 /**
- * The whole map. [background] is fixed behind everything; each room is drawn at its spot minus the
- * camera. Only Home, the room you're on and the room you're heading to are built.
+ * The whole map, as bubbles floating in space. [background] is the space behind everything (it
+ * leaves a window where the Home bubble is, so your wallpaper shows there and nowhere else). Each
+ * room is a bubble: Home fills the screen at rest, the other rooms float with a little space around
+ * them. While you move, the camera pulls back so the rooms shrink into rounded bubbles that drift
+ * and bob, and the one you're heading for swells to fill the screen as you arrive.
+ *
+ * Only Home, the room you're on and the room you're heading to are built; any other bubble that
+ * drifts into view is drawn as an empty bubble with its name.
  *
  * Drags start only inside the safe area: Samsung's shade (top), the gesture bar (bottom) and the
  * back-gesture strips (sides) stay Android's.
@@ -56,6 +95,7 @@ fun rememberPlaneCamera(start: Room = Room.Home): PlaneCamera {
 @Composable
 fun HomePlane(
     camera: PlaneCamera,
+    accent: Color,
     modifier: Modifier = Modifier,
     background: @Composable BoxScope.() -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
@@ -75,6 +115,7 @@ fun HomePlane(
     )
     camera.density = density.density
     val slop = with(density) { Snap.SLOP_DP.dp.toPx() }
+    val glass = MaterialTheme.colorScheme.surface
 
     Box(
         modifier
@@ -87,25 +128,34 @@ fun HomePlane(
             .pointerInput(camera, slop) { planeDrags(camera, slop) { edges } },
     ) {
         background()
+        EmptyBubbles(camera, accent, glass)
         val composed = camera.composed
         for (r in Room.entries) {
             if (r !in composed) continue
             key(r) {
+                val isHome = r == Room.Home
                 Box(
                     Modifier
                         .fillMaxSize()
+                        .then(if (isHome) Modifier else Modifier.roomMargins())
                         .graphicsLayer {
-                            val dx = r.col - camera.x
-                            val dy = r.row - camera.y
-                            translationX = dx * size.width
-                            translationY = dy * size.height
-                            // M11: the room you're leaving dims to 60% and shrinks to 96%; the one you're
-                            // arriving at does the reverse.
-                            val away = maxOf(abs(dx), abs(dy)).coerceAtMost(1f)
-                            alpha = 1f - 0.4f * away
-                            val scale = 1f - 0.04f * away
-                            scaleX = scale
-                            scaleY = scale
+                            val t = camera.travel
+                            val z = Bubbles.zoom(t)
+                            // Offsets are between room centers, so each room keeps its own layout at rest.
+                            val (ox, oy) = Bubbles.offset(r, camera.x, camera.y, t, camera.width, camera.height)
+                            val (bx, by) = Bubbles.bob(r, camera.seconds, t)
+                            translationX = ox + bx.dp.toPx()
+                            translationY = oy + by.dp.toPx()
+                            scaleX = z
+                            scaleY = z
+                            alpha = Bubbles.alpha(r, camera.x, camera.y)
+                            shape = RoundedCornerShape(Bubbles.radiusDp(r, t).dp.toPx())
+                            clip = true
+                        }
+                        .then(if (isHome) Modifier else Modifier.background(glass.copy(alpha = 0.86f)))
+                        .drawWithContent {
+                            drawContent()
+                            drawRim(camera, r, accent)
                         },
                 ) {
                     CompositionLocalProvider(LocalGlassRooms provides true) { room(r) }
@@ -113,6 +163,83 @@ fun HomePlane(
             }
         }
         overlay()
+    }
+}
+
+/** Rooms other than Home float with a little open space around them, below the status bar. */
+@Composable
+private fun Modifier.roomMargins(): Modifier = this
+    .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.navigationBars).union(WindowInsets.displayCutout))
+    .padding(horizontal = 8.dp, vertical = 6.dp)
+
+/** A thin rim of light around a bubble: brighter on top, a touch of the mode's color at the bottom. */
+private fun DrawScope.drawRim(camera: PlaneCamera, r: Room, accent: Color) {
+    val t = camera.travel
+    val b = Bubbles.bubbleness(t)
+    val strength = if (r == Room.Home) b else 0.55f + 0.45f * b
+    if (strength <= 0.01f) return
+    val radius = Bubbles.radiusDp(r, t).dp.toPx()
+    val stroke = (1.2f + 0.8f * b).dp.toPx()
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            0f to Color.White.copy(alpha = 0.30f * strength),
+            0.45f to Color.White.copy(alpha = 0.06f * strength),
+            1f to accent.copy(alpha = 0.40f * strength),
+        ),
+        topLeft = Offset(stroke / 2f, stroke / 2f),
+        size = Size(size.width - stroke, size.height - stroke),
+        cornerRadius = CornerRadius(radius, radius),
+        style = Stroke(stroke),
+    )
+}
+
+/**
+ * Bubbles for rooms that aren't built right now but drift into view while the camera is pulled
+ * back: same size and glass as a real room, with the room's name, so the map reads as one space.
+ */
+@Composable
+private fun EmptyBubbles(camera: PlaneCamera, accent: Color, glass: Color) {
+    val measurer = rememberTextMeasurer()
+    val label = MaterialTheme.typography.titleLarge.copy(color = Color.White.copy(alpha = 0.85f))
+    Canvas(Modifier.fillMaxSize()) {
+        val t = camera.travel
+        if (t <= 0.01f) return@Canvas
+        val composed = camera.composed
+        val z = Bubbles.zoom(t)
+        val b = Bubbles.bubbleness(t)
+        val margin = 8.dp.toPx()
+        for (r in Room.entries) {
+            if (r in composed) continue
+            if (!Bubbles.onScreen(r, camera.x, camera.y, t, size.width, size.height)) continue
+            val (ox, oy) = Bubbles.offset(r, camera.x, camera.y, t, size.width, size.height)
+            val (bx, by) = Bubbles.bob(r, camera.seconds, t)
+            val w = (size.width - 2 * margin) * z
+            val h = (size.height - 2 * margin) * z
+            val cx = size.width / 2f + ox + bx.dp.toPx()
+            val cy = size.height / 2f + oy + by.dp.toPx()
+            val radius = Bubbles.radiusDp(r, t).dp.toPx() * z
+            val a = Bubbles.alpha(r, camera.x, camera.y) * b
+            val topLeft = Offset(cx - w / 2f, cy - h / 2f)
+            drawRoundRect(glass.copy(alpha = 0.7f * a), topLeft, Size(w, h), CornerRadius(radius, radius))
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.26f * a),
+                    1f to accent.copy(alpha = 0.32f * a),
+                    startY = topLeft.y,
+                    endY = topLeft.y + h,
+                ),
+                topLeft = topLeft,
+                size = Size(w, h),
+                cornerRadius = CornerRadius(radius, radius),
+                style = Stroke(1.5.dp.toPx()),
+            )
+            val text = measurer.measure(r.title, label)
+            drawText(
+                text,
+                topLeft = Offset(cx - text.size.width / 2f, cy - text.size.height / 2f),
+                alpha = a,
+            )
+        }
     }
 }
 

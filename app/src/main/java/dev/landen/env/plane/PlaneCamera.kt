@@ -54,6 +54,17 @@ class PlaneCamera(
     /** The room a glide is leaving, kept on screen until the glide ends. */
     private var leaving by mutableStateOf<Room?>(null)
 
+    /**
+     * How far into a trip the camera is, in rooms (0 at rest, 0.5 halfway). Drives the bubbles:
+     * how far the camera pulls back, how round the rooms get and how much they bob. Read it only
+     * in the draw phase.
+     */
+    val travel: Float
+        get() = Bubbles.travel(x, y, listOfNotNull(settled, heading, leaving))
+
+    /** A running clock in seconds for the bubbles' bob; it only ticks while the camera moves. */
+    var seconds by mutableFloatStateOf(0f)
+
     /** Rooms that need to exist right now: Home always, plus whatever is on or coming onto the screen. */
     val composed: Set<Room> by derivedStateOf { setOfNotNull(Room.Home, settled, heading, leaving) }
 

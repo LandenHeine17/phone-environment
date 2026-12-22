@@ -27,7 +27,7 @@ class CalendarIdeasTest {
         val writes = ArrayList<String>()
         override fun canWrite() = true
         override fun around(from: Long, to: Long) = events.filter { it.end >= from && it.begin <= to }
-        override fun add(calendar: String, title: String, start: Long, end: Long?, allDay: Boolean, location: String?, description: String?): WriteResult {
+        override fun add(calendar: String, title: String, start: Long, end: Long?, allDay: Boolean, location: String?, description: String?, repeat: RepeatRule?): WriteResult {
             if (!CalendarRules.canWrite(calendar)) return WriteResult.Failed("never")
             writes += "$calendar|$title"
             return WriteResult.Added(writes.size.toLong())
@@ -245,5 +245,30 @@ class CalendarIdeasTest {
         assertEquals("Are you going to Lunabotics – Workday, Sat at 10 AM?", ReviewText.question(invite, now))
         val task = run(samples.first { it.name.startsWith("GroupMe: bring the parts list") })!!
         assertTrue(ReviewText.question(task, now), ReviewText.question(task, now).startsWith("Add \u201cBring the robot parts list"))
+    }
+
+    @Test
+    fun repeatingPlansAskAboutTheTermAndSayWhatTheyWrite() {
+        val bible = run(samples.first { it.name.startsWith("GroupMe: bible") })!!
+        val q = ReviewText.question(bible, now)
+        // Read Dec 14, so the series starts when spring classes do and skips spring break.
+        assertTrue(q, q.startsWith("Should I add ") && q.endsWith(" every week, starting Thu Jan 14 at 7 PM? Weekly until Sat May 1, skipping 1 break day."))
+        val rule = Repeats.rule(bible.startAt!!, Repeats.DEFAULT_TERMS)!!
+        val notes = repo(emptyList(), IdeaSettings(), false).description(bible, rule)
+        assertTrue(notes, notes.contains("Weekly until Sat May 1, skipping 1 break day (Spring 2027)"))
+        assertTrue(notes.endsWith("Added by Phone Env"))
+    }
+
+    @Test
+    fun theMessageOnlyGoesInTheNotesWhenYouSaySo() {
+        val fll = run(samples.first { it.name.startsWith("Outlook: FLL team meeting") })!!
+        val r = repo(emptyList(), IdeaSettings(), false)
+        val plain = r.description(fll)
+        assertFalse(plain, plain.contains("robotics room"))
+        val withLine = r.description(fll, null, "Hi all, FLL Team Meeting this Sunday at 2pm in the robotics room.\nSecond line stays out")
+        assertTrue(withLine, withLine.contains("\u201cHi all, FLL Team Meeting this Sunday at 2pm in the robotics room.\u201d"))
+        assertFalse(withLine.contains("Second line"))
+        assertEquals(MessageLine.MAX, MessageLine.of("x".repeat(500))!!.length)
+        assertEquals(null, MessageLine.of("  \n  "))
     }
 }

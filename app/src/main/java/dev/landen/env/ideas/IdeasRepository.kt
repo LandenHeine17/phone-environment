@@ -23,6 +23,8 @@ data class IdeaSettings(
     val autoAdd: Boolean = false,
     val includeLine: Boolean = false,
     val lockParty: String? = null,
+    /** School terms for repeating plans (weekly until the last day of classes, skipping breaks). */
+    val terms: List<Term> = Repeats.DEFAULT_TERMS,
 )
 
 /**
@@ -42,6 +44,8 @@ class IdeasRepository(
     private val onAutoAdded: (CalendarIdeaEntity) -> Unit = {},
     /** M14: a task goes to Google Tasks when connected, else to To-do on the phone. */
     private val addTask: (suspend (title: String, due: Long?, hasTime: Boolean, sourcePackage: String?, feedItemId: Long?) -> Unit)? = null,
+    /** The message an idea came from (from the Feed, already redacted), for "Include the message line". */
+    private val messageText: suspend (CalendarIdeaEntity) -> String? = { null },
 ) {
     private val mutex = Mutex()
 
@@ -244,6 +248,8 @@ class IdeasRepository(
             return done
         }
         val start = idea.startAt ?: run { lastError = "Pick a date first."; return null }
+        // A repeating plan (only ever added from Review) becomes a weekly series for the school term.
+        val repeat = if (idea.repeats && idea.hasTime) Repeats.rule(start, settings().terms) else null
         val result = writer.add(
             calendar = idea.calendar,
             title = idea.title,
@@ -251,7 +257,8 @@ class IdeasRepository(
             end = idea.endAt,
             allDay = !idea.hasTime,
             location = idea.location,
-            description = description(idea),
+            description = description(idea, repeat, if (settings().includeLine) runCatching { messageText(idea) }.getOrNull() else null),
+            repeat = repeat,
         )
         return when (result) {
             is WriteResult.Added -> {
@@ -267,12 +274,17 @@ class IdeasRepository(
         }
     }
 
-    /** "From GroupMe: Lunabotics, Dec 21" and what to bring. Never the whole message. */
-    fun description(idea: CalendarIdeaEntity): String = buildList {
+    /**
+     * "From GroupMe: Lunabotics, Dec 21" and what to bring. The message itself only goes in when
+     * you turned on "Include the message line" (Settings → Calendar ideas), and then just one line.
+     */
+    fun description(idea: CalendarIdeaEntity, repeat: RepeatRule? = null, line: String? = null): String = buildList {
         val day = DateTimeFormatter.ofPattern("MMM d", Locale.US).format(Instant.ofEpochMilli(idea.createdAt).atZone(ZONE))
         val where = listOfNotNull(idea.chatName ?: idea.sender).firstOrNull()
         add(if (idea.fromShare) "Shared to Phone Env, $day" else "From ${idea.sourceLabel}${where?.let { ": $it" } ?: ""}, $day")
         idea.bring?.let { add("Bring: $it") }
+        repeat?.let { add("${it.describe()} (${it.termName})") }
+        line?.let { MessageLine.of(it) }?.let { add("“$it”") }
         add("Added by Phone Env")
     }.joinToString("\n")
 

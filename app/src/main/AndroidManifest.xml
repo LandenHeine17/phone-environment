@@ -23,6 +23,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- M9 Feedback: the mic button turns your voice into text on the phone. Asked the first time you tap it. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Optional, off by default: one quiet note when a Review card is for today. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- M9 Feed handle (optional, off by default): the thin strip over other apps that opens the Feed. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- M9 Private Space: lets the default Home app list Private Space apps while it's unlocked. -->

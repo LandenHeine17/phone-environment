@@ -98,7 +98,19 @@ interface CalendarAccess {
     fun canWrite(): Boolean
     /** Events from [from] to [to] on every calendar on the phone. */
     fun around(from: Long, to: Long): List<ExistingEvent>
-    fun add(calendar: String, title: String, start: Long, end: Long?, allDay: Boolean, location: String?, description: String?): WriteResult
+    /** [repeat]: a weekly series (repeating plans approved in Review), or null for one event. */
+    fun add(calendar: String, title: String, start: Long, end: Long?, allDay: Boolean, location: String?, description: String?, repeat: RepeatRule? = null): WriteResult
     fun updateLocation(eventId: Long, calendarName: String?, location: String): Boolean
     fun delete(eventId: Long): Boolean
+}
+
+/** The one line of a message that may go in an event's notes (only with "Include the message line" on). */
+object MessageLine {
+    const val MAX = 120
+
+    /** The first non-empty line, trimmed to [MAX] characters, or null. Codes were already swapped out. */
+    fun of(text: String?): String? {
+        val line = text?.lines()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() } ?: return null
+        return if (line.length <= MAX) line else line.take(MAX - 1).trimEnd() + "\u2026"
+    }
 }

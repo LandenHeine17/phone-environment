@@ -25,13 +25,17 @@ object ReviewText {
         return "$day at $time"
     }
 
-    fun question(i: CalendarIdeaEntity, now: Long, zone: ZoneId = ZoneId.of(CalendarRules.ZONE), is24h: Boolean = false): String {
+    fun question(i: CalendarIdeaEntity, now: Long, zone: ZoneId = ZoneId.of(CalendarRules.ZONE), is24h: Boolean = false, terms: List<Term> = Repeats.DEFAULT_TERMS): String {
         val w = whenText(i.startAt, i.hasTime, now, zone, is24h)
         val reason = i.reason.orEmpty()
         return when {
             i.kind == IdeasRepository.KIND_TASK -> "Add \u201c${i.title}\u201d as a task${w?.let { " due $it" } ?: ""}?"
             reason.startsWith("New place") -> "${i.title} has a new place: ${i.location}. Update it?"
             w == null -> "Should I add ${i.title}? I couldn't read the date."
+            i.repeats && i.hasTime && i.startAt != null -> Repeats.rule(i.startAt, terms, zone)?.let { r ->
+                val first = whenText(r.firstStart, true, now, zone, is24h)
+                "Should I add ${i.title} every week, starting $first? ${r.describe(zone)}."
+            } ?: "Should I add ${i.title}, $w? It repeats, but no school term is saved after it, so it goes in once."
             i.repeats -> "Should I add ${i.title}, repeating, starting $w?"
             !i.hasTime -> "Should I add ${i.title} on $w? No time was given."
             reason.startsWith("Clashes with ") -> "Should I add ${i.title}, $w? It clashes with ${reason.removePrefix("Clashes with ")}."

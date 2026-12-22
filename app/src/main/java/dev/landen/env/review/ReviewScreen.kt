@@ -142,7 +142,7 @@ fun ReviewScreen(container: AppContainer, onBack: () -> Unit) {
                 Box {
                     IdeaCard(
                         idea = idea,
-                        question = ReviewText.question(idea, now, is24h = is24h),
+                        question = ReviewText.question(idea, now, is24h = is24h, terms = container.ideaSettings().terms),
                         container = container,
                         onLongPress = { haptics.longPress(); menuFor = idea.id },
                         onEdit = { editing = idea },

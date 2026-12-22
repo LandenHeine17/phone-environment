@@ -80,6 +80,12 @@ data class EnvSettings(
     val modelOn: Boolean = true,
     /** Where each room sits on the Home map, and which optional rooms are on it ([dev.landen.env.plane.RoomLayout]). Empty = the default. */
     val roomLayout: String = "",
+    /** Calendar ideas: put one line of the message in the event's notes (off: only "From GroupMe: Lunabotics"). */
+    val ideasIncludeLine: Boolean = false,
+    /** Calendar ideas: one quiet notification when a new Review card is for today (off by default). */
+    val ideasTodayNote: Boolean = false,
+    /** School terms for repeating plans ([dev.landen.env.ideas.Repeats]); empty = UNL's 2026-2027 dates. */
+    val ideasTerms: String = "",
 )
 
 class SettingsStore(context: Context) {
@@ -124,6 +130,9 @@ class SettingsStore(context: Context) {
         ideasRules = prefs.getString("ideas_rules", "")!!,
         modelOn = prefs.getBoolean("model_on", true),
         roomLayout = prefs.getString("room_layout", "")!!,
+        ideasIncludeLine = prefs.getBoolean("ideas_include_line", false),
+        ideasTodayNote = prefs.getBoolean("ideas_today_note", false),
+        ideasTerms = prefs.getString("ideas_terms", "")!!,
         ideasAutoAdd = prefs.getBoolean("ideas_auto_add", false),
         ideasAlwaysAsk = prefs.getStringSet("ideas_always_ask", emptySet())!!.toSet(),
     )
@@ -183,6 +192,9 @@ class SettingsStore(context: Context) {
             putString("ideas_rules", s.ideasRules)
             putBoolean("model_on", s.modelOn)
             putString("room_layout", s.roomLayout)
+            putBoolean("ideas_include_line", s.ideasIncludeLine)
+            putBoolean("ideas_today_note", s.ideasTodayNote)
+            putString("ideas_terms", s.ideasTerms)
             putBoolean("ideas_auto_add", s.ideasAutoAdd)
             putStringSet("ideas_always_ask", s.ideasAlwaysAsk)
         }

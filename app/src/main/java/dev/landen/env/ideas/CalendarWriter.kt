@@ -100,6 +100,7 @@ class CalendarWriter(private val context: Context) : CalendarAccess {
         allDay: Boolean,
         location: String?,
         description: String?,
+        repeat: RepeatRule?,
     ): WriteResult {
         if (!CalendarRules.canWrite(calendar)) return WriteResult.Failed("Phone Env never writes to $calendar.")
         if (!canWrite()) return WriteResult.Failed("Calendar permission is off.")
@@ -116,6 +117,13 @@ class CalendarWriter(private val context: Context) : CalendarAccess {
                 put(CalendarContract.Events.DTEND, dayStart + 24 * 60 * 60_000L)
                 put(CalendarContract.Events.ALL_DAY, 1)
                 put(CalendarContract.Events.EVENT_TIMEZONE, "UTC")
+            } else if (repeat != null) {
+                // A weekly series: Android wants a duration instead of an end, plus the rule and the skipped weeks.
+                put(CalendarContract.Events.DTSTART, repeat.firstStart)
+                put(CalendarContract.Events.DURATION, "P${((end ?: (start + Resolve.HOUR)) - start).coerceAtLeast(60_000L) / 1000}S")
+                put(CalendarContract.Events.RRULE, repeat.rrule())
+                repeat.exdate()?.let { put(CalendarContract.Events.EXDATE, it) }
+                put(CalendarContract.Events.EVENT_TIMEZONE, CalendarRules.ZONE)
             } else {
                 put(CalendarContract.Events.DTSTART, start)
                 put(CalendarContract.Events.DTEND, end ?: (start + Resolve.HOUR))

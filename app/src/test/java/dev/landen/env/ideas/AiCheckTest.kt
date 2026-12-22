@@ -30,7 +30,7 @@ class AiCheckTest {
     private class FakeCalendar(val events: List<ExistingEvent>) : CalendarAccess {
         override fun canWrite() = true
         override fun around(from: Long, to: Long) = events.filter { it.end >= from && it.begin <= to }
-        override fun add(calendar: String, title: String, start: Long, end: Long?, allDay: Boolean, location: String?, description: String?): WriteResult =
+        override fun add(calendar: String, title: String, start: Long, end: Long?, allDay: Boolean, location: String?, description: String?, repeat: RepeatRule?): WriteResult =
             WriteResult.Added(1)
         override fun updateLocation(eventId: Long, calendarName: String?, location: String) = false
         override fun delete(eventId: Long) = false

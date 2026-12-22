@@ -155,7 +155,9 @@ class AppContainer(context: Context) {
             skipChats = s.ideasSkipChats,
             rules = CalendarRules.decode(s.ideasRules),
             autoAdd = s.ideasAutoAdd,
+            includeLine = s.ideasIncludeLine,
             lockParty = lockPartyPackage(),
+            terms = dev.landen.env.ideas.Repeats.decode(s.ideasTerms),
         )
     }
 
@@ -165,7 +167,11 @@ class AppContainer(context: Context) {
             writer = calendarWriter,
             todos = todos,
             settings = ::ideaSettings,
-            onNewIdea = { idea -> if (settings.current.modelOn) modelRunner.wake(idea) },
+            onNewIdea = { idea ->
+                if (settings.current.modelOn) modelRunner.wake(idea)
+                dev.landen.env.ideas.TodayNote.maybePost(appContext, idea, settings.current.ideasTodayNote)
+            },
+            messageText = { idea -> ideaMessage(idea) },
             // M14: earned from your own Review answers (or an official school/club email); "Always ask" wins.
             trusted = { input ->
                 input.sourceKey !in settings.current.ideasAlwaysAsk &&
@@ -175,6 +181,15 @@ class AppContainer(context: Context) {
             repo.answered = { idea, status -> dev.landen.env.ideas.TrustRule.count(status)?.let { ideaTrust.record(idea.sourceKey, it) } }
         }
     }
+    /** The message an idea came from, read back from the Feed (redacted when it was saved; never stored with the idea). */
+    private suspend fun ideaMessage(idea: dev.landen.env.data.CalendarIdeaEntity): String? {
+        val id = idea.feedItemId ?: return null
+        val feed = database().feed()
+        val item = feed.get(id) ?: return null
+        val messages = feed.recentMessages(id, 3).filter { !it.isSelf }
+        return if (item.isConversation) messages.lastOrNull()?.text ?: item.preview else messages.firstOrNull()?.text ?: item.preview
+    }
+
     val ideaTrust: dev.landen.env.ideas.TrustStore by lazy { dev.landen.env.ideas.TrustStore(appContext) }
 
     // --- M13: the on-phone model ---

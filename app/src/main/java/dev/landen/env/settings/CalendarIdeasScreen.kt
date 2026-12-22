@@ -55,6 +55,9 @@ fun CalendarIdeasScreen(container: AppContainer, onBack: () -> Unit, extra: @Com
     var tick by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose { } }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { tick++ }
+    val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) container.settings.update { it.copy(ideasTodayNote = false) }
+    }
     val apps by produceState<List<AppRef>>(emptyList(), tick) {
         value = withContext(Dispatchers.IO) { runCatching { container.database().feed().apps() }.getOrDefault(emptyList()) }
     }
@@ -111,6 +114,39 @@ fun CalendarIdeasScreen(container: AppContainer, onBack: () -> Unit, extra: @Com
             }
 
             extra()
+
+            // --- What goes in the event, and the one optional ping ---
+            EnvCard(modifier = Modifier.padding(horizontal = Dimens.ScreenPad, vertical = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Include the message line", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (settings.ideasIncludeLine) "On: the event's notes get the first line of the message (it goes to Google with the event)."
+                            else "Off: the notes only say where it came from, like \"From GroupMe: Lunabotics\".",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = settings.ideasIncludeLine, onCheckedChange = { on -> container.settings.update { it.copy(ideasIncludeLine = on) } })
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Quiet note for today's cards", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "One silent notification when a new Review card is for today. Off: Review only shows its count on Home.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = settings.ideasTodayNote, onCheckedChange = { on ->
+                        container.settings.update { it.copy(ideasTodayNote = on) }
+                        if (on) notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    })
+                }
+            }
+
+            TermsEditor(container, settings.ideasTerms)
 
             SectionLabel("Calendar access")
             EnvCard(modifier = Modifier.padding(horizontal = Dimens.ScreenPad, vertical = 4.dp)) {
@@ -234,5 +270,39 @@ private fun RulesEditor(container: AppContainer, saved: String) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** School terms for repeating plans: one line each, "Spring 2027 | start | last day of classes | days off". */
+@Composable
+private fun TermsEditor(container: AppContainer, saved: String) {
+    val terms = remember(saved) { dev.landen.env.ideas.Repeats.decode(saved) }
+    var text by remember(saved) { mutableStateOf(dev.landen.env.ideas.Repeats.encode(terms)) }
+    var savedNote by remember { mutableStateOf(false) }
+    SectionLabel("School terms")
+    Text(
+        "Repeating plans (\"every Thursday at 7\") go in weekly until the last day of classes and skip these days off. " +
+            "One term per line: name | first day | last day of classes | days off (a date, or first..last). These are UNL's dates from the registrar.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 24.dp),
+    )
+    Column(Modifier.padding(horizontal = Dimens.ScreenPad, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it.take(2_000); savedNote = false },
+            textStyle = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = {
+                val read = dev.landen.env.ideas.Repeats.decode(text)
+                container.settings.update { it.copy(ideasTerms = dev.landen.env.ideas.Repeats.encode(read)) }
+                text = dev.landen.env.ideas.Repeats.encode(read)
+                savedNote = true
+            }) { Text("Save terms") }
+            OutlinedButton(onClick = { container.settings.update { it.copy(ideasTerms = "") }; savedNote = true }) { Text("Reset") }
+            if (savedNote) Text("Saved ${dev.landen.env.ideas.Repeats.decode(text).size} terms", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+        }
     }
 }

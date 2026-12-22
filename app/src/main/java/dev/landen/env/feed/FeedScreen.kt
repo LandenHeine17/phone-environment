@@ -218,10 +218,6 @@ fun FeedContent(state: FeedUiState, messages: List<FeedMessageEntity>, gmail: Gm
                 IconButton(onClick = { overflow = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
                 DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
                     DropdownMenuItem(text = { Text(if (state.hidePreviews) "Show previews" else "Hide previews") }, onClick = { overflow = false; actions.onToggleHidePreviews() })
-                    DropdownMenuItem(text = { Text("Mark all read") }, onClick = { overflow = false; actions.onMarkAllRead() })
-                    if (state.sections.isNotEmpty()) {
-                        DropdownMenuItem(text = { Text("Clear all") }, onClick = { overflow = false; actions.onClearAll() })
-                    }
                     DropdownMenuItem(text = { Text("Recently dismissed") }, onClick = { overflow = false; actions.onOpenDismissed() })
                     DropdownMenuItem(text = { Text("What I've learned") }, onClick = { overflow = false; actions.onOpenLearned() })
                 }

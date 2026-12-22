@@ -20,7 +20,6 @@ import dev.landen.env.core.ui.rememberHaptics
 import dev.landen.env.looks.HomeBackdrop
 import dev.landen.env.plane.HomePlane
 import dev.landen.env.plane.Field
-import dev.landen.env.plane.PlaneChrome
 import dev.landen.env.looks.FieldStyle
 import dev.landen.env.plane.PlaneMap
 import dev.landen.env.plane.Room
@@ -195,6 +194,8 @@ class MainActivity : ComponentActivity() {
                     val lastAuto by remember { container.ideas.observeLastAutoAdded().catch { emit(null) } }
                         .collectAsStateWithLifecycle(null)
                     var hiddenAuto by rememberSaveable { mutableLongStateOf(-1L) }
+                    // Bumped each time you float back to Home, so its bubbles drift into place.
+                    var homeArrivals by remember { mutableIntStateOf(0) }
                     val camera = rememberPlaneCamera()
                     val haptics = rememberHaptics()
                     camera.onHalfway = { haptics.tick() }
@@ -206,6 +207,7 @@ class MainActivity : ComponentActivity() {
                             if (room == Room.Feedback && screen != Screen.Feedback) feedbackFrom = screen
                             screen = Screen.of(room)
                         }
+                        if (room == Room.Home) homeArrivals++
                         // M14: To-do and Home pull Google Tasks (at most every 5 minutes, only when connected).
                         if (room == Room.Todo || room == Room.Home) container.tasksSync.refresh()
                     }
@@ -238,7 +240,6 @@ class MainActivity : ComponentActivity() {
                         camera = camera,
                         accent = Color(active.mode.accent),
                         background = { Field(camera, look = look, accent = Color(active.mode.accent), style = fieldStyle) },
-                        overlay = { PlaneChrome(camera, accent = Color(active.mode.accent)) },
                     ) { room ->
                         val home = { screen = Screen.Home }
                         when (room) {
@@ -270,6 +271,7 @@ class MainActivity : ComponentActivity() {
                                 look = look,
                                 photo = photo,
                                 showBackdrop = true,
+                                arrivals = homeArrivals,
                                 reviewCount = reviewCount,
                                 onOpenReview = { screen = Screen.Review },
                                 autoAdded = lastAuto?.takeIf { it.id != hiddenAuto }?.let { "Added ${it.title} to ${it.calendar}" },

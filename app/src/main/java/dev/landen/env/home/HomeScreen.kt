@@ -40,6 +40,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
@@ -96,6 +99,8 @@ fun HomeScreen(
     autoAdded: String? = null,
     onUndoAutoAdded: () -> Unit = {},
     onHideAutoAdded: () -> Unit = {},
+    /** Goes up each time you float back to Home: the bubbles on Home drift into place. */
+    arrivals: Int = 0,
 ) {
     val openSettings by rememberUpdatedState(onOpenSettings)
     val haptics = rememberHaptics()
@@ -117,6 +122,20 @@ fun HomeScreen(
         }
     }
 
+    // Arriving at Home: each bubble drifts up into place, a beat after the one above it.
+    val rise = remember { Animatable(1f) }
+    LaunchedEffect(arrivals) {
+        if (arrivals > 0) {
+            rise.snapTo(0f)
+            rise.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 140f))
+        }
+    }
+    fun Modifier.drift(order: Int): Modifier = graphicsLayer {
+        val left = 1f - rise.value
+        translationY = left * (18f + 10f * order) * density
+        alpha = 1f - left.coerceIn(0f, 1f) * 0.6f
+    }
+
     Box(Modifier.fillMaxSize()) {
         if (showBackdrop) HomeBackdrop(look = look, photo = photo)
         // Swipes between rooms belong to the plane (M10); long-press empty space still opens settings.
@@ -128,15 +147,19 @@ fun HomeScreen(
                 .padding(horizontal = 20.dp),
         ) {
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(56.dp).drift(0), verticalAlignment = Alignment.CenterVertically) {
                     if (mode != null) ModeChip(mode, accent) { haptics.tick(); onOpenModePicker() }
                     Spacer(Modifier.weight(1f))
-                    IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White.copy(alpha = 0.8f))
+                    // A small round bubble; long-press on empty space opens settings too.
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).background(homeGlass()).clickable(onClick = onOpenSettings),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(22.dp))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Clock()
+                Box(Modifier.drift(1)) { Column { Clock() } }
                 AnimatedVisibility(
                     visible = note != null,
                     enter = fadeIn(tween(250)) + expandVertically(tween(250)),
@@ -144,26 +167,35 @@ fun HomeScreen(
                 ) {
                     note?.let { ModeOnNote(it, accent) { note = null } }
                 }
-                if (reviewCount > 0) ReviewChip(reviewCount, accent) { haptics.tick(); onOpenReview() }
-                autoAdded?.let { AutoAddedLine(it, onUndo = { haptics.tick(); onUndoAutoAdded() }, onHide = onHideAutoAdded) }
-                HomeBanners(banners)
+                Column(Modifier.drift(2)) {
+                    if (reviewCount > 0) ReviewChip(reviewCount, accent) { haptics.tick(); onOpenReview() }
+                    autoAdded?.let { AutoAddedLine(it, onUndo = { haptics.tick(); onUndoAutoAdded() }, onHide = onHideAutoAdded) }
+                    HomeBanners(banners)
+                }
                 Spacer(Modifier.height(14.dp))
-                cards()
+                Box(Modifier.drift(3)) { cards() }
                 Spacer(Modifier.weight(1f))
 
                 if (state.pinned.isEmpty()) {
                     Text(
                         text = "Swipe up to find any app. Long-press one there to pin it here.",
-                        color = Color.White.copy(alpha = 0.75f),
-                        fontSize = 16.sp,
-                        lineHeight = 22.sp,
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp,
+                        modifier = Modifier.drift(4).clip(RoundedCornerShape(24.dp)).background(homeGlass()).padding(horizontal = 18.dp, vertical = 14.dp),
                     )
                 } else {
+                    // Your pinned apps share one glass bubble, so their names read on any wallpaper.
                     Column(
                         Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState()),
+                            .drift(4)
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(homeGlass())
+                            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(28.dp))
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.Bottom,
                     ) {
                         state.pinned.forEach { app ->
@@ -180,8 +212,8 @@ fun HomeScreen(
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
-                SearchBarButton(onClick = onOpenSearch)
+                Spacer(Modifier.height(14.dp))
+                Box(Modifier.drift(5)) { SearchBarButton(onClick = onOpenSearch) }
                 Spacer(Modifier.height(12.dp))
             }
         }
@@ -189,8 +221,8 @@ fun HomeScreen(
 }
 
 /**
- * The current mode, top left. Tinted with the mode's color so you can tell at a glance which one
- * is on. Tap to pick another or go back to automatic.
+ * The current mode, top left: a glass bubble with the mode's color as its dot and rim. Tap to pick
+ * another or go back to automatic (the picker says which it is).
  */
 @Composable
 private fun ModeChip(active: ActiveMode, accent: Color, onClick: () -> Unit) {
@@ -200,17 +232,14 @@ private fun ModeChip(active: ActiveMode, accent: Color, onClick: () -> Unit) {
         modifier = Modifier
             .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(50))
-            .background(tint.copy(alpha = 0.32f))
-            .border(1.dp, tint.copy(alpha = 0.6f), RoundedCornerShape(50))
+            .background(homeGlass())
+            .border(1.dp, tint.copy(alpha = 0.7f), RoundedCornerShape(50))
             .clickable(onClick = onClick)
-            .padding(start = 12.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 14.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
     ) {
         Box(Modifier.size(12.dp).clip(CircleShape).background(tint))
         Spacer(Modifier.width(10.dp))
         Text(active.mode.name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(8.dp))
-        Text(if (active.manual) "Picked" else "Auto", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
-        Text("  ▾", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
     }
 }
 

@@ -68,6 +68,14 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Print why a test failed in the CI log (the report files can't always be downloaded).
+        unitTests.all { test ->
+            test.testLogging {
+                events("failed")
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                showStackTraces = false
+            }
+        }
     }
 
     lint {

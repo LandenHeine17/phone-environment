@@ -48,11 +48,11 @@ data class CalendarRules(
 
         val DEFAULT = CalendarRules(
             rules = listOf(
-                CalendarRule(TA, listOf("TA hours", "TA shift", "TA schedule", "help hours", "lab hours")),
-                CalendarRule(ABBY, listOf("Abby's class", "Abby class", "Abby's classes")),
                 CalendarRule(CLASSES, listOf("exam", "final", "midterm", "office hours", "lecture", "recitation", "class meeting", "Raikes", "Honors", "UHON", "review session")),
                 CalendarRule(CLUBS, listOf("Lunabotics", "Aerospace", "FLL", "Infinite Horizons", "robotics", "club", "workday", "work day", "team meeting", "general meeting")),
                 CalendarRule(PERSONAL, listOf("Citygroup", "Salt", "Citylight", "church", "breakfast", "brunch", "lunch", "dinner", "movie", "party", "hang", "hangout", "game night", "Maddock")),
+                CalendarRule(TA, listOf("TA hours", "TA shift", "TA schedule", "help hours", "lab hours")),
+                CalendarRule(ABBY, listOf("Abby's class", "Abby class", "Abby's classes")),
             ),
             skips = listOf(
                 SkipRule(listOf("Battlebots", "Battle bots"), weekdaysOnly = false),

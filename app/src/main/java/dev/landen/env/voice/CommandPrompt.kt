@@ -40,8 +40,16 @@ Use only what was said. Never add names, times or facts.
 
     private fun clean(s: String) = s.replace(Regex("[\\s{}]+"), " ").trim()
 
-    /** The model's reading, checked against what you said. Null = nothing usable (or "none"). */
-    fun parse(output: String?, heard: String, now: ZonedDateTime): Command? {
+    /**
+     * The model's reading, checked against what you said. Null = nothing usable (or "none").
+     *
+     * A small model often pulls the parts out right and then picks the wrong kind ("todo" with a
+     * person and a message filled in, "call" with "Schedule oil change" as the task), so when the
+     * kind doesn't fit the parts, the parts decide. Tested with a real model on CI.
+     *
+     * @param isPerson how well some words match one of your contacts, 0..1.
+     */
+    fun parse(output: String?, heard: String, now: ZonedDateTime, isPerson: (String) -> Float): Command? {
         if (output.isNullOrBlank()) return null
         val start = output.indexOf('{')
         val end = output.indexOf('}', start.coerceAtLeast(0))
@@ -52,15 +60,23 @@ Use only what was said. Never add names, times or facts.
             return v.takeIf { it.isNotEmpty() && !it.equals("null", true) && !it.equals("none", true) && it.length <= 600 }
         }
         val who = str("who")?.let(CommandRules::cleanWho)?.takeIf { said(it, heard) }
+        val contact = who?.takeIf { isPerson(it) >= PeopleMatcher.GOOD }
+        val say = str("say")?.takeIf { grounded(it, heard) }?.let(CommandRules::message)
+        val task = str("task")
+        fun todo(t: String): Command {
+            // Words you didn't say: keep yours instead.
+            val mine = if (grounded(t, heard)) t else CommandRules.tidy(heard)
+            return Command.Todo(withDay(mine, heard, now).replaceFirstChar { it.uppercase() }.take(200))
+        }
         return when (o.optString("do").lowercase()) {
-            "call" -> who?.let { Command.Call(it) }
-            "text" -> who?.let { w -> Command.Text(w, str("say")?.takeIf { grounded(it, heard) }?.let(CommandRules::message)) }
-            "todo" -> {
-                val task = str("task") ?: return null
-                // Words you didn't say: keep yours instead.
-                val t = if (grounded(task, heard)) task else CommandRules.tidy(heard)
-                Command.Todo(withDay(t, heard, now).replaceFirstChar { it.uppercase() }.take(200))
+            "call" -> when {
+                contact != null -> Command.Call(contact)
+                task != null && grounded(task, heard) -> todo(task)
+                else -> who?.let { Command.Call(it) }
             }
+            "text" -> who?.let { Command.Text(it, say) }
+            "todo" -> if (contact != null && say != null) Command.Text(contact, say) else task?.let(::todo)
+            "none" -> if (contact != null && say != null) Command.Text(contact, say) else null
             else -> null
         }
     }

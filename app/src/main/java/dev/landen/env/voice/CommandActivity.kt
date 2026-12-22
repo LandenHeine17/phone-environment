@@ -109,6 +109,7 @@ class CommandActivity : ComponentActivity() {
     private var level by mutableFloatStateOf(0f)
     private var tries = 0
     private var awaitingUnlock = false
+    private var afterUnlock: (() -> Unit)? = null
     private var heardLast: String? = null
     /** Set while asking "What should it say?". */
     private var textTo: Ui.ConfirmText? = null
@@ -186,12 +187,14 @@ class CommandActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         container.twist.commandShowing = true
+        // Came back after an unlock that never called back: carry on instead of staying stuck.
+        if (awaitingUnlock && getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != true) unlocked()
     }
 
     override fun onStop() {
         super.onStop()
         container.twist.commandShowing = false
-        if (!awaitingUnlock && !isChangingConfigurations) {
+        if (!awaitingUnlock && afterPermission == null && !isChangingConfigurations) {
             input.cancel()
             finish()
         }
@@ -210,6 +213,7 @@ class CommandActivity : ComponentActivity() {
 
     private fun startOver() {
         awaitingUnlock = false
+        afterUnlock = null
         job?.cancel()
         closeJob?.cancel()
         input.cancel()
@@ -313,11 +317,20 @@ class CommandActivity : ComponentActivity() {
         }
         ui = Ui.Unlock(heardLast)
         awaitingUnlock = true
+        afterUnlock = then
         km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-            override fun onDismissSucceeded() { awaitingUnlock = false; then() }
+            override fun onDismissSucceeded() = unlocked()
             override fun onDismissCancelled() { awaitingUnlock = false; finish() }
             override fun onDismissError() { awaitingUnlock = false; finish() }
         })
+    }
+
+    /** Runs what was waiting for the unlock, once. */
+    private fun unlocked() {
+        awaitingUnlock = false
+        val next = afterUnlock
+        afterUnlock = null
+        next?.invoke()
     }
 
     // --- Doing ---

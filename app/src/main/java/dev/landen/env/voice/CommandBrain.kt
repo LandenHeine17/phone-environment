@@ -41,7 +41,7 @@ object CommandBrain {
     /** The model's answer, checked, on top of the rules' reading. The rules' stands when the model has nothing usable. */
     fun withModel(output: String?, rules: Decision, people: List<Person>, now: ZonedDateTime): Decision {
         val heard = rules.heard ?: return rules
-        val c = CommandPrompt.parse(output, heard, now) ?: return rules
+        val c = CommandPrompt.parse(output, heard, now) { w -> PeopleMatcher.best(w, people) } ?: return rules
         val o = resolve(c, heard, people)
         // A name nobody has is no better than what the rules had.
         if (o is Outcome.NoSuchPerson && rules.outcome !is Outcome.Unclear) return rules

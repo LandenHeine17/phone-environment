@@ -42,6 +42,17 @@ class CommandAiCheckTest {
         Case("banana helicopter", "none"),
         Case("Sam it's me, running behind", "text Sam Ortiz", "behind"),
         Case("somebody has to schedule the oil change", "todo", "oil"),
+        // Added after the first round was used to fix the reader, so these weren't tuned for.
+        Case("we're almost out of dish soap", "todo", "soap"),
+        Case("I haven't talked to dad in a while, get him on the phone", "call Dad"),
+        Case("Lori is waiting to hear if I can volunteer Saturday, I can", "text Lori Quist", "saturday"),
+        Case("my registration opens tomorrow", "todo", "registration", "tomorrow"),
+        Case("shoot Will something like happy birthday man", "text Will Davis", "birthday"),
+        Case("I never sent Patrick the parts list", "todo|text Patrick Hale", "parts"),
+        Case("what time is it", "none"),
+        Case("mom should know I made it home", "text Mom", "home"),
+        Case("the bike has a flat tire", "todo", "tire"),
+        Case("see whether Abby can grab my charger", "text Abby Nelson", "charger"),
     )
 
     private fun rules(c: Case) = CommandBrain.rules(listOf(c.heard), people, now)

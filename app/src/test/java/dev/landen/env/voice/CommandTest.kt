@@ -195,6 +195,18 @@ class CommandTest {
         assertEquals(Outcome.AddTodo("The truck is almost empty"), ai("the truck is almost empty", """{"do":"todo","who":null,"say":null,"task":"Schedule oil change appointment"}"""))
     }
 
+    /** Real answers from the CI model: the parts were right, the kind wasn't. */
+    @Test fun thePartsDecideWhenTheKindDoesNotFit() {
+        assertEquals(
+            Outcome.Text(abby, 0, "I'm going to be ten minutes late"),
+            ai("Abby should know I'm going to be ten minutes late", """{"do":"todo","who":"Abby","say":"I'm going to be ten minutes late","task":"Abby knows I'm going to be ten minutes late"}"""),
+        )
+        assertEquals(Outcome.AddTodo("Schedule oil change"), ai("somebody has to schedule the oil change", """{"do":"call","who":"Oil Change Scheduler","say":null,"task":"Schedule oil change"}"""))
+        assertEquals(Outcome.AddTodo("Printer needs filament"), ai("the printer needs more filament", """{"do":"call","who":"printer","say":null,"task":"Printer needs filament"}"""))
+        // "none" with nothing in it stays none.
+        assertTrue(ai("how tall is the Eiffel Tower", """{"do":"none","who":null,"say":null,"task":null}""") is Outcome.Unclear)
+    }
+
     @Test fun theModelKeepsYourDay() {
         assertEquals(Outcome.AddTodo("Lab report due Thursday"), ai("my lab report is due Thursday", """{"do":"todo","who":null,"say":null,"task":"Lab report due"}"""))
         assertEquals(Outcome.AddTodo("My lab report is due Thursday"), ai("my lab report is due Thursday", """{"do":"todo","who":null,"say":null,"task":"Lab report due Friday"}"""))

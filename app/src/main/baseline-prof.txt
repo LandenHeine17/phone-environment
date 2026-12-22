@@ -1,0 +1,14 @@
+# M11: shipped with the APK so the first swipe after an update is already compiled.
+# Hand-written rules (no benchmark device in CI): the startup path and everything the plane draws.
+HSPLdev/landen/env/MainActivity;->**(**)**
+HSPLdev/landen/env/EnvApp;->**(**)**
+HSPLdev/landen/env/Screen;->**(**)**
+HSPLdev/landen/env/plane/**;->**(**)**
+HSPLdev/landen/env/home/**;->**(**)**
+HSPLdev/landen/env/looks/**;->**(**)**
+HSPLdev/landen/env/core/**;->**(**)**
+HSPLdev/landen/env/feed/**;->**(**)**
+HSPLdev/landen/env/todo/**;->**(**)**
+HSPLdev/landen/env/review/**;->**(**)**
+Ldev/landen/env/plane/**;
+Ldev/landen/env/home/**;

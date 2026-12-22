@@ -242,7 +242,6 @@ private fun SearchBarButton(onClick: () -> Unit) {
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(50))
             .background(Color.Black.copy(alpha = 0.34f))
-            .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
@@ -267,6 +266,23 @@ private fun Clock() {
     val is24h = DateFormat.is24HourFormat(context)
     val timeFormat = remember(is24h) { DateTimeFormatter.ofPattern(if (is24h) "HH:mm" else "h:mm", Locale.getDefault()) }
     val dateFormat = remember { DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault()) }
-    Text(now.format(timeFormat), color = Color.White, fontSize = 76.sp, fontWeight = FontWeight.Light, lineHeight = 80.sp)
-    Text(now.format(dateFormat), color = Color.White.copy(alpha = 0.88f), fontSize = 18.sp, fontWeight = FontWeight.Medium)
+    // M11: large, light, fixed-width numerals in the display face.
+    Text(
+        now.format(timeFormat),
+        color = Color.White,
+        fontSize = 84.sp,
+        fontWeight = FontWeight.Light,
+        lineHeight = 88.sp,
+        fontFamily = dev.landen.env.core.theme.DisplayFamily,
+        letterSpacing = (-2).sp,
+        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = dev.landen.env.core.theme.TABULAR),
+    )
+    Text(
+        now.format(dateFormat),
+        color = Color.White.copy(alpha = 0.78f),
+        fontSize = 17.sp,
+        fontWeight = FontWeight.Normal,
+        fontFamily = dev.landen.env.core.theme.TextFamily,
+        letterSpacing = 0.4.sp,
+    )
 }

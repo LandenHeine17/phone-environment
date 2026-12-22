@@ -47,6 +47,10 @@ class PlaneCamera(
     var heading by mutableStateOf<Room?>(null)
         private set
 
+    /** True while a finger drags the camera or it glides (the mini-map and room names show). */
+    var moving by mutableStateOf(false)
+        private set
+
     /** The room a glide is leaving, kept on screen until the glide ends. */
     private var leaving by mutableStateOf<Room?>(null)
 
@@ -98,6 +102,7 @@ class PlaneCamera(
         finger = 0f
         pastHalfway = false
         startOffset = if (a == Axis.Horizontal) x - settled.col else y - settled.row
+        moving = true
     }
 
     /** Moves the camera with the finger. [delta] is in px along the locked axis. */
@@ -138,7 +143,7 @@ class PlaneCamera(
     /** The gesture ended without a drag (a child scrolled instead): make sure the camera isn't left between rooms. */
     fun settleNearest() {
         axis = null
-        if (atRest) return
+        if (atRest) { moving = false; return }
         glideTo(PlaneMap.nearest(x, y), 0f, 0f)
     }
 
@@ -153,6 +158,7 @@ class PlaneCamera(
     fun peek(target: Room, progress: Float) {
         if (isGliding) return
         heading = target
+        moving = true
         val lean = 0.3f * progress.coerceIn(0f, 1f)
         x = settled.col + (target.col - settled.col) * lean
         y = settled.row + (target.row - settled.row) * lean
@@ -179,8 +185,10 @@ class PlaneCamera(
             heading = null
             leaving = null
             glide = null
+            moving = false
             return
         }
+        moving = true
         val spec = spring<Float>(dampingRatio = Snap.DAMPING, stiffness = stiffness)
         glide = scope.launch {
             val jx = launch { animate(x, target.col.toFloat(), vx, spec) { v, _ -> x = v } }
@@ -189,6 +197,7 @@ class PlaneCamera(
             jy.join()
             heading = null
             leaving = null
+            moving = false
         }
     }
 

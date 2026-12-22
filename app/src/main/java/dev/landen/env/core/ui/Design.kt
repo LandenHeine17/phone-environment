@@ -61,6 +61,12 @@ object Dimens {
 val CardShape = RoundedCornerShape(Dimens.CardRadius)
 val RowShape = RoundedCornerShape(Dimens.RowRadius)
 
+/**
+ * M11: true for screens drawn as rooms on the Home plane. Their panels turn to see-through glass so
+ * the field behind the map shows; sheets stay solid.
+ */
+val LocalGlassRooms = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** A soft glow of the accent color at the top of a panel. */
 @Composable
 fun panelGlow(): Brush = Brush.verticalGradient(
@@ -82,10 +88,11 @@ fun EnvPanel(
     bottomBar: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val glass = LocalGlassRooms.current
     Box(
         modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(if (glass) MaterialTheme.colorScheme.surface.copy(alpha = 0.74f) else MaterialTheme.colorScheme.surface)
             .background(panelGlow()),
     ) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -161,8 +168,9 @@ fun GlassCard(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // M11: no borders; depth and the glass do the work.
     EnvCard(
-        modifier = modifier.border(1.dp, Color.White.copy(alpha = 0.08f), CardShape),
+        modifier = modifier,
         onClick = onClick,
         onLongClick = onLongClick,
         color = Color.Black.copy(alpha = 0.34f),

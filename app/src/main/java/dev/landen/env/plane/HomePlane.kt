@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.landen.env.core.ui.LocalGlassRooms
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -93,10 +95,21 @@ fun HomePlane(
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            translationX = (r.col - camera.x) * size.width
-                            translationY = (r.row - camera.y) * size.height
+                            val dx = r.col - camera.x
+                            val dy = r.row - camera.y
+                            translationX = dx * size.width
+                            translationY = dy * size.height
+                            // M11: the room you're leaving dims to 60% and shrinks to 96%; the one you're
+                            // arriving at does the reverse.
+                            val away = maxOf(abs(dx), abs(dy)).coerceAtMost(1f)
+                            alpha = 1f - 0.4f * away
+                            val scale = 1f - 0.04f * away
+                            scaleX = scale
+                            scaleY = scale
                         },
-                ) { room(r) }
+                ) {
+                    CompositionLocalProvider(LocalGlassRooms provides true) { room(r) }
+                }
             }
         }
         overlay()

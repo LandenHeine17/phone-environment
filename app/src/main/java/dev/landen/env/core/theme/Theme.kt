@@ -22,15 +22,31 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun EnvTheme(accent: Color? = null, content: @Composable () -> Unit) {
-    val base = dynamicDarkColorScheme(LocalContext.current)
+    val base = dynamicDarkColorScheme(LocalContext.current).spaceBlack()
     val target = accent ?: base.primary
     val primary by animateColorAsState(target, animationSpec = tween(600), label = "accent")
     MaterialTheme(
         colorScheme = if (accent == null) base else base.withAccent(primary),
         shapes = EnvShapes,
+        typography = EnvTypography,
         content = content,
     )
 }
+
+/**
+ * M11: a true-black base (cheaper on the S24's OLED) with panels a few steps lighter. Keeps the
+ * wallpaper's hue in the panels, just much darker.
+ */
+fun ColorScheme.spaceBlack(): ColorScheme = copy(
+    background = Color(0xFF020304),
+    surface = lerp(surface, Color.Black, 0.82f),
+    surfaceDim = lerp(surfaceDim, Color.Black, 0.85f),
+    surfaceContainerLowest = Color(0xFF030405),
+    surfaceContainerLow = lerp(surfaceContainerLow, Color.Black, 0.62f),
+    surfaceContainer = lerp(surfaceContainer, Color.Black, 0.55f),
+    surfaceContainerHigh = lerp(surfaceContainerHigh, Color.Black, 0.48f),
+    surfaceContainerHighest = lerp(surfaceContainerHighest, Color.Black, 0.40f),
+)
 
 /** Tints the scheme with [accent] while keeping the wallpaper-based surfaces. */
 fun ColorScheme.withAccent(accent: Color): ColorScheme {

@@ -17,6 +17,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import dev.landen.env.core.ui.rememberHaptics
 import dev.landen.env.looks.HomeBackdrop
 import dev.landen.env.plane.HomePlane
+import dev.landen.env.plane.Field
+import dev.landen.env.plane.PlaneChrome
+import dev.landen.env.looks.FieldStyle
 import dev.landen.env.plane.PlaneMap
 import dev.landen.env.plane.Room
 import dev.landen.env.plane.rememberPlaneCamera
@@ -186,6 +189,8 @@ class MainActivity : ComponentActivity() {
                     val camera = rememberPlaneCamera()
                     val haptics = rememberHaptics()
                     camera.onHalfway = { haptics.tick() }
+                    val fieldStyle = remember(active.mode.name) { FieldStyle.forMode(active.mode.name) }
+                    camera.stiffness = fieldStyle.stiffness
                     camera.onSettle = { room ->
                         // The camera committed to a room (a drag, Back, or a fly-to). Sheets stay as they are.
                         if (screen.room != null) {
@@ -220,7 +225,8 @@ class MainActivity : ComponentActivity() {
 
                     HomePlane(
                         camera = camera,
-                        background = { HomeBackdrop(look = look, accent = Color(active.mode.accent), photo = photo) },
+                        background = { Field(camera, look = look, accent = Color(active.mode.accent), style = fieldStyle, photo = photo) },
+                        overlay = { PlaneChrome(camera, accent = Color(active.mode.accent)) },
                     ) { room ->
                         val home = { screen = Screen.Home }
                         when (room) {

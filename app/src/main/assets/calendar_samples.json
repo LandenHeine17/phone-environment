@@ -14,7 +14,8 @@
    "title": "FLL – Team Meeting",
    "calendar": "Clubs & Activities",
    "kind": "event",
-   "bring": "notebooks"
+   "bring": "notebooks",
+   "at": "2026-12-20T14:00"
   }
  },
  {
@@ -34,7 +35,8 @@
    "kind": "event",
    "going": "invited",
    "where": "Nebraska Hall",
-   "hours": 4
+   "hours": 4,
+   "at": "2026-12-19T10:00"
   }
  },
  {
@@ -92,7 +94,8 @@
   "expect": {
    "status": "review",
    "title": "FLL – Practice",
-   "calendar": "Clubs & Activities"
+   "calendar": "Clubs & Activities",
+   "at": "2026-12-20T13:00"
   }
  },
  {
@@ -107,7 +110,8 @@
   "sender": "+1 555 0100",
   "expect": {
    "status": "review",
-   "suspicious": true
+   "suspicious": true,
+   "at": "2026-12-15T15:00"
   }
  },
  {
@@ -146,7 +150,8 @@
    "status": "review",
    "title": "Dinner with Jake",
    "calendar": "Personal",
-   "reasonStarts": "Clashes with"
+   "reasonStarts": "Clashes with",
+   "at": "2026-12-17T19:00"
   },
   "existing": [
    {
@@ -170,7 +175,8 @@
   "expect": {
    "status": "review",
    "kind": "task",
-   "titleStarts": "Bring the robot parts list"
+   "titleStarts": "Bring the robot parts list",
+   "at": "2026-12-18"
   }
  },
  {
@@ -185,7 +191,8 @@
   "sender": "Megan",
   "expect": {
    "status": "review",
-   "reasonStarts": "It repeats"
+   "reasonStarts": "It repeats",
+   "at": "2026-12-17T19:00"
   }
  },
  {
@@ -200,7 +207,8 @@
   "sender": "Abby",
   "expect": {
    "status": "review",
-   "calendar": "Abby's Classes"
+   "calendar": "Abby's Classes",
+   "at": "2026-12-15T09:30"
   }
  },
  {
@@ -215,7 +223,8 @@
   "sender": "CSE Office",
   "expect": {
    "status": "review",
-   "calendar": "TA Hours"
+   "calendar": "TA Hours",
+   "at": "2026-12-16T15:00"
   }
  },
  {
@@ -232,7 +241,8 @@
    "status": "review",
    "title": "MATH 314 – Exam",
    "calendar": "Landen's Classes",
-   "where": "Henzlik 124"
+   "where": "Henzlik 124",
+   "at": "2026-12-17T18:30"
   }
  },
  {
@@ -247,7 +257,8 @@
   "sender": "Kyle",
   "expect": {
    "status": "review",
-   "reasonStarts": "No time given"
+   "reasonStarts": "No time given",
+   "at": "2026-12-19"
   }
  },
  {
@@ -362,7 +373,8 @@
    "status": "review",
    "calendar": "Personal",
    "going": "yes",
-   "titleStarts": "Dinner"
+   "titleStarts": "Dinner",
+   "at": "2026-12-19T19:30"
   }
  },
  {
@@ -378,7 +390,8 @@
   "expect": {
    "status": "review",
    "title": "Interview",
-   "going": "yes"
+   "going": "yes",
+   "at": "2026-12-18T10:00"
   }
  },
  {
@@ -395,7 +408,8 @@
    "status": "review",
    "title": "Citygroup",
    "calendar": "Personal",
-   "bring": "snack"
+   "bring": "snack",
+   "at": "2026-12-17T19:00"
   }
  },
  {
@@ -412,7 +426,8 @@
    "status": "review",
    "title": "Dinner",
    "calendar": "Personal",
-   "reasonStarts": "No time given"
+   "reasonStarts": "No time given",
+   "at": "2026-12-20"
   }
  },
  {
@@ -428,7 +443,8 @@
   "expect": {
    "status": "review",
    "title": "Game",
-   "going": "invited"
+   "going": "invited",
+   "at": "2026-12-19T19:00"
   }
  },
  {
@@ -445,7 +461,8 @@
    "status": "review",
    "title": "Raikes – Town Hall",
    "calendar": "Landen's Classes",
-   "where": "Kauffman"
+   "where": "Kauffman",
+   "at": "2026-12-16T12:00"
   }
  },
  {
@@ -461,7 +478,8 @@
   "expect": {
    "status": "review",
    "title": "Aerospace Club – General Meeting",
-   "calendar": "Clubs & Activities"
+   "calendar": "Clubs & Activities",
+   "at": "2026-12-15T19:00"
   }
  },
  {
@@ -477,7 +495,8 @@
   "expect": {
    "status": "review",
    "title": "Breakfast with Maddock",
-   "calendar": "Personal"
+   "calendar": "Personal",
+   "at": "2026-12-18T08:00"
   }
  },
  {
@@ -507,7 +526,8 @@
   "expect": {
    "status": "review",
    "title": "Meeting",
-   "kind": "event"
+   "kind": "event",
+   "at": "2026-12-15T11:00"
   }
  },
  {
@@ -522,7 +542,8 @@
   "sender": "Someone",
   "expect": {
    "status": "review",
-   "suspicious": true
+   "suspicious": true,
+   "at": "2026-12-19T10:00"
   }
  },
  {
@@ -538,7 +559,8 @@
   "expect": {
    "status": "review",
    "title": "Lunch",
-   "going": "invited"
+   "going": "invited",
+   "at": "2026-12-15T12:00"
   }
  }
 ]

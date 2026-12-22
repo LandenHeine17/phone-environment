@@ -79,7 +79,7 @@ fun AiModelSection(container: AppContainer) {
         )
         NumberedText(1, "In the phone's browser, sign in to huggingface.co (a free account).")
         NumberedText(2, "Open the litert-community/Gemma3-1B-IT model page and accept Google's Gemma license there. That agreement is yours to make; the app can't do it for you.")
-        NumberedText(3, "Under Files, download gemma3-1b-it-int4.litertlm (529 MB). It lands in Downloads.")
+        NumberedText(3, "Under Files, download gemma3-1b-it-int4.litertlm (584 MB). It lands in Downloads.")
         NumberedText(4, "Tap Import below and pick that file. The app copies it into its own storage and checks it.")
         NumberedText(5, "Delete the copy in Downloads if you want the space back.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -106,7 +106,7 @@ fun AiModelSection(container: AppContainer) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text("File check (SHA-256), compare with the Hugging Face file page:", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+            Text("File check (SHA-256). It matched Google's published file, so it was imported:", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
             Text(
                 ready.sha256,
                 style = MaterialTheme.typography.bodySmall,

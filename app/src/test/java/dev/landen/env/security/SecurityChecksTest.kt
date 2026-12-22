@@ -78,4 +78,27 @@ class SecurityChecksTest {
         assertTrue(delete.contains("contains(MARK)"))
         assertTrue(delete.contains("CalendarRules.canWrite("))
     }
+
+    /** M13: a swapped model file is refused: import only takes the file whose SHA-256 Hugging Face publishes. */
+    @Test
+    fun theModelFileIsPinnedToGooglesPublishedHash() {
+        val src = file("src/main/java/dev/landen/env/ideas/model/ModelStore.kt").readText()
+        val hash = Regex("KNOWN_SHA256: String = \"([0-9a-f]+)\"").find(src)?.groupValues?.get(1)
+        assertEquals(64, hash?.length)
+        assertTrue(src.contains("if (sha != KNOWN_SHA256)"))
+        // Before every load, a changed file is hashed again and refused if it doesn't match.
+        assertTrue(src.contains("if (now != sha)"))
+    }
+
+    /** The database, notes and settings stay on the phone: no Android cloud backup or device transfer. */
+    @Test
+    fun androidBackupStaysOff() {
+        val manifest = file("src/main/AndroidManifest.xml").readText()
+        assertTrue(manifest.contains("android:allowBackup=\"false\""))
+        assertTrue(manifest.contains("android:fullBackupContent=\"false\""))
+        val rules = file("src/main/res/xml/data_extraction_rules.xml").readText()
+        for (domain in listOf("root", "file", "database", "sharedpref", "external")) {
+            assertEquals(domain, 2, Regex("<exclude domain=\"$domain\" path=\".\" />").findAll(rules).count())
+        }
+    }
 }

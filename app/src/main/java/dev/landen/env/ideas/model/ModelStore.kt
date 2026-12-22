@@ -13,7 +13,7 @@ import java.security.MessageDigest
 import java.time.LocalDate
 
 /**
- * The imported model file (gemma3-1b-it-int4.litertlm, about 529 MB). Copied into the app's private
+ * The imported model file (gemma3-1b-it-int4.litertlm, 584 MB). Copied into the app's private
  * storage, hashed with SHA-256 while it copies, and pinned: a file that later doesn't match its
  * size, date and hash is refused. Also keeps the battery numbers (runs and seconds per day).
  */
@@ -76,7 +76,12 @@ class ModelStore(private val context: Context) {
             } ?: return@runCatching State.Problem("Couldn't open that file.")
             if (total < MIN_BYTES) return@runCatching State.Problem("That file is too small to be the model (${total / MB} MB).")
             val sha = digest.digest().joinToString("") { "%02x".format(it) }
-            if (KNOWN_SHA256 != null && sha != KNOWN_SHA256) return@runCatching State.Problem("That file doesn't match Google's published model, so it wasn't imported.")
+            if (sha != KNOWN_SHA256) {
+                return@runCatching State.Problem(
+                    if (total != KNOWN_SIZE) "That file is ${total / MB} MB, but Google's model is ${KNOWN_SIZE / MB} MB. The download may have stopped early; try it again."
+                    else "That file doesn't match Google's published model, so it wasn't imported.",
+                )
+            }
             if (target.exists()) target.delete()
             if (!tmp.renameTo(target)) return@runCatching State.Problem("Couldn't save the model.")
             prefs.edit(commit = true) {
@@ -156,9 +161,11 @@ class ModelStore(private val context: Context) {
         const val BATCH = 20
 
         /**
-         * Google's published SHA-256 for the file, when known. Couldn't be read from Hugging Face
-         * while building this, so the hash is pinned on import instead and shown in Setup to compare.
+         * The SHA-256 Hugging Face publishes for litert-community/Gemma3-1B-IT's
+         * gemma3-1b-it-int4.litertlm (584,417,280 bytes), read from its file listing on Dec 22, 2026.
+         * Import refuses any other file. If Google ever re-uploads the model, this is the line to update.
          */
-        val KNOWN_SHA256: String? = null
+        const val KNOWN_SHA256: String = "1325ae366d31950f137c9c357b9fa89448b176d76998180c08ceaca78bba98be"
+        const val KNOWN_SIZE: Long = 584_417_280L
     }
 }

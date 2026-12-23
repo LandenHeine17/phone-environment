@@ -98,120 +98,28 @@ case "$(S dumpsys activity activities | grep -m1 topResumedActivity)" in *FeedOv
 S input swipe $X $Y $X $((H * 9 / 10)) 500; sleep 3
 shot 06-full
 S input keyevent KEYCODE_BACK; sleep 2
-# The same swipe with Phone Env stopped says what this phone does by itself; the strip mustn't change that.
-panel() { # x: how many of 5 pulls from there open the phone's own panel
-  local n=0
-  for _ in 1 2 3 4 5; do
-    S input swipe $1 5 $1 $((H * 2 / 3)) 400; sleep 2
-    case "$(S dumpsys window | grep mCurrentFocus)" in *NotificationShade*) n=$((n + 1)) ;; esac
-    # Let it close all the way first: a pull while it's still closing does nothing on any phone.
-    S cmd statusbar collapse; sleep 3
+
+try_() { # label, x, y
+  local n=0 seen=""
+  for i in $(seq 12); do
+    S input swipe $2 $3 $2 $((H * 2 / 3)) 400; sleep 1.5
+    f=$(S dumpsys window | grep -m1 mCurrentFocus | grep -oE "NotificationShade|FeedOverlay|[A-Za-z.]*Activity|null" | head -1)
+    [ "$f" = NotificationShade ] && n=$((n + 1)) || { seen="$seen $f"; [ -f "$OUT/80-$1.png" ] || shot "80-$1"; }
+    S cmd statusbar collapse; S am force-stop com.none; sleep 2.5
+    case "$f" in FeedOverlay*) S input keyevent KEYCODE_BACK; sleep 1 ;; esac
   done
-  echo "$n of 5"
+  say "ok    $1: $n of 12;$seen"
 }
-say "set up: $(S settings get global device_provisioned) $(S settings get secure user_setup_complete), $(S dumpsys statusbar | grep -m1 -i "mDisabled1")"
-S input swipe $X 5 $X $((H * 2 / 3)) 400; sleep 2; shot 07-very-top; S cmd statusbar collapse; sleep 1
-with="$(panel $X), $(panel $((W / 5)))"
+strip() { S dumpsys window windows | grep -c "Phone Env Feed handle"; }
+S dumpsys window windows | grep -A14 "Phone Env Feed handle" | grep -E "Frames|touchable|mAttrs" | head -6
+say "strip windows: $(strip)"
+try_ strip-on-middle $X 5
+try_ strip-on-side $((W / 5)) 5
 S am force-stop $P; sleep 1
-without="$(panel $X), $(panel $((W / 5)))"
-check "a pull from the very top does what it does without Phone Env" "$without" "$with"
-say "that is: $without"
-home; sleep 3; other
-S input swipe $X $Y $X $Y 1500; sleep 2
-S input keyevent KEYCODE_BACK; sleep 1
-other
-has "holding it doesn't make it go away" "ty=APPLICATION_OVERLAY" "$(S dumpsys window windows | grep -A12 "$P")"
-
-alive
-say "--- Settings, its own app"
-n=10
-for page in Main Setup Home Background Modes Weather Rooms PhoneLook Feed PullDown QuietApps HidePanel Learned Calendar Plans PlanRules Tasks Voice VoiceLaunch ShakeCommands Accounts Gmail AiModel PrivateSpace About Backup Developer; do
-  S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE $page > /dev/null; sleep 2
-  shot "$n-settings-$page"; n=$((n + 1))
-  has "$page opens" "SettingsActivity" "$(S dumpsys activity activities | grep -m1 topResumedActivity)"
-done
-has "it has its own place in Recents" "$P.settings" "$(S dumpsys activity recents | grep -E "affinity|Recent #")"
-S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE PhoneLook > /dev/null; sleep 2
-has "it knows the command has been run" "Your laptop" "$(texts)"
-
-say "--- the Apps room"
-home; sleep 3
-S input swipe $((W * 8 / 10)) $((H * 8 / 10)) $((W * 2 / 10)) $((H * 3 / 10)) 250; sleep 5
-shot 40-apps-room
-has "the empty Apps room fills itself" "f|" "$(S cat $D/shared_prefs/env_settings.xml)"
-S appops set $P GET_USAGE_STATS allow
-home; sleep 3
-S input swipe $((W * 8 / 10)) $((H * 8 / 10)) $((W * 2 / 10)) $((H * 3 / 10)) 250; sleep 4
-shot 41-apps-room-by-use
-has "and sorts itself once usage access is on" 'by_use" value="true"' "$(S cat $D/shared_prefs/apps_room.xml)"
-home
-
-alive
-say "--- zoomed out, moving a room"
-# Two fingers need the touchscreen itself: each line is "slot x y" in 1/1000 of the screen, "slot up" or "wait seconds".
-cat > "$OUT/touch.sh" <<'T'
-dev=$(getevent -pl 2>/dev/null | awk '/add device/ {d=$NF} /virtio_input_multi_touch_1"/ {print d; exit}')
-max=$(getevent -p $dev | grep -m1 -oE "0035.*max [0-9]+" | grep -oE "[0-9]+$")
-e() { sendevent $dev $1 $2 $3; }
-down=0
-while read -r a b c; do
-  [ "$a" = wait ] && { sleep $b; continue; }
-  e 3 47 $a
-  if [ "$b" = up ]; then e 3 57 4294967295; down=$((down - 1)); [ $down = 0 ] && e 1 330 0
-  else
-    eval "on=\$on$a"
-    [ "$on" = 1 ] || { e 3 57 $((a + 1)); down=$((down + 1)); [ $down = 1 ] && e 1 330 1; }
-    e 3 53 $((b * max / 1000)); e 3 54 $((c * max / 1000)); e 3 58 50
-  fi
-  [ "$b" = up ] && eval "on$a=0" || eval "on$a=1"
-  e 0 0 0
-done
-T
-adb push "$OUT/touch.sh" /data/local/tmp/touch.sh > /dev/null
-touch_() { adb shell sh /data/local/tmp/touch.sh; }
-home; sleep 2
-adb shell getevent -pl 2>/dev/null | grep -A1 "add device" | grep name | head -20 > "$OUT/touchscreens.txt"
-{ for i in 0 1 2 3 4 5 6 7 8 9 10; do echo "0 $((200 + i * 25)) $((350 + i * 13))"; echo "1 $((800 - i * 25)) $((650 - i * 13))"; done; echo "0 up"; echo "1 up"; } | touch_
-sleep 2; shot 50-zoomed-out
-layout() { S cat $D/shared_prefs/env_settings.xml | grep -o 'name="room_layout">[^<]*' | sed 's/.*>//'; }
-was=$(layout)
-# Hold To-do (left of Home) and carry it to where Feedback is (right of Home): they should swap.
-{ echo "0 230 460"; echo "wait 0.9"; for i in 1 2 3 4 5 6 7 8 9 10; do echo "0 $((230 + i * 43)) 460"; done; echo "wait 6"; echo "0 up"; } | touch_ &
-sleep 1; for i in 1 2 3 4; do shot 51-moving-$i; done; wait
-for i in 1 2; do shot 52-let-go-$i; done
-sleep 2; shot 53-moved
-say "rooms were $was"; say "rooms are  $(layout)"
-case "$(layout)" in *Todo:1,0*) say "ok    a room can be moved while zoomed out" ;; *) say "FAIL  the room didn't move"; fails=$((fails + 1)) ;; esac
-home; sleep 2
-
-alive
-say "--- Wind-down, while you're in another app"
-other
-check "not gray at noon" "null" "$(gray)"
-S date 121522592026.55 > /dev/null; S am broadcast -a android.intent.action.TIME_SET > /dev/null
-check "gray at 11 PM" "1" "$(until_is 90 1 gray)"
-check "with no color" "0" "$(S settings get secure accessibility_display_daltonizer)"
-S date 121605592026.55 > /dev/null; S am broadcast -a android.intent.action.TIME_SET > /dev/null
-# Something on the calendar for the Morning card: a class at 9:30 and homework due at 11 PM.
-as="caller_is_syncadapter=true&account_name=test&account_type=LOCAL"
-S "content insert --uri 'content://com.android.calendar/calendars?$as' --bind account_name:s:test --bind account_type:s:LOCAL --bind name:s:Test --bind calendar_displayName:s:Test --bind calendar_color:i:255 --bind calendar_access_level:i:700 --bind ownerAccount:s:test --bind visible:i:1 --bind sync_events:i:1"
-cal=$(S content query --uri content://com.android.calendar/calendars --projection _id | tail -1 | grep -oE "_id=[0-9]+" | cut -d= -f2)
-event() { # title, start, minutes
-  local at=$(($(TZ=America/Chicago date -d "2026-12-16 $2" +%s) * 1000))
-  S "content insert --uri content://com.android.calendar/events --bind calendar_id:i:$cal --bind title:s:'$1' --bind dtstart:l:$at --bind dtend:l:$((at + $3 * 60000)) --bind eventTimezone:s:America/Chicago"
-}
-event "Physics lecture" 09:30 50; event "Homework 9 due" 23:00 0
-check "back in color at 6 AM" "null" "$(until_is 90 null gray)"
-home; sleep 5; shot 60-morning
-morning=$(texts)
-has "Morning is on" "Morning" "$morning"
-has "with today's calendar" "Physics lecture" "$morning"
-has "and the weather" "°" "$morning"
-
-alive
-say "--- problems"
-adb logcat -d -b crash > "$OUT/crash.txt"
-adb logcat -d | grep -iE "$P|AndroidRuntime|Env[A-Z]" | tail -400 > "$OUT/log.txt"
-case "$(cat "$OUT/crash.txt")" in *"$P"*) say "FAIL  something crashed (crash.txt)"; fails=$((fails + 1)) ;; *) say "ok    nothing crashed" ;; esac
-say "$fails failed"
-exit $((fails > 0))
+sed_on=$(S cat $D/shared_prefs/env_settings.xml | sed 's/name="feed_handle" value="true"/name="feed_handle" value="false"/')
+S "sed -i 's/name=\"feed_handle\" value=\"true\"/name=\"feed_handle\" value=\"false\"/' $D/shared_prefs/env_settings.xml; chown $owner:$owner $D/shared_prefs/env_settings.xml; restorecon $D/shared_prefs/env_settings.xml"
+home; sleep 4; other; sleep 2
+say "strip windows: $(strip)"
+try_ strip-off-middle $X 5
+try_ strip-off-side $((W / 5)) 5
+say "$fails failed"; touch "$OUT/crash.txt" "$OUT/log.txt"

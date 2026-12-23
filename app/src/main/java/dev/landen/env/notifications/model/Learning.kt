@@ -15,7 +15,10 @@ enum class LearnAction {
     Quiet,
 
     /** Move to People, the top section. */
-    Important;
+    Important,
+
+    /** Out of the cards and into the Running row, for as long as it's up. */
+    Persistent;
 
     companion object {
         fun parse(s: String?): LearnAction? = entries.firstOrNull { it.name.equals(s, ignoreCase = true) }
@@ -30,10 +33,48 @@ enum class LearnScope {
     Sender,
 
     /** Everything from this app. */
-    App;
+    App,
+
+    /** This app talking about itself ("Updating messages…"), never a message ([StatusNote]). */
+    Status,
+
+    /** This app's "still running" notification ([Running]), never its other ones. */
+    Ongoing;
+
+    /** Lower wins: the narrower a rule is, the more it counts. */
+    internal val rank: Int get() = when (this) {
+        Kind -> 0
+        Status -> 1
+        Ongoing -> 2
+        Sender -> 3
+        App -> 4
+    }
 
     companion object {
         fun parse(s: String?): LearnScope? = entries.firstOrNull { it.name.equals(s, ignoreCase = true) }
+    }
+}
+
+/** What a rule looks at: one notification, or a card already in the Feed. */
+data class LearnSubject(
+    val packageName: String,
+    /** The sender and the title: for chats, usually the person. */
+    val names: List<String>,
+    /** The newest text only (never the whole chat history, so one old ping can't hide a real chat). */
+    val text: String,
+    /** The app talking about itself, not a person ([StatusNote]). */
+    val status: Boolean = false,
+    /** Something that's still running ([Running]). */
+    val ongoing: Boolean = false,
+) {
+    companion object {
+        fun of(c: Captured, status: Boolean, ongoing: Boolean, draft: FeedDraft? = null) = LearnSubject(
+            packageName = c.packageName,
+            names = listOfNotNull(draft?.sender, draft?.title, c.title),
+            text = listOfNotNull(draft?.title, draft?.preview, c.title, c.text, c.bigText, c.messages.lastOrNull()?.text).joinToString("\n"),
+            status = status,
+            ongoing = ongoing,
+        )
     }
 }
 
@@ -48,54 +89,66 @@ data class LearnedRule(
     val keywords: List<String> = emptyList(),
     val action: LearnAction,
     val createdAt: Long,
+    /** Made from a status or running notification, so it can never match a message ([LearnScope.Kind] only). */
+    val notMessages: Boolean = false,
 ) {
     /** Same app, same scope, same who/what: a newer pick replaces the older one. */
     fun sameTarget(o: LearnedRule): Boolean {
         if (packageName != o.packageName || scope != o.scope) return false
         return when (scope) {
-            LearnScope.App -> true
+            LearnScope.App, LearnScope.Status, LearnScope.Ongoing -> true
             LearnScope.Sender -> sender.orEmpty().equals(o.sender.orEmpty(), ignoreCase = true)
-            LearnScope.Kind -> keywords.map { it.lowercase() }.toSet() == o.keywords.map { it.lowercase() }.toSet()
+            LearnScope.Kind -> notMessages == o.notMessages && keywords.map { it.lowercase() }.toSet() == o.keywords.map { it.lowercase() }.toSet()
         }
     }
 
     /** Scopes this rule can switch to in Settings (it keeps the sender and keywords it was made with). */
     val possibleScopes: List<LearnScope>
-        get() = buildList {
-            if (keywords.isNotEmpty()) add(LearnScope.Kind)
-            if (!sender.isNullOrBlank()) add(LearnScope.Sender)
-            add(LearnScope.App)
+        get() = when {
+            scope == LearnScope.Ongoing -> listOf(LearnScope.Ongoing)
+            notMessages || scope == LearnScope.Status -> buildList {
+                if (keywords.isNotEmpty()) add(LearnScope.Kind)
+                add(LearnScope.Status)
+            }
+            else -> buildList {
+                if (keywords.isNotEmpty()) add(LearnScope.Kind)
+                if (!sender.isNullOrBlank()) add(LearnScope.Sender)
+                add(LearnScope.App)
+            }
         }
 
-    /**
-     * @param sender the row's sender (or null)
-     * @param title the row's title (for chats this is usually the person)
-     * @param text the newest text only (never the whole chat history, so one old ping can't hide a real chat)
-     */
-    fun matches(packageName: String, sender: String?, title: String?, text: String): Boolean {
-        if (packageName != this.packageName) return false
+    fun matches(s: LearnSubject): Boolean {
+        if (s.packageName != packageName) return false
         return when (scope) {
             LearnScope.App -> true
+            LearnScope.Status -> s.status
+            LearnScope.Ongoing -> s.ongoing
             LearnScope.Sender -> {
-                val s = this.sender?.trim()?.lowercase() ?: return false
-                sender?.trim()?.lowercase() == s || title?.trim()?.lowercase() == s
+                val who = sender?.trim()?.lowercase() ?: return false
+                s.names.any { it.trim().lowercase() == who }
             }
             LearnScope.Kind -> {
-                if (keywords.isEmpty()) return false
-                val have = LearnText.words(text).map(LearnText::stem).toSet()
+                if (keywords.isEmpty() || (notMessages && !s.status && !s.ongoing)) return false
+                val have = LearnText.words(s.text).map(LearnText::stem).toSet()
                 keywords.all { LearnText.stem(it.lowercase()) in have }
             }
         }
     }
 
-    fun encode(): String = listOf(
-        "v1", id, packageName, appLabel, scope.name, sender.orEmpty(), keywords.joinToString(" "), action.name, createdAt.toString(),
+    /** True when this would also catch people writing to you, because its words are in every message. */
+    val catchesMessages: Boolean
+        get() = action == LearnAction.Hide && scope == LearnScope.Kind && !notMessages && keywords.all { it in LearnText.MESSAGE_WORDS }
+
+    /** Rules from before there were status notes stay exactly as they were written ("v1"). */
+    fun encode(): String = (
+        listOf(if (notMessages) "v2" else "v1", id, packageName, appLabel, scope.name, sender.orEmpty(), keywords.joinToString(" "), action.name, createdAt.toString()) +
+            if (notMessages) listOf("notMessages") else emptyList()
     ).joinToString("\t") { it.replace('\t', ' ').replace('\n', ' ') }
 
     companion object {
         fun decode(line: String): LearnedRule? {
             val p = line.split('\t')
-            if (p.size != 9 || p[0] != "v1") return null
+            if (!(p.size == 9 && p[0] == "v1") && !(p.size == 10 && p[0] == "v2")) return null
             val scope = LearnScope.parse(p[4]) ?: return null
             val action = LearnAction.parse(p[7]) ?: return null
             if (p[1].isBlank() || p[2].isBlank()) return null
@@ -103,7 +156,7 @@ data class LearnedRule(
             val sender = p[5].ifBlank { null }
             if (scope == LearnScope.Kind && keywords.isEmpty()) return null
             if (scope == LearnScope.Sender && sender == null) return null
-            return LearnedRule(p[1], p[2], p[3].ifBlank { p[2].substringAfterLast('.') }, scope, sender, keywords, action, p[8].toLongOrNull() ?: 0L)
+            return LearnedRule(p[1], p[2], p[3].ifBlank { p[2].substringAfterLast('.') }, scope, sender, keywords, action, p[8].toLongOrNull() ?: 0L, notMessages = p.getOrNull(9) == "notMessages")
         }
 
         fun decodeAll(text: String): List<LearnedRule> = text.lines().mapNotNull { decode(it) }
@@ -112,31 +165,34 @@ data class LearnedRule(
 }
 
 object LearnedRules {
-    /** Most specific first (kind of text, then a person, then a whole app), then newest. */
-    private val order = compareBy<LearnedRule>({ it.scope.ordinal }, { -it.createdAt })
+    /** Most specific first (kind of text, status, running, then a person, then a whole app), then newest. */
+    private val order = compareBy<LearnedRule>({ it.scope.rank }, { -it.createdAt })
 
-    fun firstMatch(rules: List<LearnedRule>, packageName: String, sender: String?, title: String?, text: String): LearnedRule? =
-        rules.sortedWith(order).firstOrNull { it.matches(packageName, sender, title, text) }
+    fun firstMatch(rules: List<LearnedRule>, subject: LearnSubject): LearnedRule? =
+        rules.sortedWith(order).firstOrNull { it.matches(subject) }
 
     /** What a rule applies to, in plain words: "Snapchat notifications that mention "updated" and "location"". */
-    fun describeTarget(r: LearnedRule): String = describeTarget(r.appLabel, r.scope, r.sender, r.keywords)
+    fun describeTarget(r: LearnedRule): String = describeTarget(r.appLabel, r.scope, r.sender, r.keywords, r.notMessages)
 
-    fun describeTarget(app: String, scope: LearnScope, sender: String?, keywords: List<String>): String = when (scope) {
+    fun describeTarget(app: String, scope: LearnScope, sender: String?, keywords: List<String>, notMessages: Boolean = false): String = when (scope) {
         LearnScope.App -> "All $app notifications"
         LearnScope.Sender -> "$app notifications from ${sender ?: "this sender"}"
-        LearnScope.Kind -> "$app notifications that mention ${LearnText.quoteList(keywords)}"
+        LearnScope.Kind -> "$app ${if (notMessages) "status notes" else "notifications"} that mention ${LearnText.quoteList(keywords)}"
+        LearnScope.Status -> "All $app status notes"
+        LearnScope.Ongoing -> "$app notifications that stay up while it's running"
     }
 
     fun describeAction(a: LearnAction): String = when (a) {
         LearnAction.Hide -> "won't show in the Feed"
         LearnAction.Quiet -> "go to Noise"
         LearnAction.Important -> "go to People, at the top"
+        LearnAction.Persistent -> "go to the Running row"
     }
 
     fun describe(r: LearnedRule): String = "${describeTarget(r)} ${describeAction(r.action)}."
 
     fun sectionFor(a: LearnAction): Section? = when (a) {
-        LearnAction.Hide -> null
+        LearnAction.Hide, LearnAction.Persistent -> null
         LearnAction.Quiet -> Section.Noise
         LearnAction.Important -> Section.People
     }
@@ -145,6 +201,11 @@ object LearnedRules {
 /** Turning a card's text into the few words that make it "this kind" of notification. */
 object LearnText {
     private val WORD = Regex("[\\p{L}][\\p{L}']*")
+
+    /** Words every message notification has. On their own they'd catch all of them. */
+    val MESSAGE_WORDS = setOf(
+        "chat", "chats", "snap", "snaps", "message", "messages", "sent", "text", "texted", "photo", "video", "reply", "replied", "someone",
+    )
 
     private val STOP = setOf(
         "the", "and", "for", "you", "your", "yours", "are", "was", "were", "has", "have", "had", "his", "her", "hers",

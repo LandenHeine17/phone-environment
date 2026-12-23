@@ -32,6 +32,7 @@ import dev.landen.env.notifications.FeedRepository
 import dev.landen.env.notifications.LiveNotifications
 import dev.landen.env.notifications.NotificationActions
 import dev.landen.env.notifications.NotificationExtractor
+import dev.landen.env.notifications.PanelHider
 import dev.landen.env.notifications.handlers.Handlers
 import dev.landen.env.notifications.model.Pipeline
 import dev.landen.env.update.UpdateManager
@@ -168,6 +169,16 @@ class AppContainer(context: Context) {
                 if (input.packageName == GmailClient.GMAIL_PACKAGE && settings.current.gmailOn) gmail.onGmailNotification()
             },
         ).also { repo -> repo.onCleanup = { now -> ideas.cleanup(now) } }
+    }
+
+    /** Keeps "still running" notifications out of Samsung's bar. */
+    val panelHider: PanelHider by lazy {
+        PanelHider(
+            appContext, settings, safeMode, live, pipeline,
+            extract = { sbn -> pipeline.prepare(extractor.extract(sbn)) },
+            listener = { listener },
+            scope = ingestScope,
+        )
     }
 
     // --- Calendar ideas ---

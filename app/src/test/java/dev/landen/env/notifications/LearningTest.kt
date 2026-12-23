@@ -10,6 +10,7 @@ import dev.landen.env.notifications.model.CapturedMessage
 import dev.landen.env.notifications.model.Categories
 import dev.landen.env.notifications.model.LearnAction
 import dev.landen.env.notifications.model.LearnScope
+import dev.landen.env.notifications.model.LearnSubject
 import dev.landen.env.notifications.model.LearnText
 import dev.landen.env.notifications.model.LearnedRule
 import dev.landen.env.notifications.model.LearnedRules
@@ -34,6 +35,9 @@ class LearningTest {
         pkg: String = snap,
         createdAt: Long = 1,
     ) = LearnedRule("id-$scope-$action-$createdAt", pkg, "Snapchat", scope, sender, keywords, action, createdAt)
+
+    private fun LearnedRule.matches(pkg: String, sender: String?, title: String?, text: String) = matches(LearnSubject(pkg, listOfNotNull(sender, title), text))
+    private fun first(rules: List<LearnedRule>, sender: String, text: String) = LearnedRules.firstMatch(rules, LearnSubject(snap, listOf(sender), text))
 
     @Test fun keywordsDropNamesNumbersAndFiller() {
         val kw = LearnText.keywords("Alex updated their location 2 min ago \uD83D\uDCCD", names = listOf("Alex", "Snapchat"))
@@ -69,9 +73,9 @@ class LearningTest {
         val person = rule(LearnScope.Sender, LearnAction.Important, sender = "Mom", createdAt = 1)
         val kind = rule(LearnScope.Kind, LearnAction.Hide, keywords = listOf("location"), createdAt = 0)
         val rules = listOf(app, person, kind)
-        assertEquals(person, LearnedRules.firstMatch(rules, snap, "Mom", "Mom", "Mom sent a chat"))
-        assertEquals(kind, LearnedRules.firstMatch(rules, snap, "Mom", "Mom", "Mom updated her location"))
-        assertEquals(app, LearnedRules.firstMatch(rules, snap, "Kai", "Kai", "Kai sent a snap"))
+        assertEquals(person, first(rules, "Mom", "Mom sent a chat"))
+        assertEquals(kind, first(rules, "Mom", "Mom updated her location"))
+        assertEquals(app, first(rules, "Kai", "Kai sent a snap"))
     }
 
     @Test fun encodeDecodeRoundTrip() {
@@ -150,6 +154,12 @@ class LearningTest {
         val learned = listOf(rule(LearnScope.Kind, keywords = listOf("updated", "location"), sender = "Alex"), rule(LearnScope.App, LearnAction.Quiet))
         val back = BackupFormat.decode(BackupFormat.encode(Backup(listOf(free), emptyList(), emptyList(), learned = learned), 5L))
         assertEquals(learned, back.learned)
+
+        val status = rule(LearnScope.Kind, LearnAction.Persistent, keywords = listOf("updating")).copy(notMessages = true)
+        val now = BackupFormat.decode(BackupFormat.encode(Backup(listOf(free), emptyList(), emptyList(), learned = listOf(status), panelHidden = setOf("com.a")), 5L))
+        assertEquals(listOf(status), now.learned)
+        assertEquals(setOf("com.a"), now.panelHidden)
+        assertNull("an older file leaves the switches alone", back.panelHidden)
 
         val v2 = """{"app":"phone-env","version":2,"modes":[{"id":1,"name":"Free","isDefault":true}],"rules":[],"todos":[],"feedback":[]}"""
         assertTrue(BackupFormat.decode(v2).learned.isEmpty())

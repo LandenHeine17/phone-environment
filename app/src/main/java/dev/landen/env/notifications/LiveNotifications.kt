@@ -1,6 +1,7 @@
 package dev.landen.env.notifications
 
 import android.service.notification.StatusBarNotification
+import dev.landen.env.notifications.model.Pipeline
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,14 +14,20 @@ import java.util.concurrent.ConcurrentHashMap
  * reused key from a different conversation never gets your reply.
  */
 class LiveNotifications {
-    data class Entry(val sbn: StatusBarNotification, val threadKey: String?)
+    data class Entry(
+        val sbn: StatusBarNotification,
+        val threadKey: String?,
+        /** The redacted copy, without the code itself, for working out the Running row. */
+        val prepared: Pipeline.Prepared? = null,
+    )
 
     private val map = ConcurrentHashMap<String, Entry>()
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
 
-    fun put(sbn: StatusBarNotification, threadKey: String?) {
-        map[sbn.key] = Entry(sbn, threadKey)
+    fun put(sbn: StatusBarNotification, threadKey: String?, prepared: Pipeline.Prepared? = null) {
+        val kept = prepared?.let { it.copy(code = null, codeRedactedBySystem = it.code != null || it.codeRedactedBySystem) }
+        map[sbn.key] = Entry(sbn, threadKey, kept)
         _version.value++
     }
 
@@ -34,6 +41,8 @@ class LiveNotifications {
     }
 
     fun get(key: String?): Entry? = key?.let { map[it] }
+
+    fun all(): Map<String, Entry> = map.toMap()
 
     /** Is any notification for this Feed row still in the panel? */
     fun hasThread(threadKey: String): Boolean = map.values.any { it.threadKey == threadKey }

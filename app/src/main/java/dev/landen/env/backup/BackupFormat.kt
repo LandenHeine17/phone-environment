@@ -49,6 +49,8 @@ data class Backup(
     val notes: List<Note> = emptyList(),
     /** Which other screens show a picture (version 8; null in older files). Photos stay on the phone. */
     val screens: ScreenPictures? = null,
+    /** Apps whose "still running" notification stays out of Samsung's bar (version 8; null in older files). */
+    val panelHidden: Set<String>? = null,
 )
 
 /**
@@ -122,6 +124,7 @@ object BackupFormat {
                     put("keywords", JSONArray(r.keywords))
                     put("action", r.action.name)
                     put("createdAt", r.createdAt)
+                    if (r.notMessages) put("notMessages", true)
                 })
             }
         })
@@ -130,6 +133,7 @@ object BackupFormat {
         b.screens?.let { o.put("screens", it.encode()) }
         b.appGrid?.takeIf { it.isNotBlank() }?.let { o.put("appGrid", it) }
         b.background?.let { o.put("background", ModeLookCodec.encode(it)) }
+        b.panelHidden?.let { o.put("panelHidden", JSONArray(it.sorted())) }
         return o.toString(2)
     }
 
@@ -212,6 +216,7 @@ object BackupFormat {
                 keywords = keywords,
                 action = action,
                 createdAt = r.optLong("createdAt"),
+                notMessages = r.optBoolean("notMessages"),
             )
         }
         val roomLayout = if (o.has("roomLayout") && !o.isNull("roomLayout")) {
@@ -224,7 +229,8 @@ object BackupFormat {
         val background = if (o.isNull("background")) null else ModeLookCodec.decode(o.optString("background"))
         val notes = o.optJSONArray("noteList").objects().mapNotNull { Note.fromJson(it) }
         val screens = if (o.isNull("screens")) null else ScreenPictures.decode(o.optString("screens"))
-        return Backup(modes, rules, todos, feedback, learned, roomLayout, notesPage, appGrid, looks, background, notes = notes, screens = screens)
+        val panelHidden = if (o.has("panelHidden")) o.optJSONArray("panelHidden").strings().map { it.take(200) }.toSet() else null
+        return Backup(modes, rules, todos, feedback, learned, roomLayout, notesPage, appGrid, looks, background, notes = notes, screens = screens, panelHidden = panelHidden)
     }
 
     private fun JSONArray?.objects(): List<JSONObject> =

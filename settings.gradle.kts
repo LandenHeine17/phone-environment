@@ -21,3 +21,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "phone-environment"
 include(":app")
+// Stand-ins for other apps, for the emulator test only (scripts/running-test.sh). Never released.
+include(":pretend")

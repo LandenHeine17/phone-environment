@@ -58,10 +58,22 @@ keywords; never notification text), the room map, your notes and which screens s
 
 Kept in `env_settings` (`learned_rules`, one tab-separated line per rule, `v1` first) so the
 listener reads them without the database. Hit counts live in `learned_hits` (count and time only).
-Order: kind of text, then sender, then whole app; newest first within each. Applied after sorting,
+A rule made from a status note or something running can never match a message (`v2` lines end in `notMessages`).
+Order: kind of text, status notes, "while it's running", sender, whole app; newest first within each. Applied after sorting,
 before saving the Feed row; never to calls, alarms, code notifications, pass-through rows or Lock Party.
 
+## The Running row
+
+Built from the notifications that are up right now (`LiveNotifications`), never from the database: anything ongoing,
+any foreground service's notification and anything marked persistent (`Running.note`). Apps hidden from the phone's own
+bar are in `env_settings` (`panel_hidden_apps`); the keys snoozed at the moment in `panel_hidden`. Snoozes last an hour
+and are renewed when they run out, so without Phone Env everything comes back by itself. The backup (v8) has the apps.
+
+"Updating messages…" and the like are status notes (`StatusNote`): one card per app in Noise, never a person.
+
 ## Thread keys
+
+`pkg|b:status` an app's status notes.
 
 `pkg|c:<shortcut>` conversation, `pkg|t:<title>` conversation without a shortcut,
 `pkg|e:<key>|<hash>` one email, `pkg|k:<key>` by notification key, `pkg|b:<name>` batch.

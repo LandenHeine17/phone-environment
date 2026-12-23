@@ -134,4 +134,14 @@ class ShadeSyncRepositoryTest {
         assertEquals(1, repo.clearStale(activeKeys = setOf("b"), activeThreads = setOfNotNull(rb.threadKey)))
         assertEquals(listOf("b"), visible().map { it.lastKey })
     }
+
+    /** Build 82 made a card of a running service's note; the first post after the update takes it away. */
+    @Test fun aCardLeavesWhenItsNotificationIsSomethingRunning() = runBlocking {
+        repo.ingest(note(), "listener")
+        val r = repo.ingest(note(time = 2_000).copy(flags = 0x40), "listener")
+        assertEquals("Order update", r.running!!.title)
+        assertEquals(0, visible().size)
+        // Seen before (a restart): still known as running.
+        assertTrue(repo.ingest(note(time = 2_000).copy(flags = 0x40), "active").running!!.shown)
+    }
 }

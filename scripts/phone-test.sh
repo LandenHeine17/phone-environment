@@ -125,6 +125,43 @@ shot 41-apps-room-by-use
 has "and sorts itself once usage access is on" 'by_use" value="true"' "$(S cat $D/shared_prefs/apps_room.xml)"
 home
 
+say "--- zoomed out, moving a room"
+# Two fingers need the touchscreen itself: each line is "slot x y" in 1/1000 of the screen, "slot up" or "wait seconds".
+cat > "$OUT/touch.sh" <<'T'
+dev=$(getevent -pl 2>/dev/null | awk '/add device/ {d=$NF} /virtio_input_multi_touch_1"/ {print d; exit}')
+max=$(getevent -p $dev | grep -m1 -oE "0035.*max [0-9]+" | grep -oE "[0-9]+$")
+e() { sendevent $dev $1 $2 $3; }
+down=0
+while read -r a b c; do
+  [ "$a" = wait ] && { sleep $b; continue; }
+  e 3 47 $a
+  if [ "$b" = up ]; then e 3 57 4294967295; down=$((down - 1)); [ $down = 0 ] && e 1 330 0
+  else
+    eval "on=\$on$a"
+    [ "$on" = 1 ] || { e 3 57 $((a + 1)); down=$((down + 1)); [ $down = 1 ] && e 1 330 1; }
+    e 3 53 $((b * max / 1000)); e 3 54 $((c * max / 1000)); e 3 58 50
+  fi
+  [ "$b" = up ] && eval "on$a=0" || eval "on$a=1"
+  e 0 0 0
+done
+T
+adb push "$OUT/touch.sh" /data/local/tmp/touch.sh > /dev/null
+touch_() { adb shell sh /data/local/tmp/touch.sh; }
+home; sleep 2
+adb shell getevent -pl 2>/dev/null | grep -A1 "add device" | grep name | head -20 > "$OUT/touchscreens.txt"
+{ for i in 0 1 2 3 4 5 6 7 8 9 10; do echo "0 $((200 + i * 25)) $((350 + i * 13))"; echo "1 $((800 - i * 25)) $((650 - i * 13))"; done; echo "0 up"; echo "1 up"; } | touch_
+sleep 2; shot 50-zoomed-out
+layout() { S cat $D/shared_prefs/env_settings.xml | grep -o 'name="room_layout">[^<]*' | sed 's/.*>//'; }
+was=$(layout)
+# Hold To-do (left of Home) and carry it to where Feedback is (right of Home): they should swap.
+{ echo "0 230 500"; echo "wait 0.9"; for i in 1 2 3 4 5 6 7 8 9 10; do echo "0 $((230 + i * 53)) 500"; done; echo "wait 6"; echo "0 up"; } | touch_ &
+sleep 1; for i in 1 2 3 4; do shot 51-moving-$i; done; wait
+for i in 1 2; do shot 52-let-go-$i; done
+sleep 2; shot 53-moved
+say "rooms were $was"; say "rooms are  $(layout)"
+case "$(layout)" in *Todo:1,0*) say "ok    a room can be moved while zoomed out" ;; *) say "FAIL  the room didn't move"; fails=$((fails + 1)) ;; esac
+home; sleep 2
+
 say "--- Wind-down, while you're in another app"
 other
 check "not gray at noon" "null" "$(gray)"

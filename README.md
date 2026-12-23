@@ -84,7 +84,7 @@ If Home is broken or crashing:
 - **Pulling the Feed down:** a small strip just under the status bar in every app. Drag it to peek,
   keep going for the whole Feed. Dragging from the very top still opens Samsung's panel.
 - **To-do:** typed, spoken or suggested from messages. Can sync with one Google Tasks list.
-- **Modes:** Normal, Morning (6 to 10 AM, weather first) and Wind-down (11 PM to 6 AM). Make your own
+- **Modes:** Normal, Morning (6 to 10 AM: weather, the whole day on your calendar, to-dos) and Wind-down (11 PM to 6 AM). Make your own
   too. A mode turns on by time, a calendar event, Wi-Fi, a place or a Bluetooth device, and changes your
   pins, cards and Feed sections.
   It can also turn the whole phone gray (Wind-down does), which needs the laptop command below.

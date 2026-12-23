@@ -144,7 +144,7 @@ class UpgradeTest {
         assertEquals(ids["Wind-down"], wind.id)
         assertEquals(listOf("com.book/.Main#0"), wind.pinnedApps)
         val morning = modes.first { it.name == "Morning" }
-        assertEquals(listOf(HomeCard.Weather, HomeCard.Now, HomeCard.Todo), morning.cards)
+        assertEquals(listOf(HomeCard.Weather, HomeCard.Today, HomeCard.Todo), morning.cards)
         assertEquals("everything comes through", allSections(), morning.breakthrough)
         val rules = repo.rules()
         assertEquals("the old rules went with their modes, Wind-down kept its own times", setOf(wind.id to 22 * 60, morning.id to 6 * 60), rules.map { it.modeId to it.startMinute }.toSet())

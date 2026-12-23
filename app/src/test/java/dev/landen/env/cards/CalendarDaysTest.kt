@@ -37,4 +37,17 @@ class CalendarDaysTest {
         assertEquals(listOf(today, today.plusDays(1)), days.keys.toList())
         assertEquals(listOf(tonight), days[today])
     }
+
+    @Test
+    fun todayListsWhatsLeftWithAllDayFirst() {
+        val over = event(1, at(22, 9), at(22, 10))
+        val going = event(2, at(22, 14), at(22, 16))
+        val due = event(3, at(22, 23), at(22, 23))
+        val holiday = event(4, utc(22), utc(23), allDay = true)
+        val evening = event(5, at(22, 19), at(22, 20))
+        val tomorrow = event(6, at(23, 9), at(23, 10))
+        val lines = CalendarDays.today(listOf(over, going, due, holiday, evening, tomorrow), now, zone) { "t${(it - at(22, 0)) / 3_600_000}" }
+        assertEquals(listOf("All day" to 4L, "Now" to 2L, "t19" to 5L, "Due t23" to 3L), lines.map { it.time to it.event.id })
+        assertTrue(CalendarDays.today(listOf(over, tomorrow), now, zone) { "" }.isEmpty())
+    }
 }

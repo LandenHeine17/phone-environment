@@ -65,6 +65,7 @@ import dev.landen.env.looks.ModeLooksStore
 import dev.landen.env.looks.rememberHomePhoto
 import dev.landen.env.modes.ActiveMode
 import dev.landen.env.modes.ModePickerSheet
+import dev.landen.env.modes.StarterModes
 import dev.landen.env.plane.Field
 import dev.landen.env.plane.HomePlane
 import dev.landen.env.plane.PlaneCamera
@@ -277,6 +278,7 @@ class MainActivity : ComponentActivity() {
                         onAllowCalendar = { openSettings(SettingsPage.Calendar) },
                         order = active.mode.cards,
                         onOpenTodo = { screen = Screen.Todo },
+                        askForCity = active.mode.name == StarterModes.MORNING,
                     )
                 }
             },

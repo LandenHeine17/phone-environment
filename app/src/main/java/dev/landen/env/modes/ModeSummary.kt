@@ -10,6 +10,7 @@ object ModeSummary {
         HomeCard.Now -> "Calendar"
         HomeCard.Todo -> "To-do"
         HomeCard.Music -> "Music"
+        HomeCard.Today -> "Today's calendar"
     }
 
     fun feedLine(mode: Mode): String {

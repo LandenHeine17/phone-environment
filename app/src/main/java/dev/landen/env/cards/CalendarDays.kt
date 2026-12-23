@@ -16,6 +16,25 @@ object CalendarDays {
             .toSortedMap()
     }
 
+    /** One line of the Today card. [time] is "All day", "Now", "Due 11:59 PM" or a start time. */
+    data class Line(val time: String, val title: String, val event: CalendarEvent)
+
+    /** What's left of today, all-day events first. */
+    fun today(events: List<CalendarEvent>, now: Long, zone: ZoneId, timeFormatter: (Long) -> String): List<Line> {
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        return group(events, now, zone)[today].orEmpty()
+            .sortedWith(compareByDescending<CalendarEvent> { it.allDay }.thenBy { it.begin })
+            .map { e ->
+                val time = when {
+                    e.allDay -> "All day"
+                    NowCardLogic.isDeadline(e) -> "Due ${timeFormatter(e.begin)}"
+                    e.begin <= now -> "Now"
+                    else -> timeFormatter(e.begin)
+                }
+                Line(time, e.title, e)
+            }
+    }
+
     /** Started before today, so its start time says nothing useful. */
     fun startedEarlier(e: CalendarEvent, now: Long, zone: ZoneId): Boolean =
         firstDay(e, zone) < Instant.ofEpochMilli(now).atZone(zone).toLocalDate()

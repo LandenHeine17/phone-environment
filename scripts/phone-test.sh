@@ -53,7 +53,7 @@ owner=$(S stat -c %u $D)
 put() { # file, xml body
   S "echo '<?xml version=\"1.0\" encoding=\"utf-8\"?><map>$2</map>' > $D/shared_prefs/$1.xml; chown $owner:$owner $D/shared_prefs/$1.xml; chmod 660 $D/shared_prefs/$1.xml; restorecon $D/shared_prefs/$1.xml"
 }
-put env_settings '<boolean name="feed_handle" value="true" /><boolean name="feed_handle_top" value="true" /><float name="feed_handle_x" value="0.5" /><string name="weather_city">Lincoln</string><string name="room_layout">Feed:0,-1;Search:0,1;Todo:-1,0;Feedback:1,0;Review:-1,-1;Calendar:1,-1;Notes:-1,1;Apps:1,1</string><boolean name="haptics" value="false" />'
+put env_settings '<boolean name="feed_handle" value="true" /><boolean name="feed_handle_top" value="true" /><float name="feed_handle_x" value="0.5" /><string name="weather_city">Lincoln</string><string name="weather_lat">40.81</string><string name="weather_lon">-96.68</string><string name="room_layout">Feed:0,-1;Search:0,1;Todo:-1,0;Feedback:1,0;Review:-1,-1;Calendar:1,-1;Notes:-1,1;Apps:1,1</string><boolean name="haptics" value="false" />'
 put mode_looks "<string name=\"look_$wind\">Gradient|0.60|$GRAY|false|15</string>"
 put edge_handle '<long name="snoozed_until" value="9999999999999" />'
 put env_notes '<string name="notes">milk</string>'
@@ -182,9 +182,21 @@ S date 121522592026.55 > /dev/null; S am broadcast -a android.intent.action.TIME
 check "gray at 11 PM" "1" "$(until_is 90 1 gray)"
 check "with no color" "0" "$(S settings get secure accessibility_display_daltonizer)"
 S date 121605592026.55 > /dev/null; S am broadcast -a android.intent.action.TIME_SET > /dev/null
+# Something on the calendar for the Morning card: a class at 9:30 and homework due at 11 PM.
+as="caller_is_syncadapter=true&account_name=test&account_type=LOCAL"
+S "content insert --uri 'content://com.android.calendar/calendars?$as' --bind account_name:s:test --bind account_type:s:LOCAL --bind name:s:Test --bind calendar_displayName:s:Test --bind calendar_color:i:255 --bind calendar_access_level:i:700 --bind ownerAccount:s:test --bind visible:i:1 --bind sync_events:i:1"
+cal=$(S content query --uri content://com.android.calendar/calendars --projection _id | tail -1 | grep -oE "_id=[0-9]+" | cut -d= -f2)
+event() { # title, start, minutes
+  local at=$(($(TZ=America/Chicago date -d "2026-12-16 $2" +%s) * 1000))
+  S "content insert --uri content://com.android.calendar/events --bind calendar_id:i:$cal --bind title:s:'$1' --bind dtstart:l:$at --bind dtend:l:$((at + $3 * 60000)) --bind eventTimezone:s:America/Chicago"
+}
+event "Physics lecture" 09:30 50; event "Homework 9 due" 23:00 0
 check "back in color at 6 AM" "null" "$(until_is 90 null gray)"
 home; sleep 5; shot 60-morning
-has "Morning is on" "Morning" "$(texts)"
+morning=$(texts)
+has "Morning is on" "Morning" "$morning"
+has "with today's calendar" "Physics lecture" "$morning"
+has "and the weather" "°" "$morning"
 
 say "--- problems"
 adb logcat -d -b crash > "$OUT/crash.txt"

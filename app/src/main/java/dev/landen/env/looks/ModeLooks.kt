@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.core.content.edit
+import dev.landen.env.modes.Mode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,17 +24,17 @@ enum class Backdrop(val title: String, val blurb: String) {
 }
 
 /**
- * How a mode looks: the backdrop behind Home, how dark it is, and (with the Shizuku extras turned
- * on) grayscale and a quieter status bar. Kept in a small prefs file, not the database, so a
+ * How a mode looks: the backdrop behind Home, how dark it is, and (once the laptop command has been
+ * run, see SystemLook) a gray screen and a quieter status bar. Kept in a small prefs file, not the database, so a
  * storage problem never changes how Home looks.
  */
 data class ModeLook(
     val backdrop: Backdrop = Backdrop.Tinted,
     /** 0 = no shade, 0.8 = very dark. */
     val dim: Float = 0.3f,
-    /** Needs the Shizuku extras. Turns the whole screen gray while this mode is on. */
+    /** Turns the whole phone gray while this mode is on. Needs the laptop command. */
     val grayscale: Boolean = false,
-    /** Needs the Shizuku extras. Hides most status bar icons while this mode is on (Samsung may ignore it). */
+    /** Hides most status bar icons while this mode is on (Samsung may ignore it). Needs the laptop command. */
     val quietStatusBar: Boolean = false,
     /** Album: how often the next photo comes up, in minutes. 0 = each time you come back to Home. */
     val albumEvery: Int = 15,
@@ -85,6 +86,36 @@ class ModeLooksStore(private val context: Context) {
         _looks.value = _looks.value + (modeId to look)
     }
 
+    /** A deleted mode: its look, photo and album go too. */
+    fun forget(modeId: Long, resolver: ContentResolver) {
+        prefs.edit { remove("look_$modeId") }
+        _looks.value = _looks.value - modeId
+        photoFile(modeId).delete()
+        deleteAlbum(modeId, resolver)
+    }
+
+    /** A restored mode has a new id: its photo and album follow it. */
+    fun movePictures(from: Long, to: Long) {
+        if (from == to) return
+        photoFile(from).takeIf { it.exists() }?.renameTo(photoFile(to))
+        albumDir(from).takeIf { it.exists() }?.renameTo(albumDir(to))
+        prefs.getString("album_$from", null)?.let { folder -> prefs.edit { putString("album_$to", folder); remove("album_$from") } }
+        bumpPhoto()
+    }
+
+    /** A photo or album look without its picture falls back to the plain tint. */
+    fun withoutMissingPicture(modeId: Long, look: ModeLook): ModeLook = when {
+        look.backdrop == Backdrop.Photo && !photoFile(modeId).exists() -> look.copy(backdrop = Backdrop.Tinted)
+        look.backdrop == Backdrop.Album && !hasAlbum(modeId) -> look.copy(backdrop = Backdrop.Tinted)
+        else -> look
+    }
+
+    /** Turns gray on for the wind-down mode, whatever else its look is. The caller makes sure this happens once. */
+    fun grayWindDown(modes: List<Mode>) {
+        modes.filter { m -> m.name.filter { it.isLetter() }.equals("winddown", ignoreCase = true) }
+            .forEach { set(it.id, get(it.id).copy(grayscale = true)) }
+    }
+
     private fun readAll(): Map<Long, ModeLook> = prefs.all.mapNotNull { (k, v) ->
         val id = k.removePrefix("look_").takeIf { k.startsWith("look_") }?.toLongOrNull() ?: return@mapNotNull null
         ModeLookCodec.decode(v as? String)?.let { id to it }
@@ -95,20 +126,10 @@ class ModeLooksStore(private val context: Context) {
     /** Copies a picked image in, scaled down to screen size. Returns false if it couldn't be read. */
     suspend fun savePhoto(modeId: Long, uri: Uri, resolver: ContentResolver): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            val longest = maxOf(bounds.outWidth, bounds.outHeight)
-            if (longest <= 0) return@runCatching false
-            var sample = 1
-            while (longest / (sample * 2) >= 2000) sample *= 2
-            val bitmap = resolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-            } ?: return@runCatching false
             val file = photoFile(modeId)
             file.parentFile?.mkdirs()
             val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
-            bitmap.recycle()
+            if (!copyScaled(uri, resolver, tmp)) return@runCatching false
             tmp.renameTo(file)
             bumpPhoto()
             true
@@ -121,15 +142,8 @@ class ModeLooksStore(private val context: Context) {
     }
 
     /** Decodes this mode's photo at roughly screen size, or null. Call off the main thread. */
-    fun loadPhoto(modeId: Long, maxPx: Int): Bitmap? = runCatching {
-        val file = photoFile(modeId)
-        if (!file.exists()) return null
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, bounds)
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxPx) sample *= 2
-        BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
-    }.getOrNull()
+    fun loadPhoto(modeId: Long, maxPx: Int): Bitmap? =
+        photoFile(modeId).takeIf { it.exists() }?.let { loadUri(Uri.fromFile(it), maxPx) }
 
     // --- Album: a folder you picked (Samsung Gallery albums are folders), or photos copied in ---
 
@@ -169,8 +183,11 @@ class ModeLooksStore(private val context: Context) {
     }
 
     private fun releaseFolder(modeId: Long, resolver: ContentResolver) {
-        albumFolder(modeId)?.let { tree -> runCatching { resolver.releasePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+        val tree = albumFolder(modeId) ?: return
         prefs.edit { remove("album_$modeId") }
+        // Another mode may use the same folder.
+        val shared = prefs.all.any { (k, v) -> k.startsWith("album_") && v == tree.toString() }
+        if (!shared) runCatching { resolver.releasePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     }
 
     /** True when this mode has an album (a folder, or copied photos). */

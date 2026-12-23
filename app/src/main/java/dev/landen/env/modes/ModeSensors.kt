@@ -28,7 +28,7 @@ import kotlin.coroutines.resume
 class ModeSensors(
     private val context: Context,
     private val calendar: CalendarSource,
-    /** The calendars picked in Home cards settings (empty = all), so someone else's shared calendar can be left out. */
+    /** The calendars picked in Settings (empty = all), so someone else's shared calendar can be left out. */
     private val calendarIds: () -> Set<Long> = { emptySet() },
 ) {
 

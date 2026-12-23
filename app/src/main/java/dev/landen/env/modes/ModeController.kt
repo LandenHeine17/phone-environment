@@ -24,7 +24,8 @@ data class ActiveMode(
 )
 
 /**
- * Decides the active mode: on Home's resume and once a minute while the app is open.
+ * Decides the active mode: on Home's resume, once a minute while the app is open, and when a time
+ * rule starts or ends ([ModeAlarm]).
  * The result is cached in a small prefs file, so Home shows the right pins and color the moment it
  * opens, without touching the database. In safe mode it always uses plain Free.
  */
@@ -35,14 +36,18 @@ class ModeController(
     private val safeMode: SafeModeStore,
     private val problems: ProblemLog,
     private val scope: CoroutineScope,
+    /** Sets the wake-up for the next time rule. */
+    private val wakeAt: (java.time.ZonedDateTime?) -> Unit = {},
 ) {
     private val prefs = context.getSharedPreferences("mode_state", Context.MODE_PRIVATE)
     private val mutex = Mutex()
+    private var nextWake: java.time.ZonedDateTime? = null
 
     private val _active = MutableStateFlow(if (safeMode.isOn) plainFree() else readCache() ?: plainFree())
     val active: StateFlow<ActiveMode> = _active.asStateFlow()
 
-    suspend fun evaluate() = mutex.withLock {
+    /** @param inBackground the app isn't on screen, so Wi-Fi and place rules keep their last answer. */
+    suspend fun evaluate(inBackground: Boolean = false) = mutex.withLock {
         if (safeMode.isOn) {
             _active.value = plainFree()
             return@withLock
@@ -51,7 +56,11 @@ class ModeController(
             val modes = repo.modes()
             val rules = repo.rules()
             val ctx = sensors.read(ModeSensors.Needs.of(rules))
-            val pick = ModeEngine.pick(modes, rules, ctx) ?: return@runCatching
+            val wake = ModeEngine.nextTimeChange(rules, ctx.now)
+            if (wake != nextWake) runCatching { wakeAt(wake) }
+            nextWake = wake
+            val carried = if (inBackground) parseIds(prefs.getString("last_matched", "")) else null
+            val pick = ModeEngine.pick(modes, rules, ctx, carried) ?: return@runCatching
             prefs.edit { putString("last_matched", pick.matchedRules.joinToString(",")) }
             val override = readOverride()
             val chosen = override?.takeIf { ModeOverride.stillValid(it.second, pick.matchedRules) }

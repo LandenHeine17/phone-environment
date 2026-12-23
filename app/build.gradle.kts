@@ -125,10 +125,8 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.android)
-    // M9 extras, all optional at runtime: Google sign-in for the Gmail inbox, Shizuku for the system extras.
+    // Google sign-in for the Gmail inbox and Google Tasks, both optional.
     implementation(libs.play.services.auth)
-    implementation(libs.shizuku.api)
-    implementation(libs.shizuku.provider)
     // M13: the on-phone model (Gemma 3 1B, imported in Setup). Runs only in the :extract process.
     implementation(libs.litertlm.android)
 

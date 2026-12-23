@@ -159,6 +159,7 @@ jobs:
           echo no | "$SDK/avdmanager" create avd -n s24 -k "$IMAGE" -d pixel_7 --force
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           "$ANDROID_HOME/emulator/emulator" -accel-check || true
+          "$ANDROID_HOME/emulator/emulator" -version | head -1 || true
           nohup "$ANDROID_HOME/emulator/emulator" -avd s24 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 < /dev/null &
           for i in $(seq 90); do
             sleep 3
@@ -179,6 +180,7 @@ jobs:
           cd shots 2>/dev/null || exit 0
           python3 -m pip install -q pillow 2>/dev/null || true
           for f in *.png; do python3 -c "import sys,base64,io;from PIL import Image;i=Image.open(sys.argv[1]).convert('RGB');i.thumbnail((400,860));b=io.BytesIO();i.save(b,'JPEG',quality=60);print('SHOT',sys.argv[1],base64.b64encode(b.getvalue()).decode())" "$f" || true; done
+          sudo dmesg | grep -iE "segfault|oom|killed" | tail -5 || true
           echo "--- crash"; cat crash.txt | head -60; echo "--- log"; tail -60 log.txt
       - name: Keep the screenshots
         if: always()

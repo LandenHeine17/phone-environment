@@ -52,7 +52,7 @@ album() { # folder of photos, minutes for each (0 = each visit)
 }
 read -r W H < <(S wm size | tail -1 | sed 's/.*: //; s/x/ /')
 trips() { # there and back between Home and the rooms around it
-  for _ in 1 2 3; do
+  for _ in 1; do
     S input swipe $((W * 25 / 100)) $((H / 2)) $((W * 85 / 100)) $((H / 2)) 250; sleep 1.6
     S input swipe $((W * 85 / 100)) $((H * 12 / 100)) $((W * 20 / 100)) $((H * 12 / 100)) 250; sleep 1.6
     S input swipe $((W * 85 / 100)) $((H / 2)) $((W * 20 / 100)) $((H / 2)) 250; sleep 1.6
@@ -61,7 +61,9 @@ trips() { # there and back between Home and the rooms around it
 }
 measure() { # name
   home; sleep 4
-  adb shell atrace --async_start -b 32768 -a $P gfx view > /dev/null 2>&1
+  trips > /dev/null # everything warm
+  # The emulator fills a trace fast, so it follows one round at a time.
+  adb shell atrace --async_start -b 131072 -a $P gfx view > /dev/null 2>&1
   trips > /dev/null
   adb shell atrace --async_stop > "$OUT/trace.txt" 2>/dev/null
   python3 "$HERE/photo-cost.py" "$OUT/trace.txt" "$(S pidof $P)" "$1" 2>&1 | tee -a "$OUT/result.txt"

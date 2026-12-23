@@ -45,7 +45,7 @@ class CalendarWriter(private val context: Context) : CalendarAccess {
         }.getOrNull()
     }
 
-    /** Which of the five allowed calendars aren't on this phone (or aren't syncing), so Setup can say so. */
+    /** Which of the five allowed calendars aren't on this phone (or aren't syncing), so Settings can say so. */
     fun missingCalendars(): List<String> = CalendarRules.ALLOWED.filter { calendarId(it) == null }
 
     /** Events from [from] to [to] across every calendar on the phone, your main one included. */

@@ -11,7 +11,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * M13: what the on-phone model is asked, and how its answer is checked. Plain Kotlin, tested.
+ * What the on-phone model is asked, and how its answer is checked. Plain Kotlin, tested.
  *
  * The model only pulls facts out as a fixed, short JSON shape. It never decides the time (DateParser
  * does, from the words it copied) and never decides whether anything is added (the rules after it

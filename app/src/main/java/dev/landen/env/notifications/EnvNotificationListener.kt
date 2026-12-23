@@ -20,7 +20,7 @@ class EnvNotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         val c = container
-        // M9: the optional edge handle lives as long as the listener keeps the app running.
+        // The optional edge handle lives as long as the listener keeps the app running.
         runCatching { c.edgeHandle.sync() }
         // Voice launch: the twist watcher lives as long as the listener keeps the app running too.
         runCatching { c.twist.sync() }

@@ -34,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,18 +53,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.landen.env.R
+import dev.landen.env.cards.CalendarDays
 import dev.landen.env.cards.CalendarEvent
+import dev.landen.env.cards.GoogleCalendar
 import dev.landen.env.core.AppContainer
 import dev.landen.env.core.ui.Dimens
 import dev.landen.env.core.ui.EmptyState
 import dev.landen.env.core.ui.EnvCard
 import dev.landen.env.core.ui.EnvPanel
+import dev.landen.env.core.ui.WhileVisible
 import dev.landen.env.core.ui.SectionLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -77,13 +80,13 @@ import java.util.Locale
 
 /** Your next week, from every calendar on the phone (the ones the Now card reads). */
 @Composable
-fun CalendarRoom(container: AppContainer, onOpenSetup: () -> Unit) {
+fun CalendarRoom(container: AppContainer, onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     val settings by container.settings.state.collectAsStateWithLifecycle()
     var events by remember { mutableStateOf<List<CalendarEvent>?>(null) }
     var allowed by remember { mutableStateOf(true) }
     val timeFormat = remember { DateFormat.getTimeFormat(context) }
-    LaunchedEffect(settings.calendarIds) {
+    WhileVisible(settings.calendarIds) {
         while (true) {
             withContext(Dispatchers.IO) {
                 runCatching {
@@ -96,17 +99,14 @@ fun CalendarRoom(container: AppContainer, onOpenSetup: () -> Unit) {
     }
     val zone = ZoneId.systemDefault()
     val now = System.currentTimeMillis()
-    val days = remember(events) {
-        events.orEmpty().filter { it.end > now }.groupBy { Instant.ofEpochMilli(if (it.allDay) it.begin + 12 * 3_600_000L else it.begin).atZone(zone).toLocalDate() }
-            .toSortedMap()
-    }
-    EnvPanel(title = "Calendar", subtitle = "Your next 7 days", onBack = null) {
+    val days = remember(events) { CalendarDays.group(events.orEmpty(), now, zone) }
+    EnvPanel(title = "Calendar", subtitle = "Your next 7 days, from Google Calendar", onBack = null) {
         when {
             !allowed -> Box(Modifier.fillMaxSize().padding(Dimens.ScreenPad)) {
                 Column {
-                    EmptyState(Icons.Filled.DateRange, "Calendar is off", "Allow calendar access in Setup and your week shows up here.")
+                    EmptyState(Icons.Filled.DateRange, "Calendar is off", "Allow calendar access in Settings and your Google Calendar week shows up here.")
                     Spacer(Modifier.height(12.dp))
-                    FilledTonalButton(onClick = onOpenSetup, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Open Setup") }
+                    FilledTonalButton(onClick = onOpenSettings, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Open Settings") }
                 }
             }
             events == null -> Unit
@@ -115,9 +115,17 @@ fun CalendarRoom(container: AppContainer, onOpenSetup: () -> Unit) {
                 days.forEach { (day, list) ->
                     item(key = "d$day") { SectionLabel(dayName(day)) }
                     items(list, key = { "e${it.id}-${it.begin}" }) { e ->
-                        Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.ScreenPad, vertical = 6.dp), verticalAlignment = Alignment.Top) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable(onClickLabel = "Open in Google Calendar") { GoogleCalendar.open(context, e) }
+                                .padding(horizontal = Dimens.ScreenPad, vertical = 6.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
                             Text(
-                                if (e.allDay) "All day" else timeFormat.format(Date(e.begin)),
+                                when {
+                                    e.allDay -> "All day"
+                                    CalendarDays.startedEarlier(e, now, zone) -> "Until ${timeFormat.format(Date(e.end))}".takeIf { e.end - now < 24 * 3_600_000L } ?: "All day"
+                                    else -> timeFormat.format(Date(e.begin))
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.width(76.dp),
@@ -146,13 +154,26 @@ private fun dayName(day: LocalDate): String {
 
 /** One page of notes that saves as you type. */
 @Composable
-fun NotesRoom(container: AppContainer) {
-    val text by container.notes.text.collectAsStateWithLifecycle()
+fun NotesRoom(container: AppContainer) = NotesPage(container.notes)
+
+@Composable
+internal fun NotesPage(notes: NotesStore) {
+    val text by notes.text.collectAsStateWithLifecycle()
     var draft by remember { mutableStateOf(text) }
-    val scope = rememberCoroutineScope()
+    // What was saved when the draft last matched it, to tell your typing from a change made elsewhere.
+    var saved by remember { mutableStateOf(text) }
+    LaunchedEffect(text) {
+        // A restored backup adds to the page: show it, unless you're in the middle of a word.
+        if (draft == saved) draft = text
+        saved = text
+    }
     LaunchedEffect(draft) {
         delay(400)
-        if (draft != container.notes.text.value) withContext(Dispatchers.IO) { container.notes.set(draft) }
+        if (draft != notes.text.value) notes.set(draft)
+    }
+    // The last keystrokes are saved right here when the room goes away mid-word.
+    DisposableEffect(Unit) {
+        onDispose { if (draft != saved && draft != notes.text.value) notes.set(draft) }
     }
     EnvPanel(
         title = "Notes",
@@ -164,17 +185,12 @@ fun NotesRoom(container: AppContainer) {
             onValueChange = { draft = it.take(NotesStore.MAX) },
             modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = Dimens.ScreenPad, vertical = 8.dp).imePadding(),
             placeholder = { Text("Lists, ideas, anything") },
-            leadingIcon = null,
             textStyle = MaterialTheme.typography.bodyLarge,
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = Color.Black.copy(alpha = 0.18f),
                 unfocusedContainerColor = Color.Black.copy(alpha = 0.12f),
             ),
         )
-    }
-    // Save the last keystrokes if the room goes away mid-word.
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        onDispose { scope.launch(Dispatchers.IO) { if (draft != container.notes.text.value) container.notes.set(draft) } }
     }
 }
 
@@ -231,18 +247,18 @@ private fun BigButton(icon: Int, label: String, big: Boolean = false, onClick: (
 
 /** The weather, big: now, today's high and low, and where it's for. */
 @Composable
-fun WeatherRoom(container: AppContainer, onOpenSetup: () -> Unit) {
+fun WeatherRoom(container: AppContainer, onOpenSettings: () -> Unit) {
     val weather by container.weather.weather.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     var configured by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) {
+    // Null while the first try is still running.
+    var worked by remember { mutableStateOf<Boolean?>(null) }
+    WhileVisible {
         withContext(Dispatchers.IO) {
-            runCatching {
-                container.weather.loadCache()
-                configured = container.weather.isConfigured()
-                if (configured) container.weather.refresh()
-            }
+            container.weather.loadCache()
+            configured = container.weather.isConfigured()
+            if (configured) worked = container.weather.refresh()
         }
     }
     EnvPanel(
@@ -253,7 +269,8 @@ fun WeatherRoom(container: AppContainer, onOpenSetup: () -> Unit) {
             if (configured) IconButton(onClick = {
                 if (!refreshing) scope.launch {
                     refreshing = true
-                    runCatching { container.weather.refresh(force = true) }
+                    worked = null
+                    worked = container.weather.refresh(force = true)
                     refreshing = false
                 }
             }) { Icon(Icons.Filled.Refresh, contentDescription = "Refresh") }
@@ -262,10 +279,14 @@ fun WeatherRoom(container: AppContainer, onOpenSetup: () -> Unit) {
         val w = weather
         if (!configured || w == null) {
             Column(Modifier.padding(Dimens.ScreenPad)) {
-                EmptyState(Icons.Filled.Edit, if (configured) "Loading the weather" else "Weather isn't set up", if (configured) "One moment." else "Pick a city or allow location in Setup.")
+                when {
+                    !configured -> EmptyState(Icons.Filled.Edit, "Weather isn't set up", "Pick a city or allow location in Settings.")
+                    worked == false -> EmptyState(Icons.Filled.Refresh, "Couldn't get the weather", "Check your connection, or pick a city in Settings if location is off. The arrow at the top tries again.")
+                    else -> EmptyState(Icons.Filled.Refresh, "Loading the weather", "One moment.")
+                }
                 if (!configured) {
                     Spacer(Modifier.height(12.dp))
-                    FilledTonalButton(onClick = onOpenSetup, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Open Setup") }
+                    FilledTonalButton(onClick = onOpenSettings, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Open Settings") }
                 }
             }
             return@EnvPanel

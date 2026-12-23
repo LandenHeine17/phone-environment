@@ -64,7 +64,7 @@ data class EnvSettings(
     val feedHandleTop: Boolean = true,
     /** Where the top handle sits across the screen, 0 = left, 1 = right. */
     val feedHandleX: Float = 0.5f,
-    // --- M12: calendar ideas ---
+    // --- Calendar ideas ---
     /** Read messages for plans and questions for Review. */
     val ideasOn: Boolean = true,
     /** Apps switched off in Settings → Calendar ideas: never reach the prefilter, so they cost nothing. */
@@ -74,9 +74,9 @@ data class EnvSettings(
     /** The calendar rules table, edited in Settings (blank = the defaults from your calendar-update skill). */
     val ideasRules: String = "",
     // --- M13 ---
-    /** M14: add sure, trusted events on their own (off = watch-only: everything waits in Review). */
+    /** Add sure, trusted events on their own (off = watch-only: everything waits in Review). */
     val ideasAutoAdd: Boolean = false,
-    /** M14: chats that always go to Review, even once trusted (long-press in Review). */
+    /** Chats that always go to Review, even once trusted (long-press in Review). */
     val ideasAlwaysAsk: Set<String> = emptySet(),
     /** Use the imported on-phone model to read ideas (rules only when off or not imported). */
     val modelOn: Boolean = true,

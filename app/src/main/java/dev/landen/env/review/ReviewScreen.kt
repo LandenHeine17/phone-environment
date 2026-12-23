@@ -94,7 +94,7 @@ fun ReviewScreen(container: AppContainer, onBack: () -> Unit) {
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val ok = result.values.all { it }
-        if (ok) pending?.invoke() else error = "Phone Env needs calendar access to add events. You can allow it in Setup."
+        if (ok) pending?.invoke() else error = "Phone Env needs calendar access to add events. You can allow it in Settings → Calendar and to-dos."
         pending = null
     }
 

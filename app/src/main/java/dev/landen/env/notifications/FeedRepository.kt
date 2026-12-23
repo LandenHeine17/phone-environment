@@ -36,7 +36,7 @@ class FeedRepository(
     private val problems: ProblemLog? = null,
     /** A learned rule decided a notification (for the "caught N times" count). Never allowed to throw. */
     private val onLearnedHit: (String) -> Unit = {},
-    /** M12: calendar ideas. Each new message goes through the prefilter; never allowed to break saving. */
+    /** Calendar ideas. Each new message goes through the prefilter; never allowed to break saving. */
     private val ideas: (suspend (IdeaInput) -> Unit)? = null,
 ) {
     private val mutex = Mutex()
@@ -181,7 +181,7 @@ class FeedRepository(
                 runCatching { dao.raw().setHandlerError(rawId, "todo: ${e.javaClass.simpleName}") }
             }
         }
-        // 6. Calendar ideas (M12). Apps Lock Party blocks are read like any other; Lock Party's own posts never are.
+        // 6. Calendar ideas. Apps Lock Party blocks are read like any other; Lock Party's own posts never are.
         if (ideas != null && merged.newMessages.isNotEmpty() && !draft.passThrough) {
             runCatching { suggestIdeas(c, draft, merged.newMessages, id, hadCode) }.onFailure { e ->
                 Log.w(TAG, "idea check failed for ${c.packageName}: ${e.javaClass.simpleName}")
@@ -336,7 +336,7 @@ class FeedRepository(
         runCatching { onCleanup(now) }
     }
 
-    /** M12: calendar ideas follow the same schedule (set by the container). */
+    /** Calendar ideas follow the same schedule (set by the container). */
     var onCleanup: suspend (Long) -> Unit = {}
 
     private companion object {

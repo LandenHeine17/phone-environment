@@ -30,6 +30,8 @@ data class NowCard(
     val deadline: String?,
     /** All-day events today. */
     val today: List<String>,
+    /** The event the title is about, so a tap can open it. Null when the card is about the whole day. */
+    val event: CalendarEvent? = null,
 )
 
 object NowCardLogic {
@@ -60,7 +62,7 @@ object NowCardLogic {
         val current = timed.firstOrNull { it.begin <= now }
         val next = timed.firstOrNull { it.begin > now && it.begin - now <= Duration.ofHours(24).toMillis() }
         return when {
-            current != null -> NowCard("Now", current.title, "ends ${countdown(current.end, now, timeFormatter)}", current.location, deadline, allDayToday)
+            current != null -> NowCard("Now", current.title, "ends ${countdown(current.end, now, timeFormatter)}", current.location, deadline, allDayToday, current)
             next != null -> NowCard(
                 label = if (sameDay(next.begin, now, zone)) "Next" else "Tomorrow",
                 title = next.title,
@@ -68,6 +70,7 @@ object NowCardLogic {
                 location = next.location,
                 deadline = deadline,
                 today = allDayToday,
+                event = next,
             )
             deadline != null || allDayToday.isNotEmpty() -> NowCard("Today", allDayToday.firstOrNull() ?: "Nothing else scheduled", "", null, deadline, allDayToday.drop(1))
             else -> null

@@ -1,6 +1,7 @@
 package dev.landen.env.tasks
 
 import android.content.Context
+import dev.landen.env.google.GoogleAuth
 import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -36,7 +37,7 @@ data class TasksState(
 )
 
 /**
- * M14: To-do ⇄ your "Phone Env" Google Tasks list. Optional: with it off (or offline) To-do works
+ * To-do ⇄ your "Phone Env" Google Tasks list. Optional: with it off (or offline) To-do works
  * exactly as before on the phone's own copy. Syncs when you change a to-do (a few seconds later),
  * when To-do or Home opens (at most every 5 minutes), and every 6 hours on Wi-Fi.
  */
@@ -57,7 +58,7 @@ class TasksSync(
 
     val isOn: Boolean get() = _state.value.on
 
-    /** After Setup's Connect worked. */
+    /** After Connect worked in Settings. */
     fun connected(token: String) {
         prefs.edit().putBoolean(KEY_ON, true).apply()
         _state.update { it.copy(on = true, needsReconnect = false, error = null) }
@@ -92,10 +93,10 @@ class TasksSync(
     /** Silent: never shows Google's sheet. Returns true when it synced. */
     suspend fun sync(): Boolean {
         if (!isOn) return false
-        return when (val auth = client.authorize(app)) {
-            is TasksAuth.Token -> syncWith(auth.token)
-            is TasksAuth.NeedsYou -> { _state.update { it.copy(needsReconnect = true, syncing = false) }; false }
-            is TasksAuth.Failed -> { _state.update { it.copy(error = auth.why, syncing = false) }; false }
+        return when (val auth = client.access.authorize()) {
+            is GoogleAuth.Token -> syncWith(auth.token)
+            is GoogleAuth.NeedsYou -> { _state.update { it.copy(needsReconnect = true, syncing = false) }; false }
+            is GoogleAuth.Failed -> { _state.update { it.copy(error = auth.why, syncing = false) }; false }
         }
     }
 

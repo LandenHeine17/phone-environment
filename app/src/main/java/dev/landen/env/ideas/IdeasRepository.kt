@@ -39,9 +39,9 @@ class IdeasRepository(
     private val writer: CalendarAccess,
     private val todos: TodoRepository,
     private val settings: () -> IdeaSettings,
-    /** M13: a source's trust from your Review answers (and official senders). */
+    /** A source's trust from your Review answers (and official senders). */
     private val trusted: (IdeaInput) -> Boolean = { false },
-    /** M13: wakes the on-phone model for new ideas (no-op until a model is imported). */
+    /** Wakes the on-phone model for new ideas (no-op until a model is imported). */
     private val onNewIdea: (CalendarIdeaEntity) -> Unit = {},
     /** The message an idea came from (from the Feed, already redacted), for "Include the message line". */
     private val messageText: suspend (CalendarIdeaEntity) -> String? = { null },
@@ -54,7 +54,7 @@ class IdeasRepository(
 
     /**
      * One message. Returns the idea that was saved (in Review, added, skipped), or null when there
-     * was nothing in it. [extraction] lets the model's answer replace the rules' guess (M13).
+     * was nothing in it. [extraction] lets the model's answer replace the rules' guess.
      */
     suspend fun consider(input: IdeaInput, extraction: Extraction? = null, now: Long = System.currentTimeMillis()): CalendarIdeaEntity? = mutex.withLock {
         val s = settings()
@@ -89,7 +89,7 @@ class IdeasRepository(
     }
 
     /**
-     * M13: the model read a waiting idea. Its answer replaces the rules' guess (same card, same
+     * The model read a waiting idea. Its answer replaces the rules' guess (same card, same
      * place in Review); a confident "not a plan" moves it to Skipped. Null = the model gave nothing
      * usable, so the rules' guess stays.
      */

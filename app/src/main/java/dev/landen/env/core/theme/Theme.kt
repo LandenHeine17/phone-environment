@@ -39,7 +39,7 @@ fun EnvTheme(accent: Color? = null, content: @Composable () -> Unit) {
 }
 
 /**
- * M11: a true-black base (cheaper on the S24's OLED) with panels a few steps lighter. Keeps the
+ * A true-black base (cheaper on the S24's OLED) with panels a few steps lighter. Keeps the
  * wallpaper's hue in the panels, just much darker.
  */
 fun ColorScheme.spaceBlack(): ColorScheme = copy(

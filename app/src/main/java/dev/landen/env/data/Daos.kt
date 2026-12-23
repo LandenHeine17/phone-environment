@@ -104,7 +104,7 @@ interface FeedDao {
     @Query("DELETE FROM feed_items WHERE latestTime < :before")
     suspend fun deleteOlderThan(before: Long): Int
 
-    /** M12: apps that showed up in the Feed (for Settings → Calendar ideas). */
+    /** Apps that showed up in the Feed (for Settings → Calendar ideas). */
     @Query("SELECT packageName, MAX(appLabel) AS appLabel FROM feed_items WHERE isSample = 0 GROUP BY packageName ORDER BY appLabel COLLATE NOCASE")
     suspend fun apps(): List<AppRef>
 
@@ -151,7 +151,7 @@ interface TodoDao {
     @Query("DELETE FROM todos WHERE dirty = 0 AND ((status = 'done' AND doneAt < :before) OR (status = 'dismissed' AND createdAt < :before))")
     suspend fun deleteOld(before: Long): Int
 
-    // --- M14: Google Tasks sync ---
+    // --- Google Tasks sync ---
 
     /** Everything the next sync has to push: changed rows, and active/done ones never synced. */
     @Query("SELECT * FROM todos WHERE dirty = 1 OR (remoteId IS NULL AND status IN ('active', 'done') AND deleted = 0)")
@@ -266,7 +266,7 @@ interface IdeaDao {
     @Query("DELETE FROM calendar_ideas WHERE sourceKey = :sourceKey AND status = 'review'")
     suspend fun dropWaitingFrom(sourceKey: String): Int
 
-    /** M13: ideas still on the rules' guess that the model hasn't read yet (oldest first). */
+    /** Ideas still on the rules' guess that the model hasn't read yet (oldest first). */
     @Query("SELECT * FROM calendar_ideas WHERE status = 'review' AND byModel = 0 AND fromShare = 0 AND feedItemId IS NOT NULL ORDER BY createdAt LIMIT :limit")
     suspend fun pendingForModel(limit: Int): List<CalendarIdeaEntity>
 

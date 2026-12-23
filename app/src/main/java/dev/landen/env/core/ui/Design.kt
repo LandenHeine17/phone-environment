@@ -169,7 +169,7 @@ fun GlassCard(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // M11: no borders; depth and the glass do the work.
+    // No borders; depth and the glass do the work.
     EnvCard(
         modifier = modifier,
         onClick = onClick,

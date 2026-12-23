@@ -59,7 +59,7 @@ class ModelRunner(
             if (ext != null) readable++
             ideas.refine(idea.id, input, ext)
         }
-        // Say so in Setup when the model ran but none of its answers were in the app's format
+        // Say so in Settings when the model ran but none of its answers were in the app's format
         // (a model file this LiteRT-LM can't fully read answers with chit-chat): the rules' guesses stand.
         val error = batch.error ?: if (readable == 0 && batch.outputs.isNotEmpty()) "the model answered, but not in the app's format, so the rules' guesses stand" else null
         store.record(inputs.size, batch.ms, error)

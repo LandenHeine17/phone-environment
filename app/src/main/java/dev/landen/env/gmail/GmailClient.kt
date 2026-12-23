@@ -1,17 +1,10 @@
 package dev.landen.env.gmail
 
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
 import android.util.Log
-import com.google.android.gms.auth.api.identity.AuthorizationRequest
-import com.google.android.gms.auth.api.identity.AuthorizationResult
-import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.common.api.ApiException
-import com.google.android.gms.common.api.Scope
-import com.google.android.gms.tasks.Task
 import dev.landen.env.core.SettingsStore
+import dev.landen.env.google.GoogleAccess
+import dev.landen.env.google.GoogleAuth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +12,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -27,14 +19,12 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import java.security.MessageDigest
-import kotlin.coroutines.resume
 
 /** One unread email, kept in memory only (never saved, never logged). */
 data class MailItem(val id: String, val from: String, val subject: String, val time: Long, val snippet: String = "", val body: String = "")
 
 data class GmailState(
-    /** Turned on in Setup and signed in once. */
+    /** Turned on in Settings and signed in once. */
     val on: Boolean = false,
     val email: String? = null,
     val loading: Boolean = false,
@@ -42,26 +32,18 @@ data class GmailState(
     val unread: Int = 0,
     /** More unread than [items] shows. */
     val more: Boolean = false,
-    /** Google wants you to sign in again (Setup → Personal Gmail → Reconnect). */
+    /** Google wants you to sign in again (Settings → Accounts and AI → Gmail). */
     val needsReconnect: Boolean = false,
     val error: String? = null,
     val updatedAt: Long = 0,
 )
-
-/** What happened when we asked Google for access. */
-sealed interface GmailAuth {
-    data class Token(val token: String) : GmailAuth
-    /** Google needs to show its own consent screen first. */
-    data class NeedsYou(val intent: PendingIntent) : GmailAuth
-    data class Failed(val why: String) : GmailAuth
-}
 
 /**
  * Your personal Gmail's unread inbox, read-only, for the Feed. Uses Google's own sign-in sheet
  * (Play services) with the gmail.readonly scope, then Gmail's REST API. Nothing is written to disk
  * except the address you connected, so turning it off leaves nothing behind.
  *
- * Needs a Google Cloud project with an Android OAuth client for this app (see Setup). Without that,
+ * Needs a Google Cloud project with an Android OAuth client for this app (Settings shows the steps). Without that,
  * Google answers "developer error" and the Feed just doesn't show a Gmail section.
  */
 class GmailClient(context: Context, private val settings: SettingsStore, private val scope: CoroutineScope) {
@@ -71,23 +53,11 @@ class GmailClient(context: Context, private val settings: SettingsStore, private
     private val _state = MutableStateFlow(GmailState(on = settings.current.gmailOn, email = settings.current.gmailEmail))
     val state: StateFlow<GmailState> = _state.asStateFlow()
 
-    /** M14: each unread email seen for the first time this run goes to calendar ideas (subject and the message's text). */
+    /** Each unread email seen for the first time this run goes to calendar ideas (subject and the message's text). */
     var onNewMail: (MailItem) -> Unit = {}
     private val seen = HashSet<String>()
 
-    private val request: AuthorizationRequest
-        get() = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE))).build()
-
-    /** Asks for access. From an Activity, so Google's sheet can show if it's needed. */
-    suspend fun authorize(context: Context): GmailAuth = runCatching {
-        val result = Identity.getAuthorizationClient(context).authorize(request).await()
-        result.toAuth()
-    }.getOrElse { failure(it) }
-
-    /** After Google's sheet comes back. */
-    fun finish(context: Context, data: Intent?): GmailAuth = runCatching {
-        Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(data).toAuth()
-    }.getOrElse { failure(it) }
+    val access = GoogleAccess(app, SCOPE)
 
     /** Saves the account (only its address) and loads the inbox. */
     fun connected(token: String) {
@@ -102,7 +72,7 @@ class GmailClient(context: Context, private val settings: SettingsStore, private
     }
 
     /**
-     * M14: a Gmail notification just arrived, so look at the inbox now (if it's connected) instead
+     * A Gmail notification just arrived, so look at the inbox now (if it's connected) instead
      * of waiting for the Feed to open. Nothing polls; this only runs when Gmail itself notifies.
      */
     fun onGmailNotification() {
@@ -122,10 +92,10 @@ class GmailClient(context: Context, private val settings: SettingsStore, private
         if (!settings.current.gmailOn || s.loading) return
         if (System.currentTimeMillis() - s.updatedAt < maxAgeMs && s.error == null && !s.needsReconnect) return
         scope.launch {
-            when (val auth = authorize(app)) {
-                is GmailAuth.Token -> load(auth.token)
-                is GmailAuth.NeedsYou -> _state.update { it.copy(needsReconnect = true, loading = false) }
-                is GmailAuth.Failed -> _state.update { it.copy(error = auth.why, loading = false, updatedAt = System.currentTimeMillis()) }
+            when (val auth = access.authorize()) {
+                is GoogleAuth.Token -> load(auth.token)
+                is GoogleAuth.NeedsYou -> _state.update { it.copy(needsReconnect = true, loading = false) }
+                is GoogleAuth.Failed -> _state.update { it.copy(error = auth.why, loading = false, updatedAt = System.currentTimeMillis()) }
             }
         }
     }
@@ -199,37 +169,6 @@ class GmailClient(context: Context, private val settings: SettingsStore, private
         }
     }
 
-    private fun AuthorizationResult.toAuth(): GmailAuth {
-        val pending = pendingIntent
-        return when {
-            hasResolution() && pending != null -> GmailAuth.NeedsYou(pending)
-            accessToken != null -> GmailAuth.Token(accessToken!!)
-            else -> GmailAuth.Failed("Google didn't give access. Try again.")
-        }
-    }
-
-    private fun failure(e: Throwable): GmailAuth.Failed {
-        val code = (e as? ApiException)?.statusCode
-        Log.w(TAG, "authorize failed: ${e.javaClass.simpleName} $code")
-        return GmailAuth.Failed(
-            when (code) {
-                10 -> "Google doesn't know this app yet. Add an Android OAuth client with package ${app.packageName} and the SHA-1 shown in Setup, then try again."
-                7 -> "No internet connection."
-                12501, 16 -> "Sign-in was cancelled."
-                else -> "Google sign-in didn't work${if (code != null) " (code $code)" else ""}. Check the steps in Setup."
-            },
-        )
-    }
-
-    /** The SHA-1 of this build's signing key, which the Google Cloud OAuth client needs. */
-    fun signingSha1(): String? = runCatching {
-        val info = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-        val cert = info.signingInfo?.apkContentsSigners?.firstOrNull() ?: return null
-        MessageDigest.getInstance("SHA-1").digest(cert.toByteArray()).joinToString(":") { "%02X".format(it) }
-    }.getOrNull()
-
-    val packageName: String get() = app.packageName
-
     companion object {
         private const val TAG = "EnvGmail"
         private const val SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
@@ -243,10 +182,4 @@ class GmailClient(context: Context, private val settings: SettingsStore, private
             return name.ifBlank { header.substringAfter('<').substringBefore('>').trim() }
         }
     }
-}
-
-private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
-    addOnSuccessListener { cont.resume(it) }
-    addOnFailureListener { cont.resumeWith(Result.failure(it)) }
-    addOnCanceledListener { cont.cancel() }
 }

@@ -141,7 +141,7 @@ private fun feedTime(millis: Long): String = dev.landen.env.feed.shortTime(milli
 
 
 /**
- * M13: runs the calendar samples through the rules and (if imported) the on-phone model and shows
+ * Runs the calendar samples through the rules and (if imported) the on-phone model and shows
  * how many come out with the right kind, title and time. The plan's bar is 80%.
  */
 @Composable
@@ -188,7 +188,7 @@ private fun ModelAccuracy(container: AppContainer) {
                                 if (m.misses.isNotEmpty()) lines += "Model missed: " + m.misses.take(6).joinToString("; ")
                             }
                         } else {
-                            lines += "Model: not imported (Setup → AI model)."
+                            lines += "Model: not imported (Settings → Accounts and AI)."
                         }
                         if (rulesScore.misses.isNotEmpty()) lines += "Rules missed: " + rulesScore.misses.take(6).joinToString("; ")
                         lines.joinToString("\n")

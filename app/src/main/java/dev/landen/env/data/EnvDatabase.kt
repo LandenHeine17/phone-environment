@@ -85,7 +85,7 @@ abstract class EnvDatabase : RoomDatabase() {
             }
         }
 
-        /** v3 to v4 (M12): the calendar ideas table. Nothing else changes. */
+        /** v3 to v4: the calendar ideas table. Nothing else changes. */
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -103,7 +103,7 @@ abstract class EnvDatabase : RoomDatabase() {
             }
         }
 
-        /** v4 to v5 (M14): to-dos remember their Google Tasks id and whether they changed since the last sync. */
+        /** v4 to v5: to-dos remember their Google Tasks id and whether they changed since the last sync. */
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 // Only adds what's missing, so a half-finished upgrade can be finished safely.

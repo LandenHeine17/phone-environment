@@ -13,23 +13,25 @@ class EnvApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
-        // M13: the model runs in its own ":extract" process. That process only runs batches: no crash
+        // The model runs in its own ":extract" process. That process only runs batches: no crash
         // counting toward safe mode (a model problem must never pause the Feed) and no edge handle.
         if (Application.getProcessName() != packageName) return
         // If the app crashes, "take over the shade" turns itself off before the process dies,
         // so a broken build can never leave notifications being cleared.
         val previous = Thread.getDefaultUncaughtExceptionHandler()
-        // M8: every crash is noted (class + line, never text), and 3 crashes in 2 minutes turn on safe mode.
+        // Every crash is noted (class + line, never text), and 3 crashes in 2 minutes turn on safe mode.
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching { SettingsStore(this).turnOffTakeoverNow("the app crashed") }
             runCatching { ProblemLog(this).add("crash (${thread.name})", error, sync = true) }
             runCatching { SafeModeStore(this).recordCrash() }
             previous?.uncaughtException(thread, error)
         }
-        // M9: if the edge handle is on, start it (it hides itself if the permission is gone).
+        // If the edge handle is on, start it (it hides itself if the permission is gone).
         runCatching {
             if (getSharedPreferences("env_settings", MODE_PRIVATE).getBoolean("feed_handle", false)) container.edgeHandle.sync()
         }
+        // Gray, the status bar and animation speed follow the mode, also while another app is open.
+        runCatching { container.followSystemLook() }
         // Voice launch and shake commands: watch for twists and shakes while the screen is on (on unless turned off).
         runCatching {
             val prefs = getSharedPreferences("env_settings", MODE_PRIVATE)

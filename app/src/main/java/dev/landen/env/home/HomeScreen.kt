@@ -57,6 +57,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.ImageBitmap
+import dev.landen.env.core.ui.WhileVisible
 import dev.landen.env.core.ui.rememberHaptics
 import dev.landen.env.looks.HomeBackdrop
 import dev.landen.env.looks.ModeLook
@@ -79,20 +80,15 @@ fun HomeScreen(
     banners: List<HomeBanner>,
     cards: @Composable () -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenFeed: () -> Unit,
-    onOpenTodo: () -> Unit,
     onOpenSettings: () -> Unit,
     onLaunch: (String) -> Unit,
     onTogglePin: (String) -> Unit,
     onAppInfo: (String) -> Unit,
     mode: ActiveMode? = null,
     onOpenModePicker: () -> Unit = {},
-    onOpenFeedback: () -> Unit = {},
     look: ModeLook = ModeLook(),
     photo: ImageBitmap? = null,
-    /** Your picture behind Home (the wallpaper shows through, or the mode's photo), with a light shade. */
-    showBackdrop: Boolean = true,
-    /** M12: questions waiting in Review (top left of To-do on the plane). */
+    /** Questions waiting in Review (top left of To-do on the plane). */
     reviewCount: Int = 0,
     onOpenReview: () -> Unit = {},
     /** M14: "Added Workday to Lunabotics" for something added on its own in the last 12 hours. */
@@ -139,8 +135,8 @@ fun HomeScreen(
     val light = dev.landen.env.looks.rememberWallpaperIsLight(usingPhoto = look.showsPicture && photo != null)
     androidx.compose.runtime.CompositionLocalProvider(LocalWallpaperLight provides light) {
     Box(Modifier.fillMaxSize()) {
-        if (showBackdrop) HomeBackdrop(look = look, photo = photo)
-        // Swipes between rooms belong to the plane (M10); long-press empty space still opens settings.
+        HomeBackdrop(look = look, photo = photo)
+        // Swipes between rooms belong to the plane; long-press empty space still opens settings.
         Box(
             Modifier
                 .fillMaxSize()
@@ -297,7 +293,7 @@ private fun ReviewChip(count: Int, accent: Color, onClick: () -> Unit) {
     }
 }
 
-/** M14: what was added on its own, with Undo right there. */
+/** What was added on its own, with Undo right there. */
 @Composable
 private fun AutoAddedLine(text: String, onUndo: () -> Unit, onHide: () -> Unit) {
     Row(
@@ -349,7 +345,8 @@ private fun SearchBarButton(onClick: () -> Unit) {
 private fun Clock() {
     val context = LocalContext.current
     var now by remember { mutableStateOf(LocalDateTime.now()) }
-    LaunchedEffect(Unit) {
+    // Starts over each time Home shows again: a wait set before the phone slept runs late.
+    WhileVisible {
         while (true) {
             now = LocalDateTime.now()
             val nextMinute = now.truncatedTo(ChronoUnit.MINUTES).plusMinutes(1)
@@ -359,7 +356,7 @@ private fun Clock() {
     val is24h = DateFormat.is24HourFormat(context)
     val timeFormat = remember(is24h) { DateTimeFormatter.ofPattern(if (is24h) "HH:mm" else "h:mm", Locale.getDefault()) }
     val dateFormat = remember { DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault()) }
-    // M11: large, light, fixed-width numerals in the display face.
+    // Large, light, fixed-width numerals in the display face.
     Text(
         now.format(timeFormat),
         color = Color.White,

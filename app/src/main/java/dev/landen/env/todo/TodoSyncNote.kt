@@ -10,7 +10,7 @@ object TodoSyncNote {
         if (!s.on || s.syncing) return null
         val copy = if (s.syncedAt > 0) "Offline copy from ${when_(s.syncedAt, now)}." else "Not synced with Google Tasks yet."
         return when {
-            s.needsReconnect -> "Google Tasks needs you to reconnect (Setup → Google Tasks). $copy"
+            s.needsReconnect -> "Google Tasks needs you to reconnect (Settings → Calendar and to-dos → Google Tasks). $copy"
             s.error != null -> "${s.error} $copy"
             s.syncedAt > 0 && now - s.syncedAt > 24 * 60 * 60_000L -> "Google Tasks hasn't synced in a day. $copy"
             else -> null

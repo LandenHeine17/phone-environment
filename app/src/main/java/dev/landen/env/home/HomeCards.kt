@@ -34,11 +34,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.landen.env.R
+import dev.landen.env.cards.CalendarEvent
+import dev.landen.env.cards.GoogleCalendar
 import dev.landen.env.cards.MusicController
 import dev.landen.env.cards.NowCard
 import dev.landen.env.cards.NowCardLogic
 import dev.landen.env.cards.Weather
 import dev.landen.env.core.AppContainer
+import dev.landen.env.core.ui.WhileVisible
 import dev.landen.env.modes.HomeCard
 import dev.landen.env.todo.TodoFormat
 import kotlinx.coroutines.flow.catch
@@ -96,8 +99,8 @@ fun HomeBanners(banners: List<HomeBanner>) {
 @Composable
 fun HomeCards(
     container: AppContainer,
-    onOpenCardSettings: () -> Unit,
-    onOpenSetup: () -> Unit,
+    onOpenWeather: () -> Unit,
+    onAllowCalendar: () -> Unit,
     order: List<HomeCard> = HomeCard.DEFAULT_ORDER,
     onOpenTodo: () -> Unit = {},
 ) {
@@ -109,7 +112,7 @@ fun HomeCards(
     var hasCalendar by remember { mutableStateOf(true) }
 
     val timeFormat = remember { DateFormat.getTimeFormat(context) }
-    LaunchedEffect(settings.calendarIds) {
+    WhileVisible(settings.calendarIds) {
         while (true) {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
@@ -133,14 +136,14 @@ fun HomeCards(
             when (card) {
                 HomeCard.Weather -> weather?.let {
                     Spacer(Modifier.height(gap))
-                    WeatherLine(it, onClick = onOpenCardSettings)
+                    WeatherLine(it, onClick = onOpenWeather)
                 }
                 HomeCard.Now -> when {
-                    now != null -> { Spacer(Modifier.height(gap)); NowCardView(now!!) }
+                    now != null -> { Spacer(Modifier.height(gap)); NowCardView(now!!) { event -> if (event != null) GoogleCalendar.open(context, event) else GoogleCalendar.openDay(context) } }
                     !hasCalendar -> {
                         Spacer(Modifier.height(gap))
-                        CardShell(onClick = onOpenSetup) {
-                            Text("Allow calendar access to see what's next here.", color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp)
+                        CardShell(onClick = onAllowCalendar) {
+                            Text("Allow calendar access to see what's next on your Google Calendar.", color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp)
                         }
                     }
                 }
@@ -219,8 +222,8 @@ private fun CardShell(onClick: (() -> Unit)? = null, content: @Composable () -> 
 }
 
 @Composable
-private fun NowCardView(card: NowCard) {
-    CardShell {
+private fun NowCardView(card: NowCard, onOpen: (CalendarEvent?) -> Unit) {
+    CardShell(onClick = { onOpen(card.event) }) {
         Column {
             Text(card.label.uppercase(), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             Text(card.title, color = Color.White, fontSize = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

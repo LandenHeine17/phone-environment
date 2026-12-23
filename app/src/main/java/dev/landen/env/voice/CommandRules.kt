@@ -6,7 +6,7 @@ import java.time.ZonedDateTime
 /** What you want done, before anyone in your contacts has been looked up. */
 sealed interface Command {
     data class Todo(val task: String) : Command
-    /** For Google Keep. [text] is null when you only said "take a note"; you get asked. */
+    /** For your Notes page. [text] is null when you only said "take a note"; you get asked. */
     data class Note(val text: String?) : Command
     data class Call(val who: String) : Command
     /** [say] is null when you only said who ("text Abby"); you get asked what to say. */
@@ -38,7 +38,7 @@ object CommandRules {
     private const val DAY = "(?:today|tonight|tomorrow(?: (?:morning|afternoon|evening|night))?|(?:on |this |next )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|in \\w+ days?)(?: at [\\d:]+ ?(?:[ap]\\.?m\\.?)?)?|at [\\d:]+ ?(?:[ap]\\.?m\\.?)?"
 
     /**
-     * Anything you call a note goes to Keep; "remind me", "remember" and "don't forget" stay to-dos.
+     * Anything you call a note goes to Notes; "remind me", "remember" and "don't forget" stay to-dos.
      * "add a note to my list" isn't one.
      */
     private const val SAYS = "(?:[:,]|\\bthat says\\b|\\bsaying\\b|\\bthat\\b|\\babout\\b|\\bto\\b|\\bof\\b)?"

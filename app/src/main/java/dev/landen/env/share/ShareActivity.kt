@@ -30,6 +30,7 @@ import kotlinx.coroutines.withContext
 class ShareActivity : ComponentActivity() {
     private var message by mutableStateOf<String?>(null)
     private var openReview by mutableStateOf(false)
+    private var saved by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,7 +58,18 @@ class ShareActivity : ComponentActivity() {
                                 TextButton(onClick = { finish() }) { Text("OK") }
                             }
                         },
-                        dismissButton = if (openReview) ({ TextButton(onClick = { finish() }) { Text("Done") } }) else null,
+                        dismissButton = when {
+                            openReview -> ({ TextButton(onClick = { finish() }) { Text("Done") } })
+                            // No plan in it, but maybe worth keeping.
+                            !text.isNullOrBlank() && !saved -> ({
+                                TextButton(onClick = {
+                                    container.notes.add(listOfNotNull(subject?.takeIf { it.isNotBlank() && it !in text }, text).joinToString("\n"))
+                                    saved = true
+                                    message = "Saved in Notes."
+                                }) { Text("Save as a note") }
+                            })
+                            else -> null
+                        },
                     )
                 }
             }

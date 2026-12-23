@@ -5,84 +5,148 @@ import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.json.JSONArray
 import org.json.JSONObject
 
-/** One note on its way to Keep. [handed] = Keep was opened with it (whether it was saved there, only Keep knows). */
-data class NoteOut(val id: Long, val text: String, val handed: Boolean)
-
-/**
- * What the Notes room keeps on the phone. Your notes themselves live in Google Keep; this holds a copy
- * of what was lately handed over, so nothing is lost if Keep wasn't there or you backed out of it, and
- * the page you wrote here before Keep ([text]) until you move or delete it.
- */
-class NotesStore(context: Context) {
-    private val prefs = context.getSharedPreferences("env_notes", Context.MODE_PRIVATE)
-    private val _text = MutableStateFlow(prefs.getString(KEY, "").orEmpty())
-    /** The old scratchpad. */
-    val text: StateFlow<String> = _text.asStateFlow()
-
-    private val _out = MutableStateFlow(decode(prefs.getString(OUT, null)))
-    /** Newest first. */
-    val out: StateFlow<List<NoteOut>> = _out.asStateFlow()
-
-    /** The Keep widget in the room, or 0. */
-    var widgetId: Int
-        get() = prefs.getInt(WIDGET, 0)
-        set(v) = prefs.edit { putInt(WIDGET, v) }
-
-    fun set(value: String) {
-        val v = value.take(MAX)
-        _text.value = v
-        prefs.edit { putString(KEY, v) }
+/** One note. Its first line is its title when there's more under it. */
+data class Note(
+    val id: Long,
+    val text: String,
+    val created: Long,
+    val edited: Long = created,
+    val pinned: Boolean = false,
+    /** When you deleted it, or 0. Deleted notes wait [NotesStore.KEEP_DELETED_DAYS] days. */
+    val deleted: Long = 0,
+    /** Keep was opened to move it there, and you haven't said yet whether it arrived. */
+    val moving: Boolean = false,
+) {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("text", text).put("created", created).put("edited", edited).also {
+        if (pinned) it.put("pinned", true)
+        if (deleted > 0) it.put("deleted", deleted)
+        if (moving) it.put("moving", true)
     }
-
-    /** From a backup: your notes are added under what's already here, never replaced. */
-    fun merge(restored: String) {
-        // The same page plus a few notes: only the new part is added.
-        val mine = _text.value.trim()
-        val r = restored.trim().let { if (mine.isNotEmpty() && it.startsWith(mine)) it.removePrefix(mine).trim() else it }
-        if (r.isEmpty() || _text.value.contains(r)) return
-        set(if (_text.value.isBlank()) r else _text.value.trimEnd() + "\n\n" + r)
-    }
-
-    /** What a backup should hold: the old page and anything that hasn't been to Keep. */
-    fun forBackup(): String =
-        (listOf(_text.value.trim()) + _out.value.filter { !it.handed }.reversed().map { it.text }).filter { it.isNotEmpty() }.joinToString("\n\n")
-
-    /** Kept before Keep is opened, so the words are safe whatever happens next. Null when there's nothing in it. */
-    fun add(raw: String): NoteOut? {
-        val t = raw.trim().take(MAX)
-        if (t.isEmpty()) return null
-        val id = maxOf(System.currentTimeMillis(), (_out.value.maxOfOrNull { it.id } ?: 0) + 1)
-        return NoteOut(id, t, handed = false).also { save(listOf(it) + _out.value) }
-    }
-
-    fun handed(id: Long) = save(_out.value.map { if (it.id == id) it.copy(handed = true) else it })
-
-    fun remove(id: Long) = save(_out.value.filter { it.id != id })
-
-    private fun save(list: List<NoteOut>) {
-        // Only the last few that went to Keep stay here; ones that didn't are never dropped.
-        val old = list.filter { it.handed }.drop(RECENT).map { it.id }.toSet()
-        val keep = list.filter { it.id !in old }
-        _out.value = keep
-        prefs.edit { putString(OUT, encode(keep)) }
-    }
-
-    private fun encode(list: List<NoteOut>): String =
-        JSONArray(list.map { JSONObject().put("id", it.id).put("t", it.text).put("h", it.handed) }).toString()
-
-    private fun decode(s: String?): List<NoteOut> = runCatching {
-        val a = JSONArray(s ?: return emptyList())
-        (0 until a.length()).map { a.getJSONObject(it) }.map { NoteOut(it.getLong("id"), it.getString("t"), it.optBoolean("h")) }
-    }.getOrDefault(emptyList())
 
     companion object {
-        private const val KEY = "notes"
-        private const val OUT = "out"
-        private const val WIDGET = "keep_widget"
+        fun fromJson(o: JSONObject): Note? {
+            val id = o.optLong("id")
+            val text = o.optString("text").take(NotesStore.MAX)
+            if (id <= 0 || text.isBlank()) return null
+            val created = o.optLong("created", id)
+            return Note(id, text, created, o.optLong("edited", created), o.optBoolean("pinned"), o.optLong("deleted"), o.optBoolean("moving"))
+        }
+    }
+}
+
+/** The ones on the page: pinned first, then the one you touched last. */
+fun List<Note>.onPage(): List<Note> = filter { it.deleted == 0L && it.text.isNotBlank() }.sortedWith(compareByDescending<Note> { it.pinned }.thenByDescending { it.edited })
+
+fun List<Note>.inTrash(): List<Note> = filter { it.deleted > 0 && it.text.isNotBlank() }.sortedByDescending { it.deleted }
+
+/** Every word you typed, anywhere in the note. */
+fun List<Note>.matching(query: String): List<Note> {
+    val words = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    return if (words.isEmpty()) this else filter { n -> words.all { n.text.contains(it, ignoreCase = true) } }
+}
+
+/**
+ * Your notes, on this phone and in your backups. Each note is its own line in a small file (never the
+ * database), so a problem with one can't take the others with it. Every change is saved as you make it.
+ */
+class NotesStore(context: Context, private val now: () -> Long = System::currentTimeMillis) {
+    private val prefs = context.getSharedPreferences("env_notes", Context.MODE_PRIVATE)
+    private val _notes = MutableStateFlow(load())
+    /** All of them, deleted ones too: see [onPage] and [inTrash]. */
+    val notes: StateFlow<List<Note>> = _notes.asStateFlow()
+
+    fun get(id: Long): Note? = _notes.value.firstOrNull { it.id == id }
+
+    /** A finished note (spoken, or typed in the box). Null when there's nothing in it. */
+    fun add(raw: String): Note? = raw.trim().ifEmpty { null }?.let(::start)
+
+    /** A note you're still writing: kept exactly as typed. */
+    @Synchronized
+    fun start(raw: String): Note {
+        val at = now()
+        val id = maxOf(at, (_notes.value.maxOfOrNull { it.id } ?: 0) + 1)
+        return Note(id, raw.take(MAX), created = at).also { put(it) }
+    }
+
+    fun edit(id: Long, text: String) = change(id) { if (it.text == text) it else it.copy(text = text.take(MAX), edited = now()) }
+    fun pin(id: Long, on: Boolean) = change(id) { it.copy(pinned = on) }
+    fun moving(id: Long, on: Boolean) = change(id) { it.copy(moving = on) }
+    fun delete(id: Long) = change(id) { it.copy(deleted = now(), moving = false) }
+    fun restore(id: Long) = change(id) { it.copy(deleted = 0) }
+
+    /** Gone for good. */
+    @Synchronized
+    fun forget(id: Long) {
+        _notes.value = _notes.value.filter { it.id != id }
+        prefs.edit { remove(KEY + id) }
+    }
+
+    fun emptyTrash() = _notes.value.inTrash().forEach { forget(it.id) }
+
+    /** You left a note with nothing in it. */
+    fun forgetIfBlank(id: Long) {
+        if (get(id)?.text?.isBlank() == true) forget(id)
+    }
+
+    /**
+     * From a backup. Nothing you have is replaced by something older: a note that's still here stays unless
+     * the backup's copy was changed later, and the same words never come in twice.
+     */
+    @Synchronized
+    fun merge(restored: List<Note>) {
+        for (n in restored) {
+            val mine = get(n.id)
+            when {
+                mine != null && mine.deleted == 0L && mine.edited >= n.edited -> Unit
+                _notes.value.any { it.id != n.id && it.deleted == 0L && it.text.trim() == n.text.trim() } -> Unit
+                else -> put(n.copy(deleted = 0, moving = false))
+            }
+        }
+    }
+
+    /** The one page of notes in a backup from before Dec 23. */
+    fun mergePage(page: String) {
+        val t = page.trim()
+        if (t.isNotEmpty() && _notes.value.none { it.deleted == 0L && it.text.contains(t) }) add(t)
+    }
+
+    @Synchronized
+    private fun change(id: Long, block: (Note) -> Note) {
+        val old = get(id) ?: return
+        val next = block(old)
+        if (next != old) put(next)
+    }
+
+    private fun put(n: Note) {
+        _notes.value = _notes.value.filter { it.id != n.id } + n
+        prefs.edit { putString(KEY + n.id, n.toJson().toString()) }
+    }
+
+    private fun load(): List<Note> {
+        val at = now()
+        val list = prefs.all.mapNotNull { (k, v) ->
+            if (!k.startsWith(KEY) || k.removePrefix(KEY).toLongOrNull() == null) return@mapNotNull null
+            runCatching { Note.fromJson(JSONObject(v as String)) }.getOrNull()
+        }.toMutableList()
+        val old = list.filter { it.deleted > 0 && at - it.deleted > KEEP_DELETED_DAYS * 86_400_000L }
+        list -= old.toSet()
+        // Notes used to be one page. What you wrote there is your first note now.
+        val page = prefs.getString(PAGE, null)
+        val first = page?.trim()?.ifEmpty { null }?.let { Note(at, it.take(MAX), created = at) }
+        if (page != null || old.isNotEmpty()) prefs.edit(commit = true) {
+            old.forEach { remove(KEY + it.id) }
+            first?.let { putString(KEY + it.id, it.toJson().toString()) }
+            remove(PAGE)
+        }
+        return list + listOfNotNull(first)
+    }
+
+    companion object {
+        private const val KEY = "note_"
+        private const val PAGE = "notes"
         const val MAX = 50_000
-        const val RECENT = 10
+        const val KEEP_DELETED_DAYS = 30
     }
 }

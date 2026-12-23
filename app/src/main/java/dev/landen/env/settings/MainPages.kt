@@ -102,6 +102,7 @@ internal fun HomePage(c: AppContainer, nav: SettingsNav) {
     val active by c.modes.active.collectAsStateWithLifecycle()
     val allowed by c.systemLook.allowed.collectAsStateWithLifecycle()
     val looks by c.looks.looks.collectAsStateWithLifecycle()
+    val screens by c.looks.screens.collectAsStateWithLifecycle()
     val rooms = RoomLayout.decode(settings.roomLayout).rooms.size
     Page(SettingsPage.Home.title, nav::back) {
         RowGroup(Modifier.padding(top = 8.dp)) {
@@ -115,6 +116,8 @@ internal fun HomePage(c: AppContainer, nav: SettingsNav) {
                 icon = Icons.Filled.Star,
                 onClick = { nav.open(SettingsPage.Background) },
             )
+            GroupDivider()
+            SettingRow(SettingsPage.OtherScreens.title, subtitle = otherScreensLine(screens), icon = EnvIcons.Picture, onClick = { nav.open(SettingsPage.OtherScreens) })
             GroupDivider()
             SettingRow("Modes", subtitle = "${active.mode.name} is on. Pins and cards for each, and when it turns on", icon = EnvIcons.Palette, onClick = { nav.open(SettingsPage.Modes) })
             GroupDivider()

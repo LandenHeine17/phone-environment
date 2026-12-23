@@ -7,6 +7,7 @@ enum class SettingsPage(val title: String) {
 
     Home("Home"),
     Background("Background"),
+    OtherScreens("Pictures on other screens"),
     Modes("Modes"),
     ModeEdit("Edit mode"),
     Weather("Weather"),

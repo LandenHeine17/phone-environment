@@ -66,6 +66,7 @@ import dev.landen.env.core.ui.EnvIcons
 import dev.landen.env.core.ui.Notice
 import dev.landen.env.core.ui.Tone
 import dev.landen.env.core.ui.rememberHaptics
+import dev.landen.env.core.ui.overPicture
 import dev.landen.env.data.FeedItemEntity
 import dev.landen.env.data.FeedMessageEntity
 import dev.landen.env.gmail.GmailState
@@ -106,7 +107,7 @@ internal fun FoldRow(title: String, detail: String, expanded: Boolean, onClick: 
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .background(MaterialTheme.colorScheme.surfaceContainer.overPicture())
             .clickable(onClick = onClick)
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -247,7 +248,7 @@ private fun FeedRowView(
         Modifier
             .fillMaxWidth()
             .clip(FeedCardShape)
-            .background(if (expanded) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh)
+            .background((if (expanded) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh).overPicture())
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .animateContentSize()
             .padding(horizontal = 16.dp, vertical = 14.dp),

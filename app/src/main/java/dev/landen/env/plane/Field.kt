@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.landen.env.looks.Backdrop
 import dev.landen.env.looks.FieldStyle
@@ -43,7 +44,17 @@ private class Star(val x: Float, val y: Float, val r: Float, val a: Float, val d
  * strongly); Wallpaper and Photo keep it dark. Everything moves in the draw phase only.
  */
 @Composable
-fun Field(camera: PlaneCamera, look: ModeLook, accent: Color, style: FieldStyle, modifier: Modifier = Modifier) {
+fun Field(
+    camera: PlaneCamera,
+    look: ModeLook,
+    accent: Color,
+    style: FieldStyle,
+    modifier: Modifier = Modifier,
+    /** Rooms besides Home that show your phone's wallpaper: they get a window onto it too. */
+    windows: Set<Room> = emptySet(),
+) {
+    val insets = roomInsets()
+    val direction = LocalLayoutDirection.current
     val target = if (style.warm) lerp(accent, Amber, 0.55f) else accent
     val tint by animateColorAsState(target, tween(600), label = "fieldTint")
     val glow by animateFloatAsState(style.glow, tween(600), label = "fieldGlow")
@@ -135,6 +146,29 @@ fun Field(camera: PlaneCamera, look: ModeLook, accent: Color, style: FieldStyle,
                     center = center,
                 )
             }
+        }
+
+        // Windows for the rooms that show the wallpaper too, right where [HomePlane] draws them.
+        for (r in camera.composed) {
+            if (r !in windows || r == Room.Home) continue
+            val lift = if (camera.onTop == r) camera.lift else 0f
+            val at = camera.center(r, v)
+            val (bx, by) = Bubbles.bob(r, camera.seconds, v.sway * (1f - lift).coerceIn(0f, 1f))
+            val l = insets.getLeft(this, direction) + ROOM_SIDE.toPx()
+            val e = insets.getRight(this, direction) + ROOM_SIDE.toPx()
+            val t = insets.getTop(this) + ROOM_TOP.toPx()
+            val m = insets.getBottom(this) + ROOM_TOP.toPx()
+            val z = v.zoom * (1f + 0.12f * lift)
+            val rw = (w - l - e) * z
+            val rh = (h - t - m) * z
+            val round = Bubbles.radiusDp(r, b).dp.toPx() * z
+            drawRoundRect(
+                color = Color.Black,
+                topLeft = Offset((l + w - e) / 2f + at.x + bx.dp.toPx() - rw / 2f, (t + h - m) / 2f + at.y + by.dp.toPx() - rh / 2f),
+                size = Size(rw, rh),
+                cornerRadius = CornerRadius(round, round),
+                blendMode = BlendMode.DstOut,
+            )
         }
 
         // The window for Home: cut the space away where the Home bubble is, so the wallpaper shows there.

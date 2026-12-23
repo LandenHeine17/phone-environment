@@ -1,7 +1,7 @@
 #!/bin/bash
 # Installs the last release on an emulator with rooms, notes and a city saved, updates to this build and
-# tries what moved: Plans, notes and Google Keep (a stand-in, the emulator has neither Keep nor a music
-# app), and the music and weather that open up on Home.
+# tries what changed: Plans, the notes page and its way into Google Keep (a stand-in, the emulator has
+# neither Keep nor a music app), the music and weather that open up on Home, and pictures behind the rest.
 # Usage: rooms-test.sh old.apk new.apk out-folder
 set -u
 OLD=$1; NEW=$2; OUT=$3; STANDIN=stand-in.apk; P=dev.landen.env
@@ -89,32 +89,34 @@ has "the switch shows the calendar" "from Google Calendar" "$(texts)"
 S input keyevent KEYCODE_BACK; sleep 3
 has "Back goes Home from there" "Search apps" "$(texts)"
 to_notes() { home; sleep 2; S input swipe $((W * 25 / 100)) $((H * 75 / 100)) $((W * 85 / 100)) $((H * 30 / 100)) 250; sleep 4; }
-to_notes
-notes=$(texts)
-has "Notes says Keep isn't here" "Google Keep isn" "$notes"
-has "and still has the old page" 'text="milk"' "$notes"
-tap "Write a note"; S input text "gate%s4417"; sleep 1; tap Add
-S input keyevent KEYCODE_BACK; sleep 2; shot 45-notes-without-keep
-has "a note waits without Keep" "Not in Keep yet" "$(texts)"
-adb install -r "$STANDIN" > /dev/null 2>&1 || say "FAIL  the stand-in didn't install"
-to_notes
-tap "Send to Keep"; shot 46-share
-check "sending hands it to Keep" yes "$(log_has "note: gate 4417")"
-to_notes
-has "and it's no longer waiting" "Opened in Keep lately" "$(texts)"
-tap "Send to Keep"
-check "the old page can go too" yes "$(log_has "note: milk")"
-to_notes
-has "and stays until you delete it" 'text="milk"' "$(texts)"
-tap "Add a note to Keep"; S input text "robot%sparts"; sleep 1; tap Add
-check "a new note opens Keep with the words in" yes "$(log_has "note: robot parts")"
-to_notes
-tap "Show my Keep notes"; shot 47-pick-widget; tap "Note list"; sleep 2; shot 48-allow
-case "$(at Create)" in "") ;; *) tap Create ;; esac
-sleep 3; shot 49-keep-widget
-has "Keep's widget shows in the room" "Stand-in note list" "$(texts)"
+type_note() { tap "Write a note"; S input text "$1"; sleep 1; tap Add; S input keyevent KEYCODE_BACK; sleep 2; }
+to_notes; shot 45-notes-first
+has "Notes has what was on the old page" 'text="milk"' "$(texts)"
+type_note "gate%s4417"
+has "a note you type is on the page" 'text="gate 4417"' "$(texts)"
 S am force-stop $P; to_notes
-has "and is still there after a restart" "Stand-in note list" "$(texts)"
+has "and still there after a restart" 'text="gate 4417"' "$(texts)"
+tap "gate 4417"; tap Keep; shot 46-keep-menu
+has "without Keep it offers to get it" "Get Google Keep" "$(texts)"
+S input keyevent KEYCODE_BACK; sleep 1
+adb install -r "$STANDIN" > /dev/null 2>&1 || say "FAIL  the stand-in didn't install"
+to_notes; tap "gate 4417"; tap Keep; tap "Add to Keep"; shot 47-share
+check "Add to Keep opens Keep with the words in" yes "$(log_has "note: gate 4417")"
+to_notes
+has "and the note stays" 'text="gate 4417"' "$(texts)"
+tap "gate 4417"; tap Keep; tap "Move to Keep"
+S input keyevent KEYCODE_BACK; sleep 3; shot 48-moved
+has "after Move it asks if it arrived" "Is it in Google Keep now?" "$(texts)"
+tap "Yes, remove it here"; sleep 1
+case "$(texts)" in *'text="gate 4417"'*) say "FAIL  the moved note is still on the page"; fails=$((fails + 1)) ;; *) say "ok    then it leaves the page" ;; esac
+tap Undo
+has "and Undo brings it back" 'text="gate 4417"' "$(texts)"
+tap "New note"; S input text "Shop"; S input keyevent KEYCODE_ENTER; sleep 1; tap List; S input text "tape"; S input keyevent KEYCODE_ENTER; S input text "glue"; sleep 1; shot 49-list
+has "a list carries on with boxes" "☐ glue" "$(texts)"
+S input keyevent KEYCODE_BACK; S input keyevent KEYCODE_BACK; sleep 2; shot 50-notes
+notes=$(texts)
+has "and shows on the page" "Shop" "$notes"
+home
 
 home; sleep 2
 S am start -n com.google.android.keep/standin.Player > /dev/null; sleep 3; home; sleep 3
@@ -144,6 +146,62 @@ if [ -n "$wx" ]; then
   has "and folds up" "Expand" "$(texts)"
 else say "FAIL  no weather next to the clock"; fails=$((fails + 1)); fi
 S am force-stop com.google.android.keep
+
+say "--- pictures behind the other screens"
+S am force-stop com.google.android.keep
+# How much of the screen is a color: pink (the wallpaper) or green (a photo), under any shade.
+tint() { adb exec-out screencap | python3 -c '
+import struct, sys
+d = sys.stdin.buffer.read(); w, h = struct.unpack("<II", d[:8]); px = d[-w * h * 4:]
+n = hit = 0
+for i in range(0, len(px) - 4, 4 * 97):
+    r, g, b = px[i], px[i + 1], px[i + 2]; n += 1
+    pink = r > 25 and b > 25 and g < 0.7 * min(r, b) and abs(r - b) < 0.35 * max(r, b)
+    green = g > 25 and max(r, b) < 0.7 * g
+    hit += pink if sys.argv[1] == "pink" else green
+print(100 * hit // n)' "$1"; }
+sees() { # what, color, at least this much of the screen
+  local t; t=$(tint "$2"); if [ "$t" -ge "$3" ]; then say "ok    $1 ($t% $2)"; else say "FAIL  $1 ($t% $2, wanted $3%)"; fails=$((fails + 1)); fi
+}
+black() { local t; t=$(tint "$2"); if [ "$t" -le 5 ]; then say "ok    $1"; else say "FAIL  $1 ($t% $2)"; fails=$((fails + 1)); fi; }
+page() { S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE $1 > /dev/null; sleep 3; }
+S am start -n com.google.android.keep/standin.Paint > /dev/null; sleep 5
+check "a bright wallpaper is set" yes "$(log_has "wallpaper set")"
+home; sleep 2
+to_notes; black "Notes is black until you turn it on" pink
+page OtherScreens; shot 60-pictures-off
+tap "Show a picture behind them"; sleep 2; shot 61-pictures-on
+sees "Settings shows the wallpaper right away" pink 25
+to_notes; shot 62-notes-wallpaper; sees "Notes shows the wallpaper" pink 40
+home; sleep 1; S input swipe $((W * 25 / 100)) $((H / 2)) $((W * 85 / 100)) $((H / 2)) 250; sleep 4; shot 63-plans-wallpaper; sees "Plans does" pink 40
+home; sleep 1; S input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 30 / 100)) 250; sleep 4; S input keyevent KEYCODE_ESCAPE; sleep 1; shot 64-search-wallpaper; sees "Search does" pink 25
+for r in feed review feedback learned; do
+  S am start -n $P/.MainActivity --es $P.SCREEN $r > /dev/null; sleep 5; shot 65-$r-wallpaper; sees "$r does" pink 25
+done
+S am force-stop $P; page Main; shot 66-settings-wallpaper; sees "Settings still does after a restart" pink 25
+page OtherScreens; S input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 45 / 100)) 400; sleep 1
+tap Settings; tap Black; sleep 2; shot 67-settings-black; black "Settings can be black on its own" pink
+
+# A photo: made here, since the test can't use the picker.
+python3 -c '
+import struct, zlib
+w, h = 600, 1300
+row = b"\0" + bytes((120, 255, 120)) * w
+c = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+open("photo.png", "wb").write(b"\x89PNG\r\n\x1a\n" + c(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + c(b"IDAT", zlib.compress(row * h)) + c(b"IEND", b""))'
+S am force-stop $P; S mkdir -p $D/files/looks
+adb push photo.png /data/local/tmp/photo.png > /dev/null
+S "cp /data/local/tmp/photo.png $D/files/looks/mode-0.jpg; chown -R $owner:$owner $D/files/looks; restorecon -R $D/files/looks"
+put mode_looks '<string name="look_0">Photo|0.30|false|false|15</string><string name="screens">on=true;another=false</string><int name="photo_version" value="3" />'
+to_notes; shot 68-notes-photo; sees "with a photo on Home, Notes shows that" green 40
+page Main; shot 69-settings-photo; sees "and Settings" green 25
+other() { S am start -a android.intent.action.SHOW_ALARMS > /dev/null; sleep 3; }
+other; S am start -n $P/.handle.FeedOverlayActivity > /dev/null; sleep 3; shot 70-pulled-feed-photo; sees "and the Feed pulled down in another app" green 40
+S input keyevent KEYCODE_BACK; sleep 1
+S pm grant $P android.permission.RECORD_AUDIO
+S am start -n $P/.voice.CommandActivity > /dev/null; sleep 3; shot 71-shake-photo; sees "and the shake pop-up" green 5
+home; sleep 3; shot 72-home-photo
+S input keyevent KEYCODE_BACK
 
 alive
 say "--- problems"

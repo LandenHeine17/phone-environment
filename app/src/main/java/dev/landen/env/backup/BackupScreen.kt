@@ -27,6 +27,7 @@ import dev.landen.env.core.AppContainer
 import dev.landen.env.looks.ModeLooksStore
 import dev.landen.env.core.SubScreen
 import dev.landen.env.data.TodoEntity
+import dev.landen.env.rooms.onPage
 import dev.landen.env.todo.TodoRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -63,7 +64,7 @@ fun BackupScreen(container: AppContainer, onBack: () -> Unit) {
     SubScreen("Back up and restore", onBack) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Text(
-                "The backup holds your modes (with their rules, pins, cards and look, but not their photos), the to-dos you typed yourself, your feedback notes " +
+                "The backup holds your modes (with their rules, pins, cards and look, but not their photos), the to-dos you typed yourself, your notes, your feedback " +
                     "and what the Feed learned from your long-presses (just the app, a sender's name or a few keywords). " +
                     "No notification text goes in it: no Feed, no suggested to-dos, nothing added from a notification.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -83,7 +84,7 @@ fun BackupScreen(container: AppContainer, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text("Restore this backup?") },
-            text = { Text("It has ${b.modes.size} modes, ${b.todos.size} to-dos, ${b.feedback.size} feedback notes and ${b.learned.size} learned Feed rules${if (b.roomLayout != null) ", plus your room map" else ""}. Your current modes${if (b.roomLayout != null) " and room map" else ""} are replaced; to-dos, notes and learned rules are added to what you have.") },
+            text = { Text("It has ${b.modes.size} modes, ${b.todos.size} to-dos, ${b.notes.size + if (b.notesPage != null) 1 else 0} notes, ${b.feedback.size} feedback notes and ${b.learned.size} learned Feed rules${if (b.roomLayout != null) ", plus your room map" else ""}. Your current modes${if (b.roomLayout != null) " and room map" else ""} are replaced; to-dos, notes and learned rules are added to what you have.") },
             confirmButton = {
                 TextButton(onClick = {
                     pending = null
@@ -115,7 +116,7 @@ private suspend fun export(context: Context, c: AppContainer, uri: Uri): Pair<In
         BackupTodo(it.title, it.dueAt, it.hasTime, it.status == TodoRepository.STATUS_DONE, it.createdAt, it.doneAt)
     }
     val text = BackupFormat.encode(
-        Backup(modes, rules, todos, c.feedback.entries.value, c.settings.current.learnedRules, c.settings.current.roomLayout.ifBlank { null }, c.notes.forBackup().ifBlank { null }, c.settings.current.appGrid.ifBlank { null }, c.looks.looks.value - ModeLooksStore.BACKGROUND, c.looks.background),
+        Backup(modes, rules, todos, c.feedback.entries.value, c.settings.current.learnedRules, c.settings.current.roomLayout.ifBlank { null }, null, c.settings.current.appGrid.ifBlank { null }, c.looks.looks.value - ModeLooksStore.BACKGROUND, c.looks.background, notes = c.notes.notes.value.onPage().map { it.copy(moving = false) }, screens = c.looks.screens.value),
         System.currentTimeMillis(),
     )
     withContext(Dispatchers.IO) {

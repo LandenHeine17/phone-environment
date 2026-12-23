@@ -76,6 +76,7 @@ import dev.landen.env.core.ui.RowShape
 import dev.landen.env.core.ui.SectionLabel
 import dev.landen.env.core.ui.Tone
 import dev.landen.env.core.ui.rememberHaptics
+import dev.landen.env.core.ui.overPicture
 import dev.landen.env.data.TodoEntity
 import java.time.Instant
 import java.time.LocalDate
@@ -248,7 +249,7 @@ internal fun QuickAdd(placeholder: String, singleLine: Boolean = true, onAdd: (S
         if (text.isNotBlank()) onAdd(text.trim())
         text = ""
     }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 2.dp) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer.overPicture(), tonalElevation = 2.dp) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -323,7 +324,7 @@ private fun TodoRow(t: TodoEntity, due: String?, overdue: Boolean, done: Boolean
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
         onClick = onOpen,
         shape = RowShape,
-        color = if (done) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = (if (done) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerHigh).overPicture(),
         contentPadding = PaddingValues(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
     ) {
         Row(Modifier.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -76,11 +76,14 @@ If Home is broken or crashing:
   Home is the middle of a map of rooms: drag any way to glide to Search, the Feed, Plans, Feedback and
   Review, plus the optional Notes and Apps rooms. Pinch to see them all; hold one to move it.
 - **Plans:** your to-dos and your calendar, with a switch between them.
-- **Notes:** Google Keep. Keep's own widget shows your notes, and the box at the bottom opens Keep with
-  what you typed in a new note. Google only gives company administrators an API for Keep, so Phone Env
-  can't read your notes or save one without Keep opening. It keeps a copy of the last ten it sent, and of
-  any that didn't make it.
+- **Notes:** what you type there, say after a shake or start with "note" in search. Pin them, search them,
+  make lists you can tick, turn one into to-dos. **Keep** on a note adds or moves it to Google Keep. Google
+  only gives company administrators an API for Keep, so Keep opens with the note written, and a moved note
+  stays here until you say it arrived. Deleted notes wait 30 days.
 - **Background:** your wallpaper, one photo, or an album whose photos take turns. The same in every mode.
+  Settings → Home → Pictures on other screens puts one behind every other screen too: Home's or another,
+  with a photo of its own or plain black for any of them. Each picture is shaded as much as its light parts
+  need, so text stays readable.
 - **Apps room:** fills itself with the apps you use most (with Android's usage access) and folders for the
   rest. Move things around, make folders, add widgets.
 - **Feed:** your notifications, one row per conversation, sorted into People, School, Clubs & work,
@@ -100,8 +103,8 @@ If Home is broken or crashing:
   reads what the rules can't.
 - **Voice:** twist your wrist twice (or double-press the side key) and say an app's name to open it.
   Chop the phone twice for commands: "add milk to my list", "set a timer for 5 minutes", "make a note:
-  the gate code is 4417", "call mom", "text Sam I'm on my way". To-dos and timers happen right away, notes
-  open in Keep, calls and texts wait for your tap.
+  the gate code is 4417", "call mom", "text Sam I'm on my way". To-dos, notes and timers happen right
+  away, calls and texts wait for your tap.
 - **When something breaks:** three crashes in two minutes turn on safe mode (plain Home). A database
   that can't open is reset and Home says so. The problem log holds error types, never your messages.
 
@@ -165,7 +168,7 @@ app/src/main/java/dev/landen/env/
   core/           AppContainer (manual DI), settings store, theme, shared UI
   home/           Home, its banners and cards, Search, app list, icons, pins
   plane/          the map of rooms: camera, layout, background
-  rooms/          Plans, Notes (Google Keep) and Apps rooms
+  rooms/          Plans, Notes and Apps rooms
   notifications/  listener, extractor, Feed repository, actions; model/ (pure logic), handlers/
   feed/           Feed screen, cards and view model, Recently dismissed
   handle/         the strip and pulling the Feed down, the quick-panel tile

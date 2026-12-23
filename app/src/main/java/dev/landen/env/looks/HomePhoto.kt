@@ -7,7 +7,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -22,23 +21,32 @@ import kotlinx.coroutines.withContext
  * looks. [visits] goes up each time you float back to Home; an album set to "each visit" moves on then.
  */
 @Composable
-fun rememberHomePhoto(looks: ModeLooksStore, look: ModeLook, visits: Int): ImageBitmap? {
+fun rememberHomePhoto(looks: ModeLooksStore, look: ModeLook, visits: Int): ImageBitmap? =
+    rememberPicture(looks, ModeLooksStore.BACKGROUND, look, visits)?.image
+
+/** The picture kept under [id] in [looks], or null when its look isn't a picture (or it's still loading). */
+@Composable
+fun rememberPicture(looks: ModeLooksStore, id: Long, look: ModeLook, visits: Int = 0): Picture? {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val resources = LocalContext.current.resources
-    val maxPx = remember { resources.displayMetrics.let { maxOf(it.widthPixels, it.heightPixels) } }
+    val screen = remember { resources.displayMetrics.let { it.widthPixels to it.heightPixels } }
+    fun load(uri: android.net.Uri) = looks.loadPicture(uri, screen.first, screen.second)
     val version by looks.photoVersion.collectAsStateWithLifecycle()
     val visit by rememberUpdatedState(visits)
-    val photo by produceState<ImageBitmap?>(null, version, look.backdrop, look.albumEvery) {
+    val photo by produceState(
+        if (look.backdrop == Backdrop.Photo) looks.readyPicture(android.net.Uri.fromFile(looks.photoFile(id))) else null,
+        id, version, look.backdrop, look.albumEvery,
+    ) {
         when (look.backdrop) {
-            Backdrop.Photo -> value = withContext(Dispatchers.IO) { looks.loadPhoto(ModeLooksStore.BACKGROUND, maxPx)?.asImageBitmap() }
+            Backdrop.Photo -> value = withContext(Dispatchers.IO) { looks.photoFile(id).takeIf { it.exists() }?.let { load(android.net.Uri.fromFile(it)) } }
             Backdrop.Album -> {
-                val photos = withContext(Dispatchers.IO) { looks.albumPhotos(ModeLooksStore.BACKGROUND) }
+                val photos = withContext(Dispatchers.IO) { looks.albumPhotos(id) }
                 if (photos.isEmpty()) {
                     value = null
                     return@produceState
                 }
                 suspend fun show(i: Int) {
-                    val next = withContext(Dispatchers.IO) { looks.loadUri(photos[i.mod(photos.size)], maxPx)?.asImageBitmap() }
+                    val next = withContext(Dispatchers.IO) { load(photos[i.mod(photos.size)]) }
                     if (next != null) value = next
                 }
                 // Only while you can see it: no photo work with the screen off or another app open.

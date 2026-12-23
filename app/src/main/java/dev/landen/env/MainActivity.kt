@@ -66,7 +66,12 @@ import dev.landen.env.home.WeatherPanel
 import dev.landen.env.looks.FieldStyle
 import dev.landen.env.looks.ModeLook
 import dev.landen.env.looks.ModeLooksStore
+import dev.landen.env.looks.PictureScreen
+import dev.landen.env.looks.WithPicture
+import dev.landen.env.looks.picture
 import dev.landen.env.looks.rememberHomePhoto
+import dev.landen.env.looks.rememberScreenPicture
+import dev.landen.env.looks.throughToWallpaper
 import dev.landen.env.modes.ActiveMode
 import dev.landen.env.modes.HomeCard
 import dev.landen.env.modes.ModePickerSheet
@@ -207,11 +212,17 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(target) { if (target != null && target != camera.settled) camera.flyTo(target) }
         LaunchedEffect(flyHome) { if (flyHome > 0) camera.flyTo(Room.Home) }
         RoomBack(camera)
+        // Rooms that show your phone's wallpaper get a window onto it, like Home.
+        val screens by container.looks.screens.collectAsStateWithLifecycle()
+        val windows = remember(screens, looks) {
+            PictureScreen.entries.filter { s -> s.room != null && screens.source(s)?.let { !(looks[it] ?: ModeLook()).showsPicture } == true }.mapNotNull { it.room }.toSet()
+        }
 
         HomePlane(
             camera = camera,
             accent = Color(active.mode.accent),
-            background = { Field(camera, look = look, accent = Color(active.mode.accent), style = fieldStyle) },
+            background = { Field(camera, look = look, accent = Color(active.mode.accent), style = fieldStyle, windows = windows) },
+            picture = { room -> PictureScreen.of(room)?.let { rememberScreenPicture(container.looks, it) } },
             onEditRooms = {
                 camera.closeOverview()
                 openSettings(SettingsPage.Rooms)
@@ -239,7 +250,7 @@ class MainActivity : ComponentActivity() {
                 Room.Review -> ReviewScreen(container, onBack = {
                     screen = Screen.of(PlaneMap.backTarget(Room.Review, camera.cameFrom) ?: Room.Home)
                 })
-                Room.Notes -> NotesRoom(container)
+                Room.Notes -> NotesRoom(container, active = screen == Screen.Notes && !camera.overviewOn)
                 Room.Apps -> AppsRoom(container)
             }
         }
@@ -395,8 +406,12 @@ class MainActivity : ComponentActivity() {
         ) { current ->
             if (current != null) {
                 // Touches stop at the sheet, so a drag here never moves the camera underneath.
-                Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
-                    if (current == Screen.Dismissed) DismissedScreen(container, onBack = back) else LearnedScreen(container, onBack = back)
+                // They belong to the Feed, so they have its picture.
+                val picture = rememberScreenPicture(container.looks, PictureScreen.Feed)
+                Box(Modifier.fillMaxSize().throughToWallpaper(picture).picture(picture).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
+                    WithPicture(picture) {
+                        if (current == Screen.Dismissed) DismissedScreen(container, onBack = back) else LearnedScreen(container, onBack = back)
+                    }
                 }
             }
         }
@@ -435,11 +450,6 @@ class MainActivity : ComponentActivity() {
         screen = Screen.Todo
     }
 
-    private fun showWaitingNote() {
-        Toast.makeText(this, "Google Keep isn't here, so it's saved in Notes.", Toast.LENGTH_SHORT).show()
-        if (RoomLayout.decode(container.settings.current.roomLayout).has(Room.Notes)) screen = Screen.Notes
-    }
-
     private fun openFeedback(from: Screen) {
         feedbackFrom = from
         screen = Screen.Feedback
@@ -455,8 +465,11 @@ class MainActivity : ComponentActivity() {
                 container.appScope.launch { runCatching { container.todos.addManual(shortcut.text) } }
                 openTodo()
             }
-            // Without Keep the note waits in Notes, so go there to see it.
-            is SearchShortcut.AddNote -> if (!container.keep.add(shortcut.text)) showWaitingNote()
+            is SearchShortcut.AddNote -> {
+                container.notes.add(shortcut.text)
+                if (RoomLayout.decode(container.settings.current.roomLayout).has(Room.Notes)) screen = Screen.Notes
+                else Toast.makeText(this, "Saved in Notes", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 

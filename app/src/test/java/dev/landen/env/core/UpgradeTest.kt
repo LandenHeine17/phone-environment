@@ -101,7 +101,7 @@ class UpgradeTest {
         val looks = ModeLooksStore(app).looks.value
         assertEquals(ModeLook(Backdrop.Gradient, 0.45f, grayscale = false, quietStatusBar = true, albumEvery = 60), looks[2])
         assertEquals("one saved before albums existed", ModeLook(Backdrop.Tinted, 0.3f), looks[5])
-        assertEquals("milk\neggs", NotesStore(app).text.value)
+        assertEquals("milk\neggs", NotesStore(app).notes.value.single().text)
     }
 
     // --- Modes: one background, three modes, a gray Wind-down ---
@@ -127,6 +127,14 @@ class UpgradeTest {
         dao.insertRule(Rule(0, ids.getValue("Wind-down"), RuleType.Time, startMinute = 22 * 60, endMinute = 6 * 60).toEntity())
         mine?.let { dao.insertRule(Rule(0, ids.getValue(it.name), RuleType.Wifi, text = "Gym").toEntity()) }
         return ids
+    }
+
+    @Test
+    fun notesComesBackOnTheMapOnce() = runBlocking {
+        oldModes()
+        var shown = 0
+        repeat(2) { StartupSteps(prefs("env_one_time"), ModeLooksStore(app)) { shown++ }.run(db()) }
+        assertEquals(1, shown)
     }
 
     @Test

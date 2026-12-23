@@ -57,13 +57,20 @@ class BackupFormatTest {
     @Test
     fun roomMapAndNotesRoundTripAndOldFilesHaveNone() {
         val layout = dev.landen.env.plane.RoomLayout.DEFAULT.move(dev.landen.env.plane.Room.Notes, dev.landen.env.plane.Cell(2, 0))!!.encode()
-        val text = BackupFormat.encode(Backup(listOf(free), emptyList(), emptyList(), roomLayout = layout, notes = "milk\neggs"), 5L)
+        val note = dev.landen.env.rooms.Note(7, "milk\neggs", created = 5, edited = 9, pinned = true)
+        val screens = dev.landen.env.looks.ScreenPictures(on = true).with(dev.landen.env.looks.PictureScreen.Feed, dev.landen.env.looks.PicturePick.Black)
+        val text = BackupFormat.encode(Backup(listOf(free), emptyList(), emptyList(), roomLayout = layout, notes = listOf(note), screens = screens), 5L)
         val back = BackupFormat.decode(text)
         assertEquals(layout, back.roomLayout)
-        assertEquals("milk\neggs", back.notes)
+        assertEquals(listOf(note), back.notes)
+        assertEquals(screens, back.screens)
         val old = BackupFormat.decode(BackupFormat.encode(Backup(listOf(free), emptyList(), emptyList()), 5L).replace("\"version\": ${BackupFormat.VERSION}", "\"version\": 3"))
         assertNull(old.roomLayout)
-        assertNull(old.notes)
+        assertEquals(emptyList<dev.landen.env.rooms.Note>(), old.notes)
+        assertNull(old.screens)
+        // A file from when Notes was one page.
+        val page = BackupFormat.decode(BackupFormat.encode(Backup(listOf(free), emptyList(), emptyList()), 5L).replace("\"rules\"", "\"notes\": \"milk\", \"rules\""))
+        assertEquals("milk", page.notesPage)
         // One saved when there were more rooms.
         val before = BackupFormat.decode(text.replace(layout, "Feed:0,-1;Search:0,1;Todo:-1,0;Feedback:1,0;Review:-1,-1;Calendar:1,-1;Notes:2,0;Music:1,1;Weather:2,2;Apps:-1,1"))
         assertEquals("Feed:0,-1;Search:0,1;Todo:-1,0;Feedback:1,0;Review:-1,-1;Notes:2,0;Apps:-1,1", before.roomLayout)

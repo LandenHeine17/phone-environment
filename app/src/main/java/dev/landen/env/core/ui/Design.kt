@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.landen.env.looks.LocalScreenPicture
 
 /**
  * The app's look in one place: spacing, shapes and the few building blocks every screen uses
@@ -91,10 +92,12 @@ fun EnvPanel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val glass = LocalGlassRooms.current
+    // With a picture behind the screen, whoever put it there drew it already.
+    val seeThrough = glass || LocalScreenPicture.current != null
     Box(
         modifier
             .fillMaxSize()
-            .then(if (glass) Modifier else Modifier.background(MaterialTheme.colorScheme.surface))
+            .then(if (seeThrough) Modifier else Modifier.background(MaterialTheme.colorScheme.surface))
             .background(panelGlow()),
     ) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -140,6 +143,10 @@ fun EnvTopBar(
     }
 }
 
+/** Over a picture, a card's color lets some of it through; over black it's solid. */
+@Composable
+fun Color.overPicture(): Color = if (LocalScreenPicture.current != null) copy(alpha = alpha * 0.72f) else this
+
 /** A rounded card. Tappable and long-pressable when you pass the callbacks. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -147,7 +154,7 @@ fun EnvCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
-    color: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    color: Color = MaterialTheme.colorScheme.surfaceContainerHigh.overPicture(),
     shape: Shape = CardShape,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit,
@@ -204,7 +211,7 @@ fun RowGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
             .padding(horizontal = Dimens.ScreenPad)
             .fillMaxWidth()
             .clip(CardShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh.overPicture()),
         content = content,
     )
 }

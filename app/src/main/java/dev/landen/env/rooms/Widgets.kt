@@ -15,29 +15,24 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.ceil
 
 /**
- * Android widgets for the Apps room and the Notes room (Keep's). Phone Env is their host: it asks Android for a widget id, gets
+ * Android widgets for the Apps room. Phone Env is their host: it asks Android for a widget id, gets
  * your OK to show that app's widget (Android's own "Allow" dialog, once per app or for good), runs
  * the widget's setup screen if it has one, then the grid places it.
  */
-class Widgets(context: Context, /** Keep's widget in the Notes room: not on the grid, but in use. */ private val notesWidget: () -> Int = { 0 }) {
+class Widgets(context: Context) {
     private val app = context.applicationContext
     val manager: AppWidgetManager = AppWidgetManager.getInstance(app)
     val host: AppWidgetHost = AppWidgetHost(app, HOST_ID)
 
     /** A widget on its way in: waiting for Android's Allow dialog or its own setup screen. */
-    data class Pending(val id: Int, val info: AppWidgetProviderInfo, val needsBind: Boolean, val spot: Spot)
-
-    /** Which room asked for the widget. */
-    enum class Spot { Apps, Notes }
-
-    data class Ready(val id: Int, val info: AppWidgetProviderInfo, val spot: Spot)
+    data class Pending(val id: Int, val info: AppWidgetProviderInfo, val needsBind: Boolean)
 
     private val _pending = MutableStateFlow<Pending?>(null)
     val pending: StateFlow<Pending?> = _pending.asStateFlow()
 
-    /** A widget that's ready to be placed (the room that asked takes it and clears this). */
-    private val _ready = MutableStateFlow<Ready?>(null)
-    val ready: StateFlow<Ready?> = _ready.asStateFlow()
+    /** A widget that's ready to go on the grid (the room takes it and clears this). */
+    private val _ready = MutableStateFlow<Pair<Int, AppWidgetProviderInfo>?>(null)
+    val ready: StateFlow<Pair<Int, AppWidgetProviderInfo>?> = _ready.asStateFlow()
 
     fun start() { runCatching { host.startListening() } }
 
@@ -56,11 +51,11 @@ class Widgets(context: Context, /** Keep's widget in the Notes room: not on the 
     fun info(id: Int): AppWidgetProviderInfo? = runCatching { manager.getAppWidgetInfo(id) }.getOrNull()
 
     /** Step 1: you picked a widget. Binds it if Android already allows this; otherwise the room shows Android's Allow dialog. */
-    fun pick(activity: Activity, info: AppWidgetProviderInfo, spot: Spot = Spot.Apps) {
+    fun pick(activity: Activity, info: AppWidgetProviderInfo) {
         cancelPending()
         val id = runCatching { host.allocateAppWidgetId() }.getOrNull() ?: return
         val bound = runCatching { manager.bindAppWidgetIdIfAllowed(id, info.profile, info.provider, null) }.getOrDefault(false)
-        if (bound) configureOrPlace(activity, id, info, spot) else _pending.value = Pending(id, info, needsBind = true, spot)
+        if (bound) configureOrPlace(activity, id, info) else _pending.value = Pending(id, info, needsBind = true)
     }
 
     /** Android's Allow dialog, for the room to launch. */
@@ -72,29 +67,29 @@ class Widgets(context: Context, /** Keep's widget in the Notes room: not on the 
     /** Step 2: the Allow dialog came back. */
     fun onBindResult(activity: Activity, ok: Boolean) {
         val p = _pending.value ?: return
-        if (ok) configureOrPlace(activity, p.id, p.info, p.spot) else cancelPending()
+        if (ok) configureOrPlace(activity, p.id, p.info) else cancelPending()
     }
 
-    private fun configureOrPlace(activity: Activity, id: Int, info: AppWidgetProviderInfo, spot: Spot) {
+    private fun configureOrPlace(activity: Activity, id: Int, info: AppWidgetProviderInfo) {
         val optional = info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0
         if (info.configure != null && !optional) {
-            _pending.value = Pending(id, info, needsBind = false, spot)
+            _pending.value = Pending(id, info, needsBind = false)
             val started = runCatching { host.startAppWidgetConfigureActivityForResult(activity, id, 0, REQUEST_CONFIGURE, null) }.isSuccess
-            if (!started) place(id, info, spot)
+            if (!started) place(id, info)
         } else {
-            place(id, info, spot)
+            place(id, info)
         }
     }
 
     /** Step 3 (only for widgets with a setup screen): MainActivity hands the result here. */
     fun onConfigureResult(ok: Boolean) {
         val p = _pending.value ?: return
-        if (ok) place(p.id, p.info, p.spot) else cancelPending()
+        if (ok) place(p.id, p.info) else cancelPending()
     }
 
-    private fun place(id: Int, info: AppWidgetProviderInfo, spot: Spot) {
+    private fun place(id: Int, info: AppWidgetProviderInfo) {
         _pending.value = null
-        _ready.value = Ready(id, info, spot)
+        _ready.value = id to info
     }
 
     fun takeReady() { _ready.value = null }
@@ -109,7 +104,7 @@ class Widgets(context: Context, /** Keep's widget in the Notes room: not on the 
 
     /** Gives back widget ids the grid no longer uses (a cancelled add, a widget you removed). */
     fun cleanup(keep: Set<Int>) {
-        val busy = setOfNotNull(_pending.value?.id, _ready.value?.id, notesWidget().takeIf { it != 0 })
+        val busy = setOfNotNull(_pending.value?.id, _ready.value?.first)
         runCatching { host.appWidgetIds }.getOrNull()?.forEach { if (it !in keep && it !in busy) delete(it) }
     }
 

@@ -154,7 +154,7 @@ sealed class SearchShortcut(val label: String) {
     data object OpenSettings : SearchShortcut("Phone Env settings")
     data object OpenModes : SearchShortcut("Phone Env modes")
     data class AddTodo(val text: String) : SearchShortcut("Add to-do: $text")
-    data class AddNote(val text: String) : SearchShortcut("Add to Google Keep: $text")
+    data class AddNote(val text: String) : SearchShortcut("Add a note: $text")
     data object OpenFeedback : SearchShortcut("Send feedback about Phone Env")
     data object UnlockPrivateSpace : SearchShortcut("Private space is locked · tap to unlock")
 

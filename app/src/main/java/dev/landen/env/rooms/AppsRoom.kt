@@ -152,11 +152,11 @@ fun AppsRoom(container: AppContainer) {
     }
     LaunchedEffect(pending) {
         val p = pending
-        if (p != null && p.needsBind && p.spot == Widgets.Spot.Apps) runCatching { bind.launch(container.widgets.bindIntent(p)) }.onFailure { container.widgets.cancelPending() }
+        if (p != null && p.needsBind) runCatching { bind.launch(container.widgets.bindIntent(p)) }.onFailure { container.widgets.cancelPending() }
     }
     // A widget that finished setting up goes in the first spot big enough.
     LaunchedEffect(ready) {
-        val (id, info) = ready?.takeIf { it.spot == Widgets.Spot.Apps } ?: return@LaunchedEffect
+        val (id, info) = ready ?: return@LaunchedEffect
         val (w, h) = Widgets.startSpan(info, cell.first, cell.second)
         save(AppGrid.decode(container.settings.current.appGrid).add(GridThing.Widget(id), w, h))
         container.widgets.takeReady()
@@ -408,7 +408,7 @@ internal fun AppCell(key: String, label: String, modifier: Modifier) {
 }
 
 @Composable
-internal fun WidgetCell(container: AppContainer, id: Int, width: Dp, height: Dp) {
+private fun WidgetCell(container: AppContainer, id: Int, width: Dp, height: Dp) {
     val info = remember(id) { container.widgets.info(id) }
     Box(Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp))) {
         if (info == null) {
@@ -458,10 +458,10 @@ private fun AppPicker(apps: List<AppEntry>, onPlaced: (AppEntry) -> Boolean, onP
 }
 
 @Composable
-internal fun WidgetPicker(container: AppContainer, title: String = "Add a widget", only: String? = null, onDismiss: () -> Unit, onPick: (AppWidgetProviderInfo) -> Unit) {
+private fun WidgetPicker(container: AppContainer, onDismiss: () -> Unit, onPick: (AppWidgetProviderInfo) -> Unit) {
     val context = LocalContext.current
     val providers by produceState<List<AppWidgetProviderInfo>?>(null) {
-        value = withContext(Dispatchers.IO) { container.widgets.providers(context).filter { only == null || it.provider.packageName == only } }
+        value = withContext(Dispatchers.IO) { container.widgets.providers(context) }
     }
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -472,7 +472,7 @@ internal fun WidgetPicker(container: AppContainer, title: String = "Add a widget
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(16.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text("Add a widget", style = MaterialTheme.typography.titleLarge)
             Text(
                 "The first time, Android asks whether Phone Env may show that app's widgets.",
                 style = MaterialTheme.typography.bodySmall,
@@ -482,7 +482,7 @@ internal fun WidgetPicker(container: AppContainer, title: String = "Add a widget
             val list = providers
             when {
                 list == null -> Text("Loading…", modifier = Modifier.padding(vertical = 16.dp))
-                list.isEmpty() -> Text("There are no widgets to pick from.", modifier = Modifier.padding(vertical = 16.dp))
+                list.isEmpty() -> Text("No apps on this phone offer widgets.", modifier = Modifier.padding(vertical = 16.dp))
                 else -> LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(list, key = { it.provider.flattenToString() + it.profile.hashCode() }) { info -> WidgetRow(container, info) { onPick(info) } }
                 }
@@ -532,7 +532,7 @@ private fun WidgetRow(container: AppContainer, info: AppWidgetProviderInfo, onCl
     }
 }
 
-internal tailrec fun Context.findActivity(): Activity? = when (this) {
+private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null

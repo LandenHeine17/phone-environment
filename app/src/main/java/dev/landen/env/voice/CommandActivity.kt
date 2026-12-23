@@ -65,20 +65,25 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dev.landen.env.EnvApp
 import dev.landen.env.core.theme.EnvTheme
+import dev.landen.env.looks.LocalScreenPicture
+import dev.landen.env.looks.PictureScreen
+import dev.landen.env.looks.WithPicture
+import dev.landen.env.looks.picture
+import dev.landen.env.looks.rememberScreenPicture
 import dev.landen.env.todo.TodoFormat
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.ZoneId
-import java.time.ZonedDateTime
 
 /**
  * Shake commands: chop twice, say what you want. "Add milk to my list", "call mom", "text Abby I'm
  * running late", "make a note: …". Plain ways of saying it are read by rules right away; anything looser goes to the
- * on-phone model when it's imported. To-dos are added straight away with Undo. Notes open in Google Keep. Calls and texts
- * always stop on a screen with who and what, and nothing happens until you tap.
+ * on-phone model when it's imported. To-dos and notes are saved straight away with Undo. Calls and texts always
+ * stop on a screen with who and what, and nothing happens until you tap.
  *
  * Shows over the lock screen and listens right away; doing anything needs an unlock first.
  */
@@ -96,6 +101,7 @@ class CommandActivity : ComponentActivity() {
         data class Pick(val outcome: Outcome.Pick) : Ui
         data class NoPerson(val who: String, val todo: String) : Ui
         data class Added(val id: Long, val title: String, val due: String?) : Ui
+        data class NoteSaved(val id: Long, val text: String) : Ui
         data class TimerSet(val seconds: Int, val label: String?) : Ui
         data class Sending(val name: String) : Ui
         data class Done(val title: String, val body: String? = null) : Ui
@@ -181,7 +187,7 @@ class CommandActivity : ComponentActivity() {
                         },
                     contentAlignment = Alignment.BottomCenter,
                 ) {
-                    AnimatedVisibility(visible = shown, enter = slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(180))) { Panel() }
+                    AnimatedVisibility(visible = shown, enter = slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(180))) { WithPicture(rememberScreenPicture(container.looks, PictureScreen.Voice)) { Panel() } }
                 }
             }
         }
@@ -435,10 +441,20 @@ class CommandActivity : ComponentActivity() {
         }
     }
 
-    /** Keep opens with the note written. Without Keep it waits in the Notes room. */
     private fun addNote(text: String) {
-        if (container.keep.add(text)) finish()
-        else ui = Ui.Done("Saved in Notes", "Google Keep isn't on this phone, so it waits there: \"$text\"").also { closeSoon(5_000) }
+        val note = container.notes.add(text)
+        if (note == null) {
+            ui = Ui.Problem("There was nothing to save.")
+            return
+        }
+        ui = Ui.NoteSaved(note.id, note.text)
+        closeSoon(6_000)
+    }
+
+    private fun undoNote(id: Long) {
+        container.notes.forget(id)
+        ui = Ui.Done("Removed")
+        closeSoon(1_200)
     }
 
     private fun undo(id: Long) {
@@ -547,6 +563,7 @@ class CommandActivity : ComponentActivity() {
                 .padding(12.dp)
                 .clip(RoundedCornerShape(32.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .picture(LocalScreenPicture.current)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -607,6 +624,10 @@ class CommandActivity : ComponentActivity() {
                 is Ui.Added -> {
                     Words("Added to To-do", listOfNotNull(u.title, u.due).joinToString(" · "))
                     Buttons("Done" to { close() }, "Undo" to { undo(u.id) })
+                }
+                is Ui.NoteSaved -> {
+                    Words("Saved in Notes", if (u.text.length > 160) u.text.take(160).trimEnd() + "…" else u.text)
+                    Buttons("Done" to { close() }, "Undo" to { undoNote(u.id) })
                 }
                 is Ui.TimerSet -> {
                     Words("${SpokenTimer.say(u.seconds)} timer", listOfNotNull(u.label, "Running in your Clock app").joinToString(" · "))

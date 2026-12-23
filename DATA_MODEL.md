@@ -42,14 +42,17 @@ To-do pause and Home keeps working. Home never opens the database on its startup
 - Active mode cache and manual pick (`mode_state`), so Home shows the right mode instantly.
 - Problem log (`problem_log`, last 40: error type and code line only), safe mode (`safe_mode`),
   database status (`db_status`), Developer test switches (`dev_flags`).
-- Notes (`env_notes`): the old notes page (`notes`), notes on their way to Google Keep plus the last ten
-  that were opened there (`out`), and which Keep widget the Notes room shows (`keep_widget`).
+- Notes (`env_notes`): one `note_<id>` line of JSON per note (text, created, edited, pinned, deleted,
+  moving). Deleted ones go after 30 days. The single page from before (`notes`) becomes the first note.
+- Looks (`mode_looks`): each mode's look, Home's background (`look_0`), the other screens' shared picture
+  (`look_-1`), a screen's own (`look_-10` and down), and which screens show one (`screens`). Photos are
+  files in `files/looks/`.
 
 ## Backup file
 
 Settings → Back up and restore writes a JSON file you choose with your modes, their rules,
 to-dos you typed yourself, feedback notes (v2) and learned Feed rules (v3: app, sender name,
-keywords; never notification text), the room map, and notes that aren't in Google Keep. Older files still restore. Android's own backup stays off.
+keywords; never notification text), the room map, your notes and which screens show a picture (v8; photos stay on the phone). Older files still restore. Android's own backup stays off.
 
 ## Learned Feed rules
 

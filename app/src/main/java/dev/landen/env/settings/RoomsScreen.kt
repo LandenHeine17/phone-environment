@@ -76,7 +76,7 @@ fun RoomsScreen(container: AppContainer, onBack: () -> Unit) {
 }
 
 private fun describe(room: Room): String = when (room) {
-    Room.Notes -> "Your Google Keep notes, and a box that adds to them"
+    Room.Notes -> "What you write down or say after a shake, with a button to Google Keep"
     Room.Apps -> "Your apps in a grid like a normal home screen, plus widgets you can size"
     else -> ""
 }

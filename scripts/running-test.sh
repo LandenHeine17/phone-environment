@@ -48,6 +48,7 @@ adb root > /dev/null; sleep 3; adb wait-for-device
 S settings put system screen_off_timeout 1800000 > /dev/null
 S svc power stayon true > /dev/null
 S settings put global auto_time 0 > /dev/null
+S date 121512002026.00 > /dev/null # noon: an hour after 10 PM Wind-down is on and holds the cards back
 
 say "--- the last release, with Snapchat's note already in its Feed"
 adb install -g "$OLD" > /dev/null || { fail "the old build didn't install"; exit 1; }

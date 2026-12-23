@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -89,6 +90,7 @@ fun EnvPanel(
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: (@Composable () -> Unit)? = null,
+    titleStyle: TextStyle = MaterialTheme.typography.headlineSmall,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val glass = LocalGlassRooms.current
@@ -101,7 +103,7 @@ fun EnvPanel(
             .background(panelGlow()),
     ) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            EnvTopBar(title, if (glass) null else onBack, subtitle, actions)
+            EnvTopBar(title, if (glass) null else onBack, subtitle, actions, titleStyle)
             Column(Modifier.weight(1f).fillMaxWidth(), content = content)
             bottomBar?.invoke()
         }
@@ -114,6 +116,7 @@ fun EnvTopBar(
     onBack: (() -> Unit)?,
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
+    titleStyle: TextStyle = MaterialTheme.typography.headlineSmall,
 ) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 4.dp, end = 8.dp, top = 4.dp),
@@ -129,7 +132,7 @@ fun EnvTopBar(
         Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text(
                 title,
-                style = MaterialTheme.typography.headlineSmall,
+                style = titleStyle,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,

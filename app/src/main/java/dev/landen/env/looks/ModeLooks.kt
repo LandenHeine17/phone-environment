@@ -2,11 +2,7 @@ package dev.landen.env.looks
 
 import android.content.ContentResolver
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.edit
 import dev.landen.env.modes.Mode
 import kotlinx.coroutines.Dispatchers
@@ -67,10 +63,7 @@ object ModeLookCodec {
     }
 }
 
-/** A picture ready to draw. [brightness] is how light its light parts are, 0 to 1. */
-class Picture(val image: ImageBitmap, val brightness: Float)
-
-class ModeLooksStore(private val context: Context) {
+class ModeLooksStore(private val context: Context, finder: FaceFinder = MlKitFaceFinder(context)) {
     companion object {
         /** Photos copied in for one album at most (a picked folder can hold any number). */
         const val MAX_ALBUM = 60
@@ -99,27 +92,29 @@ class ModeLooksStore(private val context: Context) {
         _screens.value = next
     }
 
-    /** Pictures lately read from storage, so a screen has its picture on the first frame. */
-    private val ready = android.util.LruCache<String, Picture>(3)
+    /** Reads photos, cut around the faces in them. */
+    val photos = PhotoReader(context, finder)
 
-    /** One of these, if it was shown a moment ago. */
-    fun readyPicture(uri: Uri): Picture? = ready.get("$uri|${_photoVersion.value}")
+    /** What's showing behind Home and the other screens. */
+    val shown = ShownPictures(this)
 
-    /** A picture ready to draw at screen size, and how bright it is. Off the main thread. */
-    fun loadPicture(uri: Uri, width: Int, height: Int): Picture? = readyPicture(uri) ?: loadUri(uri, maxOf(width, height))?.let { full ->
-        // Just big enough to cover the screen.
-        val scale = maxOf(width / full.width.toFloat(), height / full.height.toFloat())
-        val b = if (scale < 0.8f) Bitmap.createScaledBitmap(full, (full.width * scale).toInt().coerceAtLeast(1), (full.height * scale).toInt().coerceAtLeast(1), true) else full
-        Picture(b.asImageBitmap(), brightness(b)).also { ready.put("$uri|${_photoVersion.value}", it) }
+    /** Pictures lately read from storage: what shows, what's next, and one or two for other screens. */
+    private val ready = android.util.LruCache<String, Picture>(4)
+
+    private fun readyKey(uri: Uri, width: Int, height: Int) = "$uri|${_photoVersion.value}|$width|$height"
+
+    /** One of these, if it was read a moment ago. */
+    fun readyPicture(uri: Uri, width: Int, height: Int): Picture? = ready.get(readyKey(uri, width, height))
+
+    /** A picture ready to draw, cut to this size, and how bright it is. Off the main thread. */
+    fun loadPicture(uri: Uri, width: Int, height: Int): Picture? = readyPicture(uri, width, height) ?: synchronized(ready) {
+        readyPicture(uri, width, height) ?: photos.read(uri, width, height)?.also { ready.put(readyKey(uri, width, height), it) }
     }
 
-    /** How light the light parts are, 0 to 1: nine tenths of the picture is darker than this. */
-    private fun brightness(b: Bitmap): Float {
-        val small = Bitmap.createScaledBitmap(b, 24, 48, true)
-        val px = IntArray(small.width * small.height)
-        small.getPixels(px, 0, small.width, 0, 0, small.width, small.height)
-        return px.map { dev.landen.env.core.theme.Contrast.luminance(it) }.sorted()[px.size * 9 / 10].toFloat()
-    }
+    /** How big this phone's screen is, in pixels. */
+    val screenSize: Pair<Int, Int> get() = runCatching {
+        context.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds.takeUnless { it.isEmpty }?.let { it.width() to it.height() }
+    }.getOrNull() ?: context.resources.displayMetrics.let { it.widthPixels to it.heightPixels }
 
     fun get(modeId: Long): ModeLook = _looks.value[modeId] ?: ModeLook()
 
@@ -189,12 +184,12 @@ class ModeLooksStore(private val context: Context) {
     fun photoFile(modeId: Long): File = File(File(context.filesDir, "looks"), "mode-$modeId.jpg")
 
     /** Copies a picked image in, scaled down to screen size. Returns false if it couldn't be read. */
-    suspend fun savePhoto(modeId: Long, uri: Uri, resolver: ContentResolver): Boolean = withContext(Dispatchers.IO) {
+    suspend fun savePhoto(modeId: Long, uri: Uri): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val file = photoFile(modeId)
             file.parentFile?.mkdirs()
             val tmp = File(file.parentFile, file.name + ".tmp")
-            if (!copyScaled(uri, resolver, tmp)) return@runCatching false
+            if (!copyScaled(uri, tmp)) return@runCatching false
             tmp.renameTo(file)
             bumpPhoto()
             true
@@ -205,10 +200,6 @@ class ModeLooksStore(private val context: Context) {
         runCatching { photoFile(modeId).delete() }
         bumpPhoto()
     }
-
-    /** Decodes this mode's photo at roughly screen size, or null. Call off the main thread. */
-    fun loadPhoto(modeId: Long, maxPx: Int): Bitmap? =
-        photoFile(modeId).takeIf { it.exists() }?.let { loadUri(Uri.fromFile(it), maxPx) }
 
     // --- Album: a folder you picked (Samsung Gallery albums are folders), or photos copied in ---
 
@@ -231,7 +222,7 @@ class ModeLooksStore(private val context: Context) {
         val tmp = File(dir.parentFile, dir.name + ".new").apply { deleteRecursively(); mkdirs() }
         var n = 0
         for (uri in uris.take(MAX_ALBUM)) {
-            if (copyScaled(uri, resolver, File(tmp, "%03d.jpg".format(n)))) n++
+            if (copyScaled(uri, File(tmp, "%03d.jpg".format(n)))) n++
         }
         if (n == 0) { tmp.deleteRecursively(); return@withContext 0 }
         dir.deleteRecursively()
@@ -285,30 +276,7 @@ class ModeLooksStore(private val context: Context) {
         return albumDir(modeId).listFiles()?.filter { it.extension == "jpg" }?.sortedBy { it.name }?.map { Uri.fromFile(it) }.orEmpty()
     }
 
-    /** Decodes one album photo at roughly screen size. Off the main thread. */
-    fun loadUri(uri: Uri, maxPx: Int): Bitmap? = runCatching {
-        val resolver = context.contentResolver
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxPx) sample *= 2
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
-    }.getOrNull()
-
-    private fun copyScaled(uri: Uri, resolver: ContentResolver, file: File): Boolean = runCatching {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        val longest = maxOf(bounds.outWidth, bounds.outHeight)
-        if (longest <= 0) return@runCatching false
-        var sample = 1
-        while (longest / (sample * 2) >= 2000) sample *= 2
-        val bitmap = resolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-        } ?: return@runCatching false
-        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
-        bitmap.recycle()
-        true
-    }.getOrDefault(false)
+    private fun copyScaled(uri: Uri, file: File): Boolean = screenSize.let { (w, h) -> photos.copy(uri, file, w, h) }
 
     private fun bumpPhoto() {
         val next = _photoVersion.value + 1

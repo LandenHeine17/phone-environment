@@ -103,6 +103,8 @@ data class EnvSettings(
     val voiceShake: Boolean = true,
     /** 0 = low (shake harder), 1 = medium, 2 = high ([dev.landen.env.voice.ShakeDetector.Sensitivity]). */
     val voiceShakeSensitivity: Int = 1,
+    /** How the calendar in Plans was last looked at: Day, Week, Month or List ([dev.landen.env.cards.CalendarView]). */
+    val calendarView: String = "Week",
 )
 
 class SettingsStore(context: Context) {
@@ -159,6 +161,7 @@ class SettingsStore(context: Context) {
         voiceTwistSensitivity = prefs.getInt("voice_twist_sensitivity", 1).coerceIn(0, 2),
         voiceShake = prefs.getBoolean("voice_shake", true),
         voiceShakeSensitivity = prefs.getInt("voice_shake_sensitivity", 1).coerceIn(0, 2),
+        calendarView = prefs.getString("calendar_view", "Week")!!,
     )
 
     fun update(block: (EnvSettings) -> EnvSettings) {
@@ -228,6 +231,7 @@ class SettingsStore(context: Context) {
             putInt("voice_twist_sensitivity", s.voiceTwistSensitivity)
             putBoolean("voice_shake", s.voiceShake)
             putInt("voice_shake_sensitivity", s.voiceShakeSensitivity)
+            putString("calendar_view", s.calendarView)
         }
     }
 }

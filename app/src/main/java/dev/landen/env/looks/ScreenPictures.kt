@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.toArgb
@@ -113,7 +114,7 @@ fun rememberScreenPicture(looks: ModeLooksStore, screen: PictureScreen): ScreenP
     val look = all[source] ?: ModeLook()
     val extra = all[ModeLooksStore.OTHERS]?.dim ?: 0f
     if (look.showsPicture) {
-        val p = rememberPicture(looks, source, look) ?: return null
+        val p = rememberPicture(looks, source) ?: return null
         return remember(p, extra) { ScreenPicture(p.image, PictureShade.of(p.brightness, extra)) }
     }
     if (screen.overApps) return null
@@ -147,19 +148,23 @@ fun WithPicture(picture: ScreenPicture?, content: @Composable () -> Unit) {
 fun Modifier.picture(p: ScreenPicture?): Modifier = if (p == null) this else drawBehind { drawPicture(p) }
 
 fun DrawScope.drawPicture(p: ScreenPicture) {
-    p.image?.let { img ->
-        // Fills the space, cut off evenly at the sides or at the top and bottom.
-        val scale = maxOf(size.width / img.width, size.height / img.height)
-        val w = (size.width / scale).roundToInt().coerceIn(1, img.width)
-        val h = (size.height / scale).roundToInt().coerceIn(1, img.height)
-        drawImage(
-            img,
-            srcOffset = IntOffset((img.width - w) / 2, (img.height - h) / 2),
-            srcSize = IntSize(w, h),
-            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
-        )
-    }
+    p.image?.let { drawFilling(it) }
     drawRect(Color.Black.copy(alpha = p.shade))
+}
+
+/** Fills the space with [img], cut off evenly at the sides or at the top and bottom. */
+internal fun DrawScope.drawFilling(img: ImageBitmap, alpha: Float = 1f, filter: ColorFilter? = null) {
+    val scale = maxOf(size.width / img.width, size.height / img.height)
+    val w = (size.width / scale).roundToInt().coerceIn(1, img.width)
+    val h = (size.height / scale).roundToInt().coerceIn(1, img.height)
+    drawImage(
+        img,
+        srcOffset = IntOffset((img.width - w) / 2, (img.height - h) / 2),
+        srcSize = IntSize(w, h),
+        dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+        alpha = alpha,
+        colorFilter = filter,
+    )
 }
 
 /** Cuts through everything drawn so far, down to the wallpaper behind the window. For a sheet on top of the rooms. */

@@ -39,10 +39,10 @@ object CalendarDays {
     fun startedEarlier(e: CalendarEvent, now: Long, zone: ZoneId): Boolean =
         firstDay(e, zone) < Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
 
-    private fun firstDay(e: CalendarEvent, zone: ZoneId): LocalDate =
+    internal fun firstDay(e: CalendarEvent, zone: ZoneId): LocalDate =
         if (e.allDay) NowCardLogic.allDayDate(e) else Instant.ofEpochMilli(e.begin).atZone(zone).toLocalDate()
 
     /** All-day events run from midnight to midnight UTC, whatever zone the phone is in. */
-    private fun lastDay(e: CalendarEvent): LocalDate =
+    internal fun lastDay(e: CalendarEvent): LocalDate =
         Instant.ofEpochMilli(maxOf(e.end - 1, e.begin)).atZone(ZoneOffset.UTC).toLocalDate()
 }

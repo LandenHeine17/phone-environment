@@ -86,7 +86,7 @@ plans=$(texts)
 has "Plans is left of Home, on To-do" "Add a to-do" "$plans"
 has "with a switch to the calendar" 'text="Calendar"' "$plans"
 tap Calendar; shot 44-plans-calendar
-has "the switch shows the calendar" "from Google Calendar" "$(texts)"
+has "the switch shows the calendar" 'text="Month"' "$(texts)"
 S input keyevent KEYCODE_BACK; sleep 3
 has "Back goes Home from there" "Search apps" "$(texts)"
 to_notes() { home; sleep 2; S input swipe $((W * 25 / 100)) $((H * 75 / 100)) $((W * 85 / 100)) $((H * 30 / 100)) 250; sleep 4; }

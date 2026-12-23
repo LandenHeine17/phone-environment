@@ -28,7 +28,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -65,8 +64,7 @@ internal fun BackgroundPage(c: AppContainer, nav: SettingsNav) {
     val looks by c.looks.looks.collectAsStateWithLifecycle()
     val screens by c.looks.screens.collectAsStateWithLifecycle()
     val look = looks[ModeLooksStore.BACKGROUND] ?: ModeLook()
-    var next by remember { mutableIntStateOf(0) }
-    val picture = rememberHomePhoto(c.looks, look, visits = next)
+    val picture = rememberHomePhoto(c.looks)
     fun set(block: (ModeLook) -> ModeLook) = c.looks.setBackground(block(c.looks.background))
 
     Page(SettingsPage.Background.title, nav::back, subtitle = "Behind Home, the same in every mode") {
@@ -78,7 +76,7 @@ internal fun BackgroundPage(c: AppContainer, nav: SettingsNav) {
                 }
             }
         }
-        PictureChoices(c, ModeLooksStore.BACKGROUND, look, onNext = { next++ }) { set(it) }
+        PictureChoices(c, ModeLooksStore.BACKGROUND, look, onNext = { c.looks.shown.next() }) { set(it) }
         RowGroup(Modifier.padding(top = 16.dp)) {
             SettingRow(SettingsPage.OtherScreens.title, subtitle = otherScreensLine(screens), icon = EnvIcons.Picture, onClick = { nav.open(SettingsPage.OtherScreens) })
         }
@@ -131,7 +129,7 @@ internal fun PictureChoices(c: AppContainer, id: Long, look: ModeLook, onNext: (
         problem = null
         working = true
         scope.launch {
-            val ok = if (asAlbum) c.looks.saveAlbumPhotos(id, uris, resolver) > 0 else c.looks.savePhoto(id, uris.first(), resolver)
+            val ok = if (asAlbum) c.looks.saveAlbumPhotos(id, uris, resolver) > 0 else c.looks.savePhoto(id, uris.first())
             working = false
             if (ok) set { it.copy(backdrop = if (asAlbum) Backdrop.Album else Backdrop.Photo) }
             else problem = "Couldn't use ${if (uris.size == 1) "that picture" else "those photos"}. Try another."
@@ -193,6 +191,7 @@ internal fun PictureChoices(c: AppContainer, id: Long, look: ModeLook, onNext: (
                 Button(onClick = ::pickAlbum) { Text("Pick photos") }
                 OutlinedButton(onClick = { runCatching { folder.launch(null) } }) { Text("Use a folder") }
             }
+            Small("Each photo is cut around the faces in it. Your phone finds them itself, once per photo.")
             Small("Pick up to ${ModeLooksStore.MAX_ALBUM} photos, or a folder so new photos in it join by themselves. In Samsung Gallery each album is a folder, like DCIM/Camera.")
         }
     }

@@ -16,6 +16,8 @@ data class CalendarEvent(
     val calendarId: Long,
     val calendarName: String?,
     val location: String?,
+    /** Its color in the calendar (0xAARRGGBB), if it has one. */
+    val color: Int? = null,
 )
 
 /** What the Now card shows. Priorities are a starting point (your call). */

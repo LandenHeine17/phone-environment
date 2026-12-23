@@ -86,7 +86,7 @@ class ScreenPicturesTest {
 
     @Test
     fun aPhotoIsReadOnceAndItsBrightnessKnown() {
-        val looks = ModeLooksStore(app)
+        val looks = ModeLooksStore(app, NoFaces)
         fun save(id: Long, color: Int) = looks.photoFile(id).let { f ->
             f.parentFile!!.mkdirs()
             f.outputStream().use { Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -97,7 +97,7 @@ class ScreenPicturesTest {
         assertEquals("cut down to what covers the screen", 100, white.image.height)
         val black = looks.loadPicture(save(PictureScreen.Feed.id, android.graphics.Color.BLACK), 100, 100)!!
         assertTrue(black.brightness < 0.02f)
-        assertNotNull(looks.readyPicture(Uri.fromFile(looks.photoFile(PictureScreen.Notes.id))))
+        assertNotNull(looks.readyPicture(Uri.fromFile(looks.photoFile(PictureScreen.Notes.id)), 100, 100))
         assertNull(looks.loadPicture(Uri.fromFile(looks.photoFile(-99)), 100, 100))
     }
 
@@ -116,4 +116,9 @@ class ScreenPicturesTest {
         on.value = true
         rule.onNodeWithText("count 1").assertExists()
     }
+}
+
+/** Finds nothing, for tests that aren't about faces. */
+private object NoFaces : FaceFinder {
+    override fun find(picture: Bitmap): List<FoundFace> = emptyList()
 }

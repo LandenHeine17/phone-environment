@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -102,6 +103,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -211,6 +213,13 @@ class MainActivity : ComponentActivity() {
         val target = screen.room
         LaunchedEffect(target) { if (target != null && target != camera.settled) camera.flyTo(target) }
         LaunchedEffect(flyHome) { if (flyHome > 0) camera.flyTo(Room.Home) }
+        // An album set to "each visit" moves on once you're there, not while Home is still floating in.
+        LaunchedEffect(arrivals) {
+            if (arrivals > 0) {
+                snapshotFlow { camera.moving }.first { !it }
+                container.looks.shown.next()
+            }
+        }
         RoomBack(camera)
         // Rooms that show your phone's wallpaper get a window onto it, like Home.
         val screens by container.looks.screens.collectAsStateWithLifecycle()
@@ -329,7 +338,7 @@ class MainActivity : ComponentActivity() {
             mode = active,
             onOpenModePicker = { modePickerOpen = true },
             look = look,
-            photo = rememberHomePhoto(container.looks, look, visits = arrivals),
+            photo = rememberHomePhoto(container.looks),
             arrivals = arrivals,
             reviewCount = reviewCount,
             onOpenReview = { screen = Screen.Review },

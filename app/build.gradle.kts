@@ -129,6 +129,8 @@ dependencies {
     implementation(libs.play.services.auth)
     // M13: the on-phone model (Gemma 3 1B, imported in Setup). Runs only in the :extract process.
     implementation(libs.litertlm.android)
+    // Finds faces in background photos, on the phone, with its model in the APK (about 7 MB).
+    implementation(libs.mlkit.face.detection)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

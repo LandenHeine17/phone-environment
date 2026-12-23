@@ -8,7 +8,9 @@ import android.content.Intent;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 
 /** am start-foreground-service -n PKG/dev.landen.pretend.Pretend --es do service --es title T --es text X */
 public class Pretend extends Service {
@@ -61,7 +63,8 @@ public class Pretend extends Service {
             session.setActive(true);
         }
         song(title, artist);
-        state(playing);
+        // Real players open first and start playing a moment later, and Android only announces the opening.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> state(playing), 1000);
         startForeground(1, b.setOngoing(true).setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken())).build());
     }
 

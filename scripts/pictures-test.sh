@@ -70,6 +70,7 @@ measure() { # name
   mv "$OUT/trace.txt" "trace-$1.txt"
 }
 trips_home() { S input swipe $((W * 25 / 100)) $((H / 2)) $((W * 85 / 100)) $((H / 2)) 250; sleep 2; S input keyevent KEYCODE_HOME; sleep 6; }
+known() { S cat $D/shared_prefs/photo_faces.xml | grep -c album-0; }
 plain() {
   S am force-stop $P; sleep 1
   put mode_looks '<string name="look_0">Tinted|0.30|false|false|15</string>'
@@ -78,8 +79,11 @@ plain() {
 round() { # old or new
   plain; measure "$1-wallpaper"
   album big 15; measure "$1-album-15min"; shot "$1-album"
-  album big 0; measure "$1-album-each-visit"; shot "$1-visit-1"
-  trips_home; shot "$1-visit-2"
+  album big 0; measure "$1-album-each-visit"
+  # A photo is looked at before it's first shown, which is slow here, so let that finish.
+  [ "$1" = new ] && for _ in $(seq 40); do [ "$(known)" -ge 10 ] && break; sleep 3; done
+  [ "$1" = new ] && say "photos looked at: $(known)"
+  shot "$1-visit-1"; trips_home; shot "$1-visit-2"
 }
 faces() { # old or new
   for one in left turned group lost; do

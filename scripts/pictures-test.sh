@@ -74,7 +74,7 @@ round() { # old or new
   album big 0; measure "$1-album-each-visit"
 }
 faces() { # old or new
-  for one in left turned group; do
+  for one in left turned group lost; do
     album "$one" 15; home; sleep 6; shot "$1-face-$one"
   done
 }

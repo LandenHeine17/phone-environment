@@ -40,10 +40,12 @@ class CalendarSource(private val context: Context) {
     }
 
     /** Events from 12 hours ago to [days] days ahead. Empty [calendarIds] = all visible calendars. */
-    fun upcoming(calendarIds: Set<Long>, now: Long = System.currentTimeMillis(), days: Int = 4): List<CalendarEvent> {
+    fun upcoming(calendarIds: Set<Long>, now: Long = System.currentTimeMillis(), days: Int = 4): List<CalendarEvent> =
+        between(calendarIds, now - 12 * HOUR, now + days * 24 * HOUR)
+
+    /** Everything that touches the time from [begin] to [end], repeats written out. Empty [calendarIds] = all visible calendars. */
+    fun between(calendarIds: Set<Long>, begin: Long, end: Long): List<CalendarEvent> {
         if (!hasPermission()) return emptyList()
-        val begin = now - 12 * HOUR
-        val end = now + days * 24 * HOUR
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
             ContentUris.appendId(it, begin)
             ContentUris.appendId(it, end)
@@ -66,6 +68,7 @@ class CalendarSource(private val context: Context) {
                     CalendarContract.Instances.CALENDAR_ID,
                     CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
                     CalendarContract.Instances.EVENT_LOCATION,
+                    CalendarContract.Instances.DISPLAY_COLOR,
                 ),
                 selection,
                 null,
@@ -81,6 +84,7 @@ class CalendarSource(private val context: Context) {
                         calendarId = c.getLong(5),
                         calendarName = c.getString(6),
                         location = c.getString(7)?.takeIf { it.isNotBlank() },
+                        color = if (c.isNull(8)) null else c.getInt(8) or (0xFF shl 24),
                     )
                 }
             }

@@ -228,6 +228,22 @@
                 tools:node="remove" />
         </provider>
 
+        <!-- Finding faces (ML Kit) starts when an album needs it, not at app start. And what it would report
+             to Google about how it's used stays here: without these it has no way to send anything. -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider"
+            tools:node="remove" />
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
+        <service
+            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
+            tools:node="remove" />
+        <receiver
+            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"
+            tools:node="remove" />
+
         <!-- M13: the on-phone model, in its own process so it never pushes Home out of memory. Not exported. -->
         <service
             android:name=".ideas.model.ExtractService"

@@ -1,0 +1,61 @@
+package dev.landen.env.looks
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.util.Log
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.common.MlKit
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetector
+import com.google.mlkit.vision.face.FaceDetectorOptions
+import java.util.concurrent.TimeUnit
+
+/** Finds faces in a picture, only to know where they are. */
+interface FaceFinder {
+    /** The faces, or null if it couldn't look (try again another time). Off the main thread. */
+    fun find(picture: Bitmap): List<FaceBox>?
+
+    /** Nothing more to look at for now: give the memory back. */
+    fun rest() = Unit
+}
+
+/**
+ * Google's ML Kit with its model inside the app: it runs on the phone and needs no connection. It knows
+ * that there's a face, not whose. The manifest takes out the part that would report usage to Google.
+ */
+class MlKitFaceFinder(private val context: Context) : FaceFinder {
+    private var detector: FaceDetector? = null
+
+    @Synchronized
+    override fun find(picture: Bitmap): List<FaceBox>? = try {
+        val d = detector ?: start().also { detector = it }
+        Tasks.await(d.process(InputImage.fromBitmap(picture, 0)), 30, TimeUnit.SECONDS).map { f ->
+            val b = f.boundingBox
+            FaceBox(b.left.toFloat() / picture.width, b.top.toFloat() / picture.height, b.right.toFloat() / picture.width, b.bottom.toFloat() / picture.height)
+        }
+    } catch (e: InterruptedException) {
+        Thread.currentThread().interrupt()
+        null
+    } catch (e: Throwable) { // no native library for this processor counts too
+        Log.w("EnvFaces", "couldn't look: ${e.javaClass.simpleName}")
+        null
+    }
+
+    private fun start(): FaceDetector {
+        // Not at app start (see the manifest), so Home opens as fast as before.
+        runCatching { MlKit.initialize(context) }
+        return FaceDetection.getClient(
+            FaceDetectorOptions.Builder()
+                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+                .setMinFaceSize(0.05f)
+                .build(),
+        )
+    }
+
+    @Synchronized
+    override fun rest() {
+        runCatching { detector?.close() }
+        detector = null
+    }
+}

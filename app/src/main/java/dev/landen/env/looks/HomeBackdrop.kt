@@ -4,26 +4,26 @@ import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 
 /**
@@ -35,34 +35,39 @@ import androidx.compose.ui.platform.LocalContext
  */
 @Composable
 fun HomeBackdrop(look: ModeLook, photo: ImageBitmap?, modifier: Modifier = Modifier) {
-    val light = rememberWallpaperIsLight(usingPhoto = look.showsPicture && photo != null)
-    val dim by animateFloatAsState(look.dim.coerceIn(0f, 0.85f), tween(600), label = "dim")
-    val edge by animateFloatAsState(if (light) 0.55f else 0.35f, tween(600), label = "edge")
-    Box(modifier.fillMaxSize()) {
-        if (look.showsPicture && photo != null) {
-            // An album's next photo fades in over the last one.
-            androidx.compose.animation.Crossfade(targetState = photo, animationSpec = tween(1200), label = "photo") { p ->
-                Image(
-                    bitmap = p,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    colorFilter = if (look.grayscale) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim * 0.55f)))
-        Box(
-            Modifier.fillMaxSize().background(
+    val picture = photo.takeIf { look.showsPicture }
+    val light = rememberWallpaperIsLight(usingPhoto = picture != null)
+    val dim = animateFloatAsState(look.dim.coerceIn(0f, 0.85f), tween(600), label = "dim")
+    val edge = animateFloatAsState(if (light) 0.55f else 0.35f, tween(600), label = "edge")
+    // An album's next photo fades in over the last one.
+    var last by remember { mutableStateOf<ImageBitmap?>(null) }
+    var now by remember { mutableStateOf(picture) }
+    val fade = remember { Animatable(1f) }
+    LaunchedEffect(picture) {
+        if (picture === now) return@LaunchedEffect
+        last = now
+        fade.snapTo(0f)
+        now = picture
+        if (picture != null) fade.animateTo(1f, tween(1200)) else fade.snapTo(1f)
+        last = null
+    }
+    val gray = remember(look.grayscale) { if (look.grayscale) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null }
+    // All of it in one go, and only drawn again, never laid out again, while it changes.
+    Spacer(
+        modifier.fillMaxSize().drawBehind {
+            last?.let { drawFilling(it, filter = gray) }
+            now?.let { drawFilling(it, alpha = fade.value, filter = gray) }
+            if (dim.value > 0f) drawRect(Color.Black.copy(alpha = dim.value * 0.55f))
+            drawRect(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = edge),
+                    0f to Color.Black.copy(alpha = edge.value),
                     0.3f to Color.Transparent,
                     0.62f to Color.Transparent,
-                    1f to Color.Black.copy(alpha = edge + 0.1f),
+                    1f to Color.Black.copy(alpha = edge.value + 0.1f),
                 ),
-            ),
-        )
-    }
+            )
+        },
+    )
 }
 
 /**

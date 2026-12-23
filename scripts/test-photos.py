@@ -28,12 +28,13 @@ def put(img, cx, cy, size):
     return img
 
 
-def save(img, folder, name, sideways=False):
+def save(img, folder, name, sideways=False, note=True):
     os.makedirs(f"{out}/{folder}", exist_ok=True)
     exif = Image.Exif()
     if sideways:  # held upright: the sensor's picture lies on its side, and 6 says to turn it a quarter to the right
         img = img.transpose(Image.ROTATE_90)
-        exif[0x0112] = 6
+        if note:  # without it: a copy made by build 106 or before
+            exif[0x0112] = 6
     img.save(f"{out}/{folder}/{name}.jpg", quality=93, exif=exif)
 
 
@@ -42,6 +43,7 @@ for i in range(10):
     save(scene(W, H, color), "big", f"{i:03d}")
 save(put(scene(W, H, (90, 140, 200)), 0.14, 0.45, 700), "left", "000")
 save(put(scene(H, W, (90, 170, 110)), 0.30, 0.25, 800), "turned", "000", sideways=True)
+save(put(scene(H, W, (190, 120, 150)), 0.30, 0.25, 800), "lost", "000", sideways=True, note=False)
 g = scene(W, H, (200, 150, 90))
 for cx in (0.12, 0.72, 0.88):
     put(g, cx, 0.42, 520)

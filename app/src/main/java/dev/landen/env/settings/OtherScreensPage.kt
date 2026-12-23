@@ -57,7 +57,7 @@ internal fun OtherScreensPage(c: AppContainer, onBack: () -> Unit) {
         if (uri == null || screen == null) return@rememberLauncherForActivityResult
         problem = null
         scope.launch {
-            if (c.looks.savePhoto(screen.id, uri, resolver)) {
+            if (c.looks.savePhoto(screen.id, uri)) {
                 c.looks.set(screen.id, ModeLook(Backdrop.Photo))
                 set(c.looks.screens.value.with(screen, PicturePick.Own))
             } else problem = "Couldn't use that picture. Try another."

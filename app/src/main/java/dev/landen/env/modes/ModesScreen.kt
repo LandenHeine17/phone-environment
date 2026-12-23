@@ -45,7 +45,7 @@ fun ModesScreen(container: AppContainer, onBack: () -> Unit, onEdit: (Long?) -> 
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             item {
                 Text(
-                    "Modes change your pinned apps, Home cards and which Feed sections show. The highest priority mode with a matching rule wins; Free is the fallback. Tap one to edit its rules.",
+                    "Modes change your pinned apps, Home cards and which Feed sections show. The highest priority mode with a matching rule wins; Normal is on when none do. Tap one to edit its rules.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 if (dbDown) Text("Modes can't load right now (storage problem). Home still works.", color = MaterialTheme.colorScheme.error)

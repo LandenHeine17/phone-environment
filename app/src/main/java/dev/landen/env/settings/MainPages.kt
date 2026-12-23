@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
@@ -45,6 +46,8 @@ import dev.landen.env.core.ui.Tone
 import dev.landen.env.core.ui.rememberPermissionAsk
 import dev.landen.env.handle.FeedTile
 import dev.landen.env.ideas.model.ModelStore
+import dev.landen.env.looks.Backdrop
+import dev.landen.env.looks.ModeLooksStore
 import dev.landen.env.plane.RoomLayout
 import dev.landen.env.update.UpdateState
 import dev.landen.env.update.settingsText
@@ -78,7 +81,7 @@ internal fun MainPage(c: AppContainer, nav: SettingsNav) {
             }
         }
         RowGroup(Modifier.padding(top = 8.dp)) {
-            SettingRow(SettingsPage.Home.title, subtitle = "Modes (${active.mode.name} now), weather, rooms, look", icon = Icons.Filled.Home, onClick = { nav.open(SettingsPage.Home) })
+            SettingRow(SettingsPage.Home.title, subtitle = "Background, modes (${active.mode.name} now), weather, rooms", icon = Icons.Filled.Home, onClick = { nav.open(SettingsPage.Home) })
             GroupDivider()
             SettingRow(SettingsPage.Feed.title, subtitle = "What shows, and pulling it down anywhere", icon = Icons.Filled.Notifications, onClick = { nav.open(SettingsPage.Feed) })
             GroupDivider()
@@ -98,12 +101,24 @@ internal fun HomePage(c: AppContainer, nav: SettingsNav) {
     val settings by c.settings.state.collectAsStateWithLifecycle()
     val active by c.modes.active.collectAsStateWithLifecycle()
     val allowed by c.systemLook.allowed.collectAsStateWithLifecycle()
+    val looks by c.looks.looks.collectAsStateWithLifecycle()
     val rooms = RoomLayout.decode(settings.roomLayout).rooms.size
     Page(SettingsPage.Home.title, nav::back) {
         RowGroup(Modifier.padding(top = 8.dp)) {
-            SettingRow("Modes", subtitle = "${active.mode.name} is on. Pins, cards and look for each, and when it turns on", icon = EnvIcons.Palette, onClick = { nav.open(SettingsPage.Modes) })
+            SettingRow(
+                "Background",
+                subtitle = when (looks[ModeLooksStore.BACKGROUND]?.backdrop) {
+                    Backdrop.Photo -> "Your photo"
+                    Backdrop.Album -> "Photos from your album, taking turns"
+                    else -> "Your wallpaper. Pick a photo or an album"
+                },
+                icon = Icons.Filled.Star,
+                onClick = { nav.open(SettingsPage.Background) },
+            )
             GroupDivider()
-            SettingRow("Weather", subtitle = settings.weatherCity ?: if (c.weather.hasLocationPermission()) "Where you are" else "Not set up", icon = Icons.Filled.Star, onClick = { nav.open(SettingsPage.Weather) })
+            SettingRow("Modes", subtitle = "${active.mode.name} is on. Pins and cards for each, and when it turns on", icon = EnvIcons.Palette, onClick = { nav.open(SettingsPage.Modes) })
+            GroupDivider()
+            SettingRow("Weather", subtitle = settings.weatherCity ?: if (c.weather.hasLocationPermission()) "Where you are" else "Not set up", icon = Icons.Filled.LocationOn, onClick = { nav.open(SettingsPage.Weather) })
             GroupDivider()
             SettingRow("Rooms", subtitle = "$rooms on your map. Add Calendar, Notes, Music, Weather or Apps", icon = Icons.Filled.Home, onClick = { nav.open(SettingsPage.Rooms) })
             GroupDivider()

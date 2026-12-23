@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.landen.env.core.AppContainer
+import dev.landen.env.looks.ModeLooksStore
 import dev.landen.env.core.SubScreen
 import dev.landen.env.data.TodoEntity
 import dev.landen.env.todo.TodoRepository
@@ -114,7 +115,7 @@ private suspend fun export(context: Context, c: AppContainer, uri: Uri): Pair<In
         BackupTodo(it.title, it.dueAt, it.hasTime, it.status == TodoRepository.STATUS_DONE, it.createdAt, it.doneAt)
     }
     val text = BackupFormat.encode(
-        Backup(modes, rules, todos, c.feedback.entries.value, c.settings.current.learnedRules, c.settings.current.roomLayout.ifBlank { null }, c.notes.text.value, c.settings.current.appGrid.ifBlank { null }, c.looks.looks.value),
+        Backup(modes, rules, todos, c.feedback.entries.value, c.settings.current.learnedRules, c.settings.current.roomLayout.ifBlank { null }, c.notes.text.value, c.settings.current.appGrid.ifBlank { null }, c.looks.looks.value - ModeLooksStore.BACKGROUND, c.looks.background),
         System.currentTimeMillis(),
     )
     withContext(Dispatchers.IO) {

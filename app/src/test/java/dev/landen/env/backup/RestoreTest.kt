@@ -37,8 +37,6 @@ class RestoreTest {
     private fun mode(id: Long, name: String, default: Boolean = false) =
         Mode(id, name, 0xFF8AB4F8, if (default) 0 else 30, null, emptySet(), Section.entries.toSet(), HomeCard.DEFAULT_ORDER, default)
 
-    private fun picture(id: Long) = looks.photoFile(id).apply { parentFile!!.mkdirs(); writeText("jpg $id") }
-
     @Test
     fun looksInTheBackupFollowTheirModes() = runBlocking {
         modes.ensureSeeded()
@@ -56,28 +54,29 @@ class RestoreTest {
     }
 
     @Test
-    fun anOldBackupKeepsTheLookAndPhotoOfAModeWithTheSameName() = runBlocking {
+    fun anOldBackupKeepsHowAModeWithTheSameNameChangesThePhone() = runBlocking {
         modes.ensureSeeded()
-        val klass = modes.modes().first { it.name == "Class" }
-        val build = modes.modes().first { it.name == "Build" }
-        looks.set(klass.id, ModeLook(Backdrop.Photo, 0.2f))
-        picture(klass.id)
-        picture(build.id)
-
-        val b = Backup(listOf(mode(1, "Free", default = true), mode(2, "class")), emptyList(), emptyList())
+        val wind = modes.modes().first { it.name == "Wind-down" }
+        looks.set(wind.id, ModeLook(grayscale = true))
+        looks.setBackground(ModeLook(Backdrop.Gradient, 0.2f))
+        val b = Backup(listOf(mode(1, "Free", default = true), mode(2, "wind-down"), mode(3, "Class")), emptyList(), emptyList())
         Restore.storage(db, modes, looks, b, app.contentResolver)
-        val restored = modes.modes().first { it.name == "class" }
-        assertEquals(ModeLook(Backdrop.Photo, 0.2f), looks.get(restored.id))
-        assertEquals("jpg ${klass.id}", looks.photoFile(restored.id).readText())
-        assertFalse("a mode that's gone leaves nothing behind", looks.photoFile(build.id).exists())
+        assertEquals("an old backup brings its own modes back", setOf("Free", "wind-down", "Class"), modes.modes().map { it.name }.toSet())
+        assertTrue(looks.get(modes.modes().first { it.name == "wind-down" }.id).grayscale)
+        assertEquals("it says nothing about the background", ModeLook(Backdrop.Gradient, 0.2f), looks.background)
     }
 
     @Test
-    fun aPhotoLookWithoutItsPhotoFallsBack() = runBlocking {
+    fun theBackgroundComesBackAndAPhotoThatIsNotHereFallsBack() = runBlocking {
         modes.ensureSeeded()
-        val b = Backup(listOf(mode(1, "Free", default = true), mode(2, "Beach")), emptyList(), emptyList(), looks = mapOf(2L to ModeLook(Backdrop.Photo, 0.4f)))
-        Restore.storage(db, modes, looks, b, app.contentResolver)
-        assertEquals(ModeLook(Backdrop.Tinted, 0.4f), looks.get(modes.modes().first { it.name == "Beach" }.id))
+        val main = listOf(mode(1, "Normal", default = true))
+        Restore.storage(db, modes, looks, Backup(main, emptyList(), emptyList(), background = ModeLook(Backdrop.Gradient, 0.5f)), app.contentResolver)
+        assertEquals(ModeLook(Backdrop.Gradient, 0.5f), looks.background)
+        Restore.storage(db, modes, looks, Backup(main, emptyList(), emptyList(), background = ModeLook(Backdrop.Photo, 0.4f)), app.contentResolver)
+        assertEquals(ModeLook(Backdrop.Tinted, 0.4f), looks.background)
+        val text = BackupFormat.encode(Backup(main, emptyList(), emptyList(), background = ModeLook(Backdrop.Album, 0.4f, albumEvery = 60)), 5L)
+        assertEquals(ModeLook(Backdrop.Album, 0.4f, albumEvery = 60), BackupFormat.decode(text).background)
+        assertEquals(null, BackupFormat.decode(org.json.JSONObject(text).put("version", 6).apply { remove("background") }.toString()).background)
     }
 
     @Test

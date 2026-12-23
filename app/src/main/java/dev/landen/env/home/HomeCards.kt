@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.landen.env.R
+import dev.landen.env.cards.CalendarDays
 import dev.landen.env.cards.CalendarEvent
 import dev.landen.env.cards.GoogleCalendar
 import dev.landen.env.cards.MusicController
@@ -103,12 +104,14 @@ fun HomeCards(
     onAllowCalendar: () -> Unit,
     order: List<HomeCard> = HomeCard.DEFAULT_ORDER,
     onOpenTodo: () -> Unit = {},
+    askForCity: Boolean = false,
 ) {
     val context = LocalContext.current
     val settings by container.settings.state.collectAsStateWithLifecycle()
     val weather by container.weather.weather.collectAsStateWithLifecycle()
     val music by container.music.state.collectAsStateWithLifecycle()
     var now by remember { mutableStateOf<NowCard?>(null) }
+    var today by remember { mutableStateOf<List<CalendarDays.Line>?>(null) }
     var hasCalendar by remember { mutableStateOf(true) }
 
     val timeFormat = remember { DateFormat.getTimeFormat(context) }
@@ -118,12 +121,16 @@ fun HomeCards(
                 runCatching {
                     val has = container.calendar.hasPermission()
                     val events = if (has) container.calendar.upcoming(settings.calendarIds) else emptyList()
-                    has to NowCardLogic.pick(events, System.currentTimeMillis(), ZoneId.systemDefault()) { timeFormat.format(Date(it)) }
+                    val at = System.currentTimeMillis()
+                    val zone = ZoneId.systemDefault()
+                    val time = { t: Long -> timeFormat.format(Date(t)) }
+                    Triple(has, NowCardLogic.pick(events, at, zone, time), CalendarDays.today(events, at, zone, time))
                 }.getOrNull()
             }
             if (result != null) {
                 hasCalendar = result.first
                 now = result.second
+                today = result.third
             }
             delay(30_000)
         }
@@ -134,17 +141,27 @@ fun HomeCards(
         order.forEachIndexed { i, card ->
             val gap = if (i == 0) 0.dp else 12.dp
             when (card) {
-                HomeCard.Weather -> weather?.let {
-                    Spacer(Modifier.height(gap))
-                    WeatherLine(it, onClick = onOpenWeather)
+                HomeCard.Weather -> {
+                    val w = weather
+                    if (w != null) {
+                        Spacer(Modifier.height(gap))
+                        WeatherLine(w, onClick = onOpenWeather)
+                    } else if (askForCity && settings.weatherLat == null) {
+                        Spacer(Modifier.height(gap))
+                        CardShell(onClick = onOpenWeather) { CardHint("Pick your city to see the weather here.") }
+                    }
+                }
+                HomeCard.Today -> {
+                    val lines = today
+                    if (!hasCalendar || lines != null) Spacer(Modifier.height(gap))
+                    if (!hasCalendar) CardShell(onClick = onAllowCalendar) { CardHint(ASK_CALENDAR) }
+                    else if (lines != null) TodayCard(lines) { event -> if (event != null) GoogleCalendar.open(context, event) else GoogleCalendar.openDay(context) }
                 }
                 HomeCard.Now -> when {
                     now != null -> { Spacer(Modifier.height(gap)); NowCardView(now!!) { event -> if (event != null) GoogleCalendar.open(context, event) else GoogleCalendar.openDay(context) } }
                     !hasCalendar -> {
                         Spacer(Modifier.height(gap))
-                        CardShell(onClick = onAllowCalendar) {
-                            Text("Allow calendar access to see what's next on your Google Calendar.", color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp)
-                        }
+                        CardShell(onClick = onAllowCalendar) { CardHint(ASK_CALENDAR) }
                     }
                 }
                 HomeCard.Todo -> TodoCard(container, gap, onOpenTodo)
@@ -156,6 +173,31 @@ fun HomeCards(
         }
     }
 }
+
+private const val ASK_CALENDAR = "Allow calendar access to see what's next on your Google Calendar."
+
+@Composable
+private fun CardHint(text: String) = Text(text, color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp)
+
+/** The rest of today, a line per event. Tap a line for that event, or anywhere else for the day. */
+@Composable
+private fun TodayCard(lines: List<CalendarDays.Line>, onOpen: (CalendarEvent?) -> Unit) {
+    CardShell(onClick = { onOpen(null) }) {
+        Column {
+            Text("TODAY", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            if (lines.isEmpty()) Text("Nothing on your calendar.", color = Color.White, fontSize = 17.sp, modifier = Modifier.padding(top = 4.dp))
+            lines.take(TODAY_LINES).forEach { l ->
+                Row(Modifier.fillMaxWidth().clickable { onOpen(l.event) }.padding(vertical = 5.dp)) {
+                    Text(l.time, color = Color.White.copy(alpha = 0.7f), fontSize = 15.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(120.dp))
+                    Text(l.title, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                }
+            }
+            if (lines.size > TODAY_LINES) Text("and ${lines.size - TODAY_LINES} more", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+        }
+    }
+}
+
+private const val TODAY_LINES = 5
 
 /** Next 3 active to-dos and how many suggestions are waiting. Hidden when there's nothing. */
 @Composable

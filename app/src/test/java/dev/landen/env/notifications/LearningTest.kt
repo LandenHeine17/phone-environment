@@ -157,10 +157,9 @@ class LearningTest {
         assertEquals(1, BackupFormat.decode(v1).modes.size)
     }
 
-    // --- Class mode (Dec 18: let everything through) ---
+    // --- Only Wind-down holds anything back ---
 
-    @Test fun classStarterShowsEverySection() {
-        val klass = StarterModes.all().first { it.name == "Class" }
-        assertEquals(Section.entries.toSet(), klass.breakthrough)
+    @Test fun normalAndMorningShowEverySection() {
+        StarterModes.all().filter { it.name != StarterModes.WIND_DOWN }.forEach { assertEquals(it.name, Section.entries.toSet(), it.breakthrough) }
     }
 }

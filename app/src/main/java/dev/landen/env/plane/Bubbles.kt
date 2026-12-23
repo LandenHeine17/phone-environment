@@ -43,10 +43,14 @@ object Bubbles {
     /** How small the bubbles get in the zoomed-out view at most (a 3 × 3 map fits at about this). */
     const val OVERVIEW_ZOOM = 0.27f
 
+    /** How much of the screen's height the zoomed-out map may take, and how far it sits above the middle: the hint and button go below it. */
+    const val OVERVIEW_HEIGHT = 0.76f
+    const val OVERVIEW_UP = 0.05f
+
     /** The zoomed-out view fits [cols] × [rows] spots on screen, leaving room for the names. */
     fun overviewZoom(cols: Int, rows: Int): Float {
         val w = 0.94f / ((cols - 1) * GAP + 1f)
-        val h = 0.80f / ((rows - 1) * GAP + 1f)
+        val h = OVERVIEW_HEIGHT / ((rows - 1) * GAP + 1f)
         return minOf(OVERVIEW_ZOOM, w, h)
     }
 
@@ -54,7 +58,9 @@ object Bubbles {
      * What the zoomed-out view frames: every room on the map, and while you're moving one
      * ([edit] = 1), the empty spots around them too, so you can drop it there.
      */
-    data class Frame(val cx: Float, val cy: Float, val zoom: Float)
+    data class Frame(val cx: Float, val cy: Float, val zoom: Float) {
+        fun toward(to: Frame, t: Float) = Frame(cx + (to.cx - cx) * t, cy + (to.cy - cy) * t, zoom + (to.zoom - zoom) * t)
+    }
 
     fun frame(layout: RoomLayout, edit: Float = 0f): Frame {
         fun of(c0: Int, c1: Int, r0: Int, r1: Int) = Frame((c0 + c1) / 2f, (r0 + r1) / 2f, overviewZoom(c1 - c0 + 1, r1 - r0 + 1))
@@ -65,7 +71,7 @@ object Bubbles {
             maxOf(RoomLayout.MIN, layout.minCol - 1), minOf(RoomLayout.MAX, layout.maxCol + 1),
             maxOf(RoomLayout.MIN, layout.minRow - 1), minOf(RoomLayout.MAX, layout.maxRow + 1),
         )
-        return Frame(tight.cx + (wide.cx - tight.cx) * e, tight.cy + (wide.cy - tight.cy) * e, tight.zoom + (wide.zoom - tight.zoom) * e)
+        return tight.toward(wide, e)
     }
 
     /**
@@ -73,13 +79,20 @@ object Bubbles {
      * rooms), how far back it is ([zoom]), how bubbly the rooms are ([bubble]) and how far into the
      * zoomed-out view of the whole map it is ([overview], 0..1).
      */
-    data class View(val cx: Float, val cy: Float, val zoom: Float, val bubble: Float, val overview: Float)
+    data class View(val cx: Float, val cy: Float, val zoom: Float, val bubble: Float, val overview: Float) {
+        /** How much the bubbles bob. Small bubbles sit close together, so they bob less. */
+        val sway: Float get() = bubble * (1f - 0.6f * overview)
+        /** How far up the whole map sits, in screens. */
+        val up: Float get() = OVERVIEW_UP * overview
+    }
 
     /** Blends a trip ([travel]) with the zoomed-out view ([overview]): the overview frames the whole map. */
-    fun view(camX: Float, camY: Float, travel: Float, overview: Float = 0f, layout: RoomLayout = RoomLayout.DEFAULT, edit: Float = 0f): View {
+    fun view(camX: Float, camY: Float, travel: Float, overview: Float = 0f, layout: RoomLayout = RoomLayout.DEFAULT, edit: Float = 0f): View =
+        view(camX, camY, travel, overview, frame(layout, edit))
+
+    fun view(camX: Float, camY: Float, travel: Float, overview: Float, f: Frame): View {
         val ov = overview.coerceIn(0f, 1f)
         val z = zoom(travel)
-        val f = frame(layout, edit)
         return View(
             cx = camX + (f.cx - camX) * ov,
             cy = camY + (f.cy - camY) * ov,
@@ -95,14 +108,17 @@ object Bubbles {
 
     /** Where a spot on the map ([col], [row]) sits on screen, as an offset from the screen's center in px. */
     fun offset(col: Float, row: Float, v: View, width: Float, height: Float): Pair<Float, Float> =
-        ((col - v.cx) * GAP * v.zoom * width) to ((row - v.cy) * GAP * v.zoom * height)
+        ((col - v.cx) * GAP * v.zoom * width) to ((row - v.cy) * GAP * v.zoom * height - v.up * height)
 
     /** The map spot under a point on screen (the inverse of [offset]), rounded to the nearest spot. */
     fun cellAt(px: Float, py: Float, v: View, width: Float, height: Float): Cell {
-        val col = v.cx + (px - width / 2f) / (GAP * v.zoom * width)
-        val row = v.cy + (py - height / 2f) / (GAP * v.zoom * height)
+        val (col, row) = spotAt(px, py, v, width, height)
         return Cell(kotlin.math.round(col).toInt(), kotlin.math.round(row).toInt())
     }
+
+    /** Where on the map a point on screen is, between spots too. */
+    fun spotAt(px: Float, py: Float, v: View, width: Float, height: Float): Pair<Float, Float> =
+        (v.cx + (px - width / 2f) / (GAP * v.zoom * width)) to (v.cy + (py - height / 2f + v.up * height) / (GAP * v.zoom * height))
 
     /** Corner radius in dp (in the room's own size, before zoom), for bubbliness [b]. */
     fun radiusDp(room: Room, b: Float): Float {

@@ -111,6 +111,7 @@ class SettingsActivity : ComponentActivity() {
             SettingsPage.Main -> MainPage(c, nav)
             SettingsPage.Setup -> SetupPage(c, nav)
             SettingsPage.Home -> HomePage(c, nav)
+            SettingsPage.Background -> BackgroundPage(c, back)
             SettingsPage.Modes -> ModesScreen(c, onBack = back, onEdit = { id -> editing = id; nav.open(SettingsPage.ModeEdit) })
             SettingsPage.ModeEdit -> ModeEditScreen(c, editing, onBack = back)
             SettingsPage.Weather -> WeatherPage(c, back)

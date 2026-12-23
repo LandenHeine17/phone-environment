@@ -2,7 +2,6 @@ package dev.landen.env.looks
 
 import android.app.Application
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -21,15 +20,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/**
- * Photos as the screens get them: cut around the faces, the right way up, and looked at only once.
- * The JVM's ImageDecoder reads PNG but not JPEG, so a camera's own "this way up" note is tried on the
- * emulator instead (scripts/pictures-test.sh).
- */
+/** Photos as the screens get them: cut around the faces, the right way up, and looked at only once. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PhotoReaderTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
 
@@ -62,9 +59,10 @@ class PhotoReaderTest {
 
     private fun turn(b: Bitmap, by: Float) = Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { postRotate(by) }, false)
 
-    private fun save(name: String, b: Bitmap): Uri {
+    private fun save(name: String, b: Bitmap, note: Int? = null): Uri {
         val f = File(app.filesDir, name)
-        f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        if (note != null) ExifInterface(f.path).apply { setAttribute(ExifInterface.TAG_ORIENTATION, "$note") }.saveAttributes()
         return Uri.fromFile(f)
     }
 
@@ -78,7 +76,7 @@ class PhotoReaderTest {
     @Test
     fun aFaceAtTheSideIsInThePicture() {
         val eyes = RedSquares()
-        val uri = save("side.png", photo(800, 600, 80, 300))
+        val uri = save("side.jpg", photo(800, 600, 80, 300), note = 1)
         val p = PhotoReader(app, eyes).open(uri, 108, 234)
         assertEquals("exactly the screen", 108 to 234, p.image.width to p.image.height)
         val (x, y) = red(p)!!
@@ -91,10 +89,19 @@ class PhotoReaderTest {
     }
 
     @Test
+    fun aPhotoHeldUprightStandsUp() {
+        // The camera saves it lying on its side, with a note to turn it a quarter to the right.
+        val upright = photo(600, 800, 150, 200)
+        val p = PhotoReader(app, RedSquares()).open(save("note.jpg", turn(upright, 270f), note = 6), 108, 234)
+        val (x, y) = red(p)!!
+        assertTrue("a quarter of the way down, at $x, $y", x in 25..85 && y in 45..75)
+    }
+
+    @Test
     fun anOldCopyThatLostItsNoteIsPutUpright() {
         for (by in listOf(90f, 270f)) {
             val upright = photo(600, 800, 150, 200)
-            val uri = save("lost$by.png", turn(upright, by))
+            val uri = save("lost$by.jpg", turn(upright, by))
             val reader = PhotoReader(app, RedSquares())
             assertEquals((360 - by.toInt()) % 360, reader.facesIn(uri)!!.turn)
             val p = reader.open(uri, 108, 234)
@@ -105,19 +112,23 @@ class PhotoReaderTest {
     }
 
     @Test
-    fun aNewCopyIsSharpAndSaysItsUpright() {
+    fun aNewCopyIsUprightAndSharp() {
+        val from = save("camera.jpg", turn(photo(600, 800, 150, 200), 270f), note = 6)
         val to = File(app.filesDir, "copy.jpg")
-        assertTrue(PhotoReader(app, RedSquares()).copy(save("camera.png", photo(600, 800, 150, 200)), to, 300, 700))
-        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(to.path, it) }
-        assertEquals("as high as the screen", 525 to 700, size.outWidth to size.outHeight)
-        assertEquals(1, ExifInterface(to.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0))
+        val eyes = RedSquares()
+        val reader = PhotoReader(app, eyes)
+        assertTrue(reader.copy(from, to, 300, 700))
+        val faces = reader.facesIn(Uri.fromFile(to))!!
+        assertEquals("tall, and as high as the screen", 525 to 700, faces.width to faces.height)
+        assertEquals(0, faces.turn)
+        assertEquals(1, faces.faces.size)
     }
 
     @Test
     fun everyScreenSharesOnePictureAndItOnlyMovesOnWhenAsked() = runBlocking {
         val looks = ModeLooksStore(app, RedSquares())
         val dir = looks.albumDir(ModeLooksStore.BACKGROUND).apply { mkdirs() }
-        repeat(3) { i -> File(dir, "%03d.jpg".format(i)).outputStream().use { photo(400, 300, 60 + 100 * i, 150).compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        repeat(3) { i -> File(dir, "%03d.jpg".format(i)).outputStream().use { photo(400, 300, 60 + 100 * i, 150).compress(Bitmap.CompressFormat.JPEG, 90, it) } }
         looks.setBackground(ModeLook(Backdrop.Album, albumEvery = 0))
         val shown = looks.shown.of(ModeLooksStore.BACKGROUND)
         assertSame(shown, looks.shown.of(ModeLooksStore.BACKGROUND))

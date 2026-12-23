@@ -217,10 +217,18 @@ fun ModeEditScreen(container: AppContainer, modeId: Long?, onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Checkbox(checked = on, onCheckedChange = { if (it) cards.add(card) else cards.remove(card) })
                     Text(card.title, modifier = Modifier.weight(1f))
-                    if (on) {
-                        val i = cards.indexOf(card)
-                        TextButton(onClick = { if (i > 0) { cards.removeAt(i); cards.add(i - 1, card) } }, enabled = i > 0) { Text("Up") }
-                        TextButton(onClick = { if (i < cards.lastIndex) { cards.removeAt(i); cards.add(i + 1, card) } }, enabled = i < cards.lastIndex) { Text("Down") }
+                    // The weather has its own spot; the rest are in the order they show.
+                    if (on && card != HomeCard.Weather) {
+                        val order = cards.filter { it != HomeCard.Weather }
+                        val i = order.indexOf(card)
+                        fun swap(other: HomeCard) {
+                            val a = cards.indexOf(card)
+                            val b = cards.indexOf(other)
+                            cards[a] = other
+                            cards[b] = card
+                        }
+                        TextButton(onClick = { swap(order[i - 1]) }, enabled = i > 0) { Text("Up") }
+                        TextButton(onClick = { swap(order[i + 1]) }, enabled = i < order.lastIndex) { Text("Down") }
                     }
                 }
             }

@@ -87,7 +87,7 @@ private val Overdue = Color(0xFFFF8A80)
 /**
  * To-do: Suggested (keep or drop), Active by due date and Done folded away, with the quick-add
  * box pinned to the bottom where your thumb is. Tap a to-do for details and where it came from.
- * Drag left (or Back) to go back Home.
+ * One side of the Plans room; the calendar is the other.
  */
 @Composable
 fun TodoScreen(
@@ -97,6 +97,8 @@ fun TodoScreen(
     /** M14: "Offline copy from 2:10 PM" when Google Tasks couldn't be reached. Null when it's fine or not connected. */
     syncNote: String? = null,
     onSyncNow: () -> Unit = {},
+    /** Sits right under the title: the switch to the calendar. */
+    header: @Composable () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var openId by remember { mutableStateOf<Long?>(null) }
@@ -143,8 +145,9 @@ fun TodoScreen(
                 }
             }
         },
-        bottomBar = { QuickAdd(onAdd = { haptics.confirm(); viewModel.add(it) }) },
+        bottomBar = { QuickAdd("Add a to-do, like \"essay draft tue 5pm\"", onAdd = { haptics.confirm(); viewModel.add(it) }) },
     ) {
+        header()
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp)) {
             state.error?.let { e -> item("error") { Notice(e, tone = Tone.Error) } }
             syncNote?.let { n -> item("sync") { Notice(n, tone = Tone.Warning, action = "Try now", onAction = onSyncNow) } }
@@ -237,8 +240,9 @@ fun TodoScreen(
     }
 }
 
+/** The box pinned to the bottom of To-do and Notes. */
 @Composable
-private fun QuickAdd(onAdd: (String) -> Unit) {
+internal fun QuickAdd(placeholder: String, singleLine: Boolean = true, onAdd: (String) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     fun submit() {
         if (text.isNotBlank()) onAdd(text.trim())
@@ -252,9 +256,10 @@ private fun QuickAdd(onAdd: (String) -> Unit) {
             TextField(
                 value = text,
                 onValueChange = { text = it },
-                singleLine = true,
-                placeholder = { Text("Add a to-do, like \"essay draft tue 5pm\"") },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                singleLine = singleLine,
+                maxLines = if (singleLine) 1 else 6,
+                placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = if (singleLine) ImeAction.Done else ImeAction.Default),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
                 shape = RoundedCornerShape(28.dp),
                 textStyle = MaterialTheme.typography.bodyLarge,

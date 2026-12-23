@@ -5,6 +5,8 @@ import java.time.ZonedDateTime
 /** What the shake screen does next, with the person already looked up. */
 sealed interface Outcome {
     data class AddTodo(val task: String) : Outcome
+    /** [text] null = ask what the note is. */
+    data class AddNote(val text: String?) : Outcome
     data class Call(val person: Person, val number: Int) : Outcome
     data class CallNumber(val number: String) : Outcome
     /** [say] null = ask what to say. */
@@ -59,6 +61,7 @@ object CommandBrain {
 
     private fun resolve(c: Command, heard: String, people: List<Person>): Outcome = when (c) {
         is Command.Todo -> Outcome.AddTodo(c.task)
+        is Command.Note -> Outcome.AddNote(c.text)
         is Command.Timer -> Outcome.Timer(c.seconds, c.label)
         is Command.Call -> CommandRules.number(c.who)?.let { Outcome.CallNumber(it) } ?: person(c.who, heard, people, calling = true, say = null)
         is Command.Text -> person(c.who, heard, people, calling = false, say = c.say)

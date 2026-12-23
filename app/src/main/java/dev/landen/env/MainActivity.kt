@@ -53,17 +53,22 @@ import dev.landen.env.gmail.GmailClient
 import dev.landen.env.home.HomeBanner
 import dev.landen.env.home.HomeBanners
 import dev.landen.env.home.HomeCards
+import dev.landen.env.home.HomePanel
 import dev.landen.env.home.HomeScreen
 import dev.landen.env.home.HomeViewModel
 import dev.landen.env.home.LocalIconCache
+import dev.landen.env.home.MusicPanel
 import dev.landen.env.home.PhoneSetup
 import dev.landen.env.home.SearchScreen
 import dev.landen.env.home.SearchShortcut
+import dev.landen.env.home.TinyWeather
+import dev.landen.env.home.WeatherPanel
 import dev.landen.env.looks.FieldStyle
 import dev.landen.env.looks.ModeLook
 import dev.landen.env.looks.ModeLooksStore
 import dev.landen.env.looks.rememberHomePhoto
 import dev.landen.env.modes.ActiveMode
+import dev.landen.env.modes.HomeCard
 import dev.landen.env.modes.ModePickerSheet
 import dev.landen.env.modes.StarterModes
 import dev.landen.env.plane.Field
@@ -75,10 +80,9 @@ import dev.landen.env.plane.RoomLayout
 import dev.landen.env.plane.rememberPlaneCamera
 import dev.landen.env.review.ReviewScreen
 import dev.landen.env.rooms.AppsRoom
-import dev.landen.env.rooms.CalendarRoom
-import dev.landen.env.rooms.MusicRoom
 import dev.landen.env.rooms.NotesRoom
-import dev.landen.env.rooms.WeatherRoom
+import dev.landen.env.rooms.PlansRoom
+import dev.landen.env.rooms.PlansSide
 import dev.landen.env.rooms.Widgets
 import dev.landen.env.settings.LearnedScreen
 import dev.landen.env.settings.SettingsActivity
@@ -118,6 +122,10 @@ class MainActivity : ComponentActivity() {
     private var phone by mutableStateOf(PhoneSetup())
     /** Goes up on a Home press, so the camera flies back even if `screen` already says Home. */
     private var flyHome by mutableIntStateOf(0)
+    /** Music or weather opened up on Home. */
+    private var panel by mutableStateOf<HomePanel?>(null)
+    /** Which half of Plans shows. */
+    private var plans by mutableStateOf(PlansSide.Todo)
 
     private val homeRoleLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { refreshPhone() }
 
@@ -216,22 +224,22 @@ class MainActivity : ComponentActivity() {
                 Room.Feed -> FeedRoom(home)
                 Room.Todo -> {
                     val tasks by container.tasksSync.state.collectAsStateWithLifecycle()
-                    TodoScreen(
-                        viewModel = todoViewModel,
-                        onClose = home,
-                        onOpenFeedback = { openFeedback(Screen.Todo) },
-                        syncNote = TodoSyncNote.of(tasks, System.currentTimeMillis()),
-                        onSyncNow = { container.tasksSync.refresh(0) },
-                    )
+                    PlansRoom(container, side = plans, onSide = { plans = it }, onOpenSettings = { openSettings(SettingsPage.Calendar) }) { header ->
+                        TodoScreen(
+                            viewModel = todoViewModel,
+                            onClose = home,
+                            onOpenFeedback = { openFeedback(Screen.Todo) },
+                            syncNote = TodoSyncNote.of(tasks, System.currentTimeMillis()),
+                            onSyncNow = { container.tasksSync.refresh(0) },
+                            header = header,
+                        )
+                    }
                 }
                 Room.Feedback -> FeedbackScreen(container, fromScreen = feedbackFrom.title, onBack = home)
                 Room.Review -> ReviewScreen(container, onBack = {
                     screen = Screen.of(PlaneMap.backTarget(Room.Review, camera.cameFrom) ?: Room.Home)
                 })
-                Room.Calendar -> CalendarRoom(container, onOpenSettings = { openSettings(SettingsPage.Calendar) })
                 Room.Notes -> NotesRoom(container)
-                Room.Music -> MusicRoom(container, onOpenApp = { pkg -> container.launchPackage(pkg) })
-                Room.Weather -> WeatherRoom(container, onOpenSettings = { openSettings(SettingsPage.Weather) })
                 Room.Apps -> AppsRoom(container)
             }
         }
@@ -239,8 +247,8 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun RoomBack(camera: PlaneCamera) {
-        // On Home, Back does nothing, like a normal launcher.
-        BackHandler(enabled = screen == Screen.Home) { }
+        // On Home, Back folds back what's opened up, and otherwise does nothing, like a normal launcher.
+        BackHandler(enabled = screen == Screen.Home) { panel = null }
         // Back in a room moves the camera one room toward Home. With predictive back the camera
         // leans with your thumb, so you can peek and cancel.
         PredictiveBackHandler(enabled = screen.room != null && screen != Screen.Home && !camera.overviewOn) { progress ->
@@ -264,6 +272,10 @@ class MainActivity : ComponentActivity() {
         val safeMode by container.safeMode.on.collectAsStateWithLifecycle()
         val reviewCount by remember { container.ideas.observeReviewCount().catch { emit(0) } }.collectAsStateWithLifecycle(0)
         val lastAuto by remember { container.ideas.observeLastAutoAdded().catch { emit(null) } }.collectAsStateWithLifecycle(null)
+        val playing by container.music.state.collectAsStateWithLifecycle()
+        // The music stopped, or safe mode came on: the panel has nothing to show.
+        val nothingToShow = safeMode || panel == HomePanel.Music && playing == null
+        LaunchedEffect(nothingToShow) { if (nothingToShow) panel = null }
         var hiddenAuto by rememberSaveable { mutableLongStateOf(-1L) }
 
         HomeScreen(
@@ -274,12 +286,28 @@ class MainActivity : ComponentActivity() {
                 if (!safeMode) {
                     HomeCards(
                         container = container,
-                        onOpenWeather = { openSettings(SettingsPage.Weather) },
+                        onOpenMusic = { panel = HomePanel.Music },
                         onAllowCalendar = { openSettings(SettingsPage.Calendar) },
                         order = active.mode.cards,
-                        onOpenTodo = { screen = Screen.Todo },
-                        askForCity = active.mode.name == StarterModes.MORNING,
+                        onOpenTodo = ::openTodo,
                     )
+                }
+            },
+            weather = {
+                if (!safeMode && HomeCard.Weather in active.mode.cards) {
+                    TinyWeather(
+                        container = container,
+                        askForCity = active.mode.name == StarterModes.MORNING,
+                        onOpen = { panel = if (panel == HomePanel.Weather) null else HomePanel.Weather },
+                        onSetUp = { openSettings(SettingsPage.Weather) },
+                    )
+                }
+            },
+            panel = panel,
+            panelContent = { opened ->
+                when (opened) {
+                    HomePanel.Music -> MusicPanel(container, onCollapse = { panel = null })
+                    HomePanel.Weather -> WeatherPanel(container, onSetUp = { openSettings(SettingsPage.Weather) }, onCollapse = { panel = null })
                 }
             },
             onOpenSearch = { screen = Screen.Search },
@@ -380,6 +408,7 @@ class MainActivity : ComponentActivity() {
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             screen = Screen.Home
             flyHome++
+            panel = null
             modePickerOpen = false
         }
         openFromIntent(intent)
@@ -401,6 +430,16 @@ class MainActivity : ComponentActivity() {
 
     private fun openSettings(page: SettingsPage = SettingsPage.Main) = SettingsActivity.open(this, page)
 
+    private fun openTodo() {
+        plans = PlansSide.Todo
+        screen = Screen.Todo
+    }
+
+    private fun showWaitingNote() {
+        Toast.makeText(this, "Google Keep isn't here, so it's saved in Notes.", Toast.LENGTH_SHORT).show()
+        if (RoomLayout.decode(container.settings.current.roomLayout).has(Room.Notes)) screen = Screen.Notes
+    }
+
     private fun openFeedback(from: Screen) {
         feedbackFrom = from
         screen = Screen.Feedback
@@ -414,8 +453,10 @@ class MainActivity : ComponentActivity() {
             SearchShortcut.UnlockPrivateSpace -> if (!container.apps.unlockPrivateSpace()) openSettings(SettingsPage.PrivateSpace)
             is SearchShortcut.AddTodo -> {
                 container.appScope.launch { runCatching { container.todos.addManual(shortcut.text) } }
-                screen = Screen.Todo
+                openTodo()
             }
+            // Without Keep the note waits in Notes, so go there to see it.
+            is SearchShortcut.AddNote -> if (!container.keep.add(shortcut.text)) showWaitingNote()
         }
     }
 

@@ -35,7 +35,7 @@ data class Backup(
     val learned: List<LearnedRule> = emptyList(),
     /** Where your rooms sit on the Home map (version 4; null in older files). */
     val roomLayout: String? = null,
-    /** The Notes room's page (version 4; null in older files). */
+    /** The old notes page and notes that never made it to Keep (version 4; null in older files). */
     val notes: String? = null,
     /** The Apps room's grid (version 5; null in older files). Widgets only come back on the same install. */
     val appGrid: String? = null,

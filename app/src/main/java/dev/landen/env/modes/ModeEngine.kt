@@ -11,7 +11,7 @@ import kotlin.math.sqrt
 
 /** Home cards a mode can show, in its own order. */
 enum class HomeCard(val title: String) {
-    Weather("Weather"),
+    Weather("Weather, next to the clock"),
     Now("What's next (calendar)"),
     Todo("To-do"),
     Music("Music"),
@@ -228,7 +228,7 @@ object StarterModes {
     const val WIND_DOWN = "Wind-down"
 
     val normal = Mode(0, MAIN, MAIN_COLOR, 0, null, emptySet(), Section.entries.toSet(), HomeCard.DEFAULT_ORDER, isDefault = true, sortOrder = 0)
-    val morning = Mode(0, MORNING, 0xFFFCAD70, 20, null, emptySet(), Section.entries.toSet(), listOf(HomeCard.Weather, HomeCard.Today, HomeCard.Todo), false, 1)
+    val morning = Mode(0, MORNING, 0xFFFCAD70, 20, null, emptySet(), Section.entries.toSet(), listOf(HomeCard.Weather, HomeCard.Today, HomeCard.Todo, HomeCard.Music), false, 1)
     private val windDown = Mode(0, WIND_DOWN, 0xFFC58AF9, 20, null, emptySet(), setOf(Section.People), listOf(HomeCard.Todo, HomeCard.Music, HomeCard.Weather), false, 2)
 
     fun all(): List<Mode> = listOf(normal, morning, windDown)

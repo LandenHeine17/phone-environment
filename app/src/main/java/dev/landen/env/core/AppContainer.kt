@@ -75,8 +75,9 @@ class AppContainer(context: Context) {
     // --- Feedback, looks and the optional extras. None of these touch the database. ---
 
     val feedback: FeedbackStore by lazy { FeedbackStore(appContext, appScope) }
-    /** The Notes room's page. */
+    /** Notes on their way to Google Keep, and the old notes page. */
     val notes: dev.landen.env.rooms.NotesStore by lazy { dev.landen.env.rooms.NotesStore(appContext) }
+    val keep: dev.landen.env.rooms.Keep by lazy { dev.landen.env.rooms.Keep(appContext, notes) }
     val looks: ModeLooksStore by lazy { ModeLooksStore(appContext) }
     /** Gray screen, quiet status bar, faster animations (after the laptop command). */
     val systemLook: SystemLook by lazy { SystemLook(appContext) }
@@ -224,7 +225,7 @@ class AppContainer(context: Context) {
 
     /** "Caught N times" for each learned rule. */
     /** The Apps room's widgets (Phone Env is their host). */
-    val widgets: dev.landen.env.rooms.Widgets by lazy { dev.landen.env.rooms.Widgets(appContext) }
+    val widgets: dev.landen.env.rooms.Widgets by lazy { dev.landen.env.rooms.Widgets(appContext) { notes.widgetId } }
 
     val learnedStats: dev.landen.env.notifications.LearnedStats by lazy { dev.landen.env.notifications.LearnedStats(appContext) }
 

@@ -40,6 +40,38 @@ class CommandTest {
         assertTrue(run("add milk to my to-do list").sure)
     }
 
+    private fun note(heard: String) = (outcome(heard) as? Outcome.AddNote)?.text
+
+    @Test fun anythingCalledANoteIsANote() {
+        assertEquals("The gate code is 4417", note("make a note that the gate code is 4417"))
+        assertEquals("The gate code is 4417", note("make a note: the gate code is 4417"))
+        assertEquals("Climbing shoes size 9", note("note climbing shoes size 9"))
+        assertEquals("Buy a bigger spool", note("note to self buy a bigger spool"))
+        assertEquals("The gate code", note("take a note of the gate code"))
+        assertEquals("Try the thai place", note("hey can you add a note to try the thai place please"))
+        assertEquals("Keep the door shut", note("add a note to keep the door shut"))
+        assertEquals("The wifi password is robot", note("write down the wifi password is robot"))
+        assertEquals("Movie ideas", note("add movie ideas to my notes"))
+        assertEquals("Movie ideas", note("put movie ideas in Google Keep"))
+        assertEquals("Movie ideas", note("add to my notes movie ideas"))
+        assertEquals("Movie ideas", note("create a new note in Google Keep movie ideas"))
+        assertTrue(run("make a note that I parked on level 3").sure)
+    }
+
+    @Test fun aNoteWithNothingInItAsks() {
+        for (h in listOf("take a note", "new note", "make a note", "note", "add a note please")) assertEquals(h, Outcome.AddNote(null), outcome(h))
+    }
+
+    @Test fun reminderWordsAreStillToDos() {
+        assertEquals("Buy milk", todo("remember to buy milk"))
+        assertEquals("Water the plants", todo("don't forget to water the plants"))
+        assertEquals("Milk", todo("write milk down on my list"))
+        assertEquals("Take down the Christmas lights", todo("take down the Christmas lights"))
+        assertEquals("Leave a note for mom tomorrow", todo("remind me to leave a note for mom tomorrow"))
+        assertEquals("Notebooks", todo("add notebooks to my list"))
+        assertEquals(Outcome.Text(abby, 0, "I left you a note"), outcome("text Abby I left you a note"))
+    }
+
     @Test fun theDayCanComeAnywhere() {
         assertEquals("Email Patrick tomorrow", todo("set a reminder for tomorrow to email Patrick"))
         assertEquals("Pay rent Friday", todo("remind me on Friday to pay rent"))

@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,10 +50,14 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import dev.landen.env.R
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.using
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.heightIn
@@ -70,8 +75,8 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /**
- * Home: clock, the mode chip, banners, cards, pinned apps and the search bar.
- * Home sits in the middle of the plane: drag down for the Feed, up for Search, right for To-do,
+ * Home: clock with the weather next to it, the mode chip, banners, cards, pinned apps and the search bar.
+ * Home sits in the middle of the plane: drag down for the Feed, up for Search, right for Plans,
  * left for Feedback. Long-press empty space = settings. The gear (top right) also opens settings.
  */
 @Composable
@@ -79,6 +84,11 @@ fun HomeScreen(
     state: HomeUiState,
     banners: List<HomeBanner>,
     cards: @Composable () -> Unit,
+    /** The weather, tiny, right of the clock. */
+    weather: @Composable () -> Unit = {},
+    /** Music or weather opened up: it takes the place of the cards and pinned apps until you fold it back. */
+    panel: HomePanel? = null,
+    panelContent: @Composable (HomePanel) -> Unit = {},
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     onLaunch: (String) -> Unit,
@@ -88,7 +98,7 @@ fun HomeScreen(
     onOpenModePicker: () -> Unit = {},
     look: ModeLook = ModeLook(),
     photo: ImageBitmap? = null,
-    /** Questions waiting in Review (top left of To-do on the plane). */
+    /** Questions waiting in Review (above Plans on the plane). */
     reviewCount: Int = 0,
     onOpenReview: () -> Unit = {},
     /** M14: "Added Workday to Lunabotics" for something added on its own in the last 12 hours. */
@@ -157,55 +167,70 @@ fun HomeScreen(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Box(Modifier.drift(1)) { Column { Clock() } }
-                AnimatedVisibility(
-                    visible = note != null,
-                    enter = fadeIn(tween(250)) + expandVertically(tween(250)),
-                    exit = fadeOut(tween(250)) + shrinkVertically(tween(250)),
-                ) {
-                    note?.let { ModeOnNote(it, accent) { note = null } }
+                // The weather drops under the clock when big text leaves no room next to it.
+                FlowRow(Modifier.fillMaxWidth().drift(1), horizontalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    Column { Clock() }
+                    weather()
                 }
-                Column(Modifier.drift(2)) {
-                    if (reviewCount > 0) ReviewChip(reviewCount, accent) { haptics.tick(); onOpenReview() }
-                    autoAdded?.let { AutoAddedLine(it, onUndo = { haptics.tick(); onUndoAutoAdded() }, onHide = onHideAutoAdded) }
-                    HomeBanners(banners)
-                }
-                Spacer(Modifier.height(14.dp))
-                Box(Modifier.drift(3)) { cards() }
-                Spacer(Modifier.weight(1f))
+                AnimatedContent(
+                    targetState = panel,
+                    transitionSpec = { (fadeIn(tween(200)) + scaleIn(tween(220), initialScale = 0.94f)) togetherWith fadeOut(tween(120)) using null },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    label = "panel",
+                ) { opened ->
+                    if (opened != null) {
+                        Box(Modifier.fillMaxSize().padding(top = 14.dp)) { panelContent(opened) }
+                    } else Column(Modifier.fillMaxSize()) {
+                        AnimatedVisibility(
+                            visible = note != null,
+                            enter = fadeIn(tween(250)) + expandVertically(tween(250)),
+                            exit = fadeOut(tween(250)) + shrinkVertically(tween(250)),
+                        ) {
+                            note?.let { ModeOnNote(it, accent) { note = null } }
+                        }
+                        Column(Modifier.drift(2)) {
+                            if (reviewCount > 0) ReviewChip(reviewCount, accent) { haptics.tick(); onOpenReview() }
+                            autoAdded?.let { AutoAddedLine(it, onUndo = { haptics.tick(); onUndoAutoAdded() }, onHide = onHideAutoAdded) }
+                            HomeBanners(banners)
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Box(Modifier.drift(3)) { cards() }
+                        Spacer(Modifier.weight(1f))
 
-                if (state.pinned.isEmpty()) {
-                    Text(
-                        text = "Swipe up to find any app. Long-press one there to pin it here.",
-                        color = Color.White.copy(alpha = 0.9f),
-                        fontSize = 15.sp,
-                        lineHeight = 21.sp,
-                        modifier = Modifier.drift(4).clip(RoundedCornerShape(24.dp)).background(homeGlass()).padding(horizontal = 18.dp, vertical = 14.dp),
-                    )
-                } else {
-                    // Your pinned apps share one glass bubble, so their names read on any wallpaper.
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .drift(4)
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(homeGlass())
-                            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(28.dp))
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.Bottom,
-                    ) {
-                        state.pinned.forEach { app ->
-                            AppRow(
-                                app = app,
-                                isPinned = true,
-                                onOpen = { onLaunch(app.key) },
-                                onTogglePin = { onTogglePin(app.key) },
-                                onAppInfo = { onAppInfo(app.key) },
-                                iconSize = 44.dp,
-                                textSize = 20.sp,
+                        if (state.pinned.isEmpty()) {
+                            Text(
+                                text = "Swipe up to find any app. Long-press one there to pin it here.",
+                                color = Color.White.copy(alpha = 0.9f),
+                                fontSize = 15.sp,
+                                lineHeight = 21.sp,
+                                modifier = Modifier.drift(4).clip(RoundedCornerShape(24.dp)).background(homeGlass()).padding(horizontal = 18.dp, vertical = 14.dp),
                             )
+                        } else {
+                            // Your pinned apps share one glass bubble, so their names read on any wallpaper.
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = false)
+                                    .drift(4)
+                                    .clip(RoundedCornerShape(28.dp))
+                                    .background(homeGlass())
+                                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(28.dp))
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalArrangement = Arrangement.Bottom,
+                            ) {
+                                state.pinned.forEach { app ->
+                                    AppRow(
+                                        app = app,
+                                        isPinned = true,
+                                        onOpen = { onLaunch(app.key) },
+                                        onTogglePin = { onTogglePin(app.key) },
+                                        onAppInfo = { onAppInfo(app.key) },
+                                        iconSize = 44.dp,
+                                        textSize = 20.sp,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

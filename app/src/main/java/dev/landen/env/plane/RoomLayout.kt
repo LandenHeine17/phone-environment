@@ -7,14 +7,14 @@ data class Cell(val col: Int, val row: Int)
 
 /**
  * Where each room sits on the map. You can move rooms around in the zoomed-out view and add the
- * optional ones (Calendar, Notes, Music, Weather) from Settings → Rooms. Home always stays in the
+ * optional ones (Notes, Apps) from Settings → Rooms. Home always stays in the
  * middle at (0, 0). Plain Kotlin, saved as one short line in Settings.
  *
- * The default keeps today's swipes and fills the corners with the new rooms:
+ * The default:
  *
- *              Review     Feed      Calendar
- *              To-do      Home      Feedback
- *              Notes      Search    Music
+ *              Review     Feed
+ *              Plans      Home      Feedback
+ *              Notes      Search
  */
 data class RoomLayout(private val cells: Map<Room, Cell>) {
 
@@ -60,7 +60,25 @@ data class RoomLayout(private val cells: Map<Room, Cell>) {
     }
 
     /** Takes an optional room off the map (the main rooms always stay). */
-    fun hide(room: Room): RoomLayout = if (!room.optional) this else RoomLayout(cells - room)
+    fun hide(room: Room): RoomLayout = if (!room.optional) this else RoomLayout(cells - room).joined()
+
+    /**
+     * Every room within reach: one that a removed room leaves on its own, with nothing next to it to
+     * swipe to, moves to the nearest free spot beside the others. Everything else stays put.
+     */
+    private fun joined(): RoomLayout {
+        val next = cells.toMutableMap()
+        while (true) {
+            val near = hashSetOf(Cell(0, 0))
+            do {
+                val more = next.values.filter { it !in near && near.any { n -> touches(n, it) } }
+                near += more
+            } while (more.isNotEmpty())
+            val (room, spot) = next.entries.firstOrNull { it.value !in near } ?: return RoomLayout(next)
+            next[room] = ALL_CELLS.filter { c -> c !in next.values && near.any { touches(it, c) } }
+                .minBy { (it.col - spot.col) * (it.col - spot.col) + (it.row - spot.row) * (it.row - spot.row) }
+        }
+    }
 
     /** The free spot nearest Home: the ring around Home first (straight before diagonal), then the outer ring. */
     fun firstFree(): Cell? = ALL_CELLS.firstOrNull { at(it) == null }
@@ -70,6 +88,11 @@ data class RoomLayout(private val cells: Map<Room, Cell>) {
     companion object {
         const val MIN = -2
         const val MAX = 2
+
+        /** Rooms that used to be on the map: the calendar lives in Plans now, music and weather open on Home. */
+        private val GONE = setOf("Calendar", "Music", "Weather")
+
+        private fun touches(a: Cell, b: Cell) = a != b && abs(a.col - b.col) <= 1 && abs(a.row - b.row) <= 1
 
         fun inRange(c: Cell): Boolean = c.col in MIN..MAX && c.row in MIN..MAX
 
@@ -85,22 +108,22 @@ data class RoomLayout(private val cells: Map<Room, Cell>) {
                 Room.Todo to Cell(-1, 0),
                 Room.Feedback to Cell(1, 0),
                 Room.Review to Cell(-1, -1),
-                Room.Calendar to Cell(1, -1),
                 Room.Notes to Cell(-1, 1),
-                Room.Music to Cell(1, 1),
             ),
         )
 
         /**
          * Reads a saved layout. Anything broken falls back safely: Home is always at (0, 0), each
          * spot holds one room, and a main room that's missing goes back to its usual spot (or the
-         * nearest free one). An empty or unreadable line gives the default.
+         * nearest free one). Rooms that no longer exist drop out. An empty or unreadable line gives the default.
          */
         fun decode(s: String?): RoomLayout {
             if (s.isNullOrBlank()) return DEFAULT
             val cells = linkedMapOf(Room.Home to Cell(0, 0))
+            var lost = false
             for (part in s.split(';')) {
                 val name = part.substringBefore(':').trim()
+                if (name in GONE) lost = true
                 val room = Room.entries.firstOrNull { it.name == name } ?: continue
                 if (room == Room.Home || room in cells) continue
                 val nums = part.substringAfter(':', "").split(',').mapNotNull { it.trim().toIntOrNull() }
@@ -113,7 +136,7 @@ data class RoomLayout(private val cells: Map<Room, Cell>) {
                 val usual = DEFAULT.cell(room)!!
                 cells[room] = if (!cells.values.contains(usual)) usual else ALL_CELLS.first { it !in cells.values }
             }
-            return RoomLayout(cells)
+            return RoomLayout(cells).let { if (lost) it.joined() else it }
         }
     }
 }

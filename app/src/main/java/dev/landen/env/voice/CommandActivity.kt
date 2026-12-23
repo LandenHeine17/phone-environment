@@ -76,8 +76,8 @@ import java.time.ZonedDateTime
 
 /**
  * Shake commands: chop twice, say what you want. "Add milk to my list", "call mom", "text Abby I'm
- * running late". Plain ways of saying it are read by rules right away; anything looser goes to the
- * on-phone model when it's imported. To-dos are added straight away with Undo. Calls and texts
+ * running late", "make a note: …". Plain ways of saying it are read by rules right away; anything looser goes to the
+ * on-phone model when it's imported. To-dos are added straight away with Undo. Notes open in Google Keep. Calls and texts
  * always stop on a screen with who and what, and nothing happens until you tap.
  *
  * Shows over the lock screen and listens right away; doing anything needs an unlock first.
@@ -117,6 +117,8 @@ class CommandActivity : ComponentActivity() {
     private var textTo: Ui.ConfirmText? = null
     /** Set while asking "For how long?". */
     private var timerFor: Outcome.Timer? = null
+    /** Set while asking "What's the note?". */
+    private var askingNote = false
     private var job: Job? = null
     private var closeJob: Job? = null
     private var warming = false
@@ -227,6 +229,7 @@ class CommandActivity : ComponentActivity() {
         tries = 0
         textTo = null
         timerFor = null
+        askingNote = false
         heardLast = null
         start()
     }
@@ -257,6 +260,7 @@ class CommandActivity : ComponentActivity() {
         val asking = when {
             textTo != null -> SAY
             timerFor != null -> HOW_LONG
+            askingNote -> WHAT_NOTE
             else -> "Didn't catch that. Say it again."
         }
         val hint = heard?.let { "Heard \"$it\"" }
@@ -276,7 +280,7 @@ class CommandActivity : ComponentActivity() {
 
     /** Starts loading the model while you're still talking, but only when the rules look like they'll need help. */
     private fun maybeWarm(partial: String) {
-        if (warming || textTo != null || timerFor != null || partial.count { it == ' ' } < 2 || !modelReady()) return
+        if (warming || textTo != null || timerFor != null || askingNote || partial.count { it == ' ' } < 2 || !modelReady()) return
         lifecycleScope.launch {
             val people = container.people.load()
             val d = withContext(Dispatchers.Default) { CommandBrain.rules(listOf(partial), people, ZonedDateTime.now()) }
@@ -304,6 +308,11 @@ class CommandActivity : ComponentActivity() {
             return
         }
         heardLast = guesses.first()
+        if (askingNote) {
+            askingNote = false
+            whenUnlocked { addNote(CommandRules.noteText(guesses.first()) ?: guesses.first()) }
+            return
+        }
         job?.cancel()
         job = lifecycleScope.launch {
             val people = container.people.load()
@@ -357,6 +366,11 @@ class CommandActivity : ComponentActivity() {
     private fun act(o: Outcome) {
         when (o) {
             is Outcome.AddTodo -> addTodo(o.task)
+            is Outcome.AddNote -> if (o.text != null) addNote(o.text) else {
+                askingNote = true
+                tries = 0
+                listen(WHAT_NOTE)
+            }
             is Outcome.CallNumber -> ui = Ui.ConfirmCall(null, o.number)
             is Outcome.Call -> ui = Ui.ConfirmCall(o.person, o.person.numbers[o.number].number)
             is Outcome.Text -> startText(o.person, o.number, o.say)
@@ -419,6 +433,12 @@ class CommandActivity : ComponentActivity() {
             ui = Ui.Added(id, t?.title ?: task, TodoFormat.due(t?.dueAt, t?.hasTime == true, System.currentTimeMillis(), ZoneId.systemDefault()))
             closeSoon(6_000)
         }
+    }
+
+    /** Keep opens with the note written. Without Keep it waits in the Notes room. */
+    private fun addNote(text: String) {
+        if (container.keep.add(text)) finish()
+        else ui = Ui.Done("Saved in Notes", "Google Keep isn't on this phone, so it waits there: \"$text\"").also { closeSoon(5_000) }
     }
 
     private fun undo(id: Long) {
@@ -601,7 +621,11 @@ class CommandActivity : ComponentActivity() {
                 is Ui.GaveUp -> {
                     Words("Didn't catch that", u.heard?.let { "Heard \"$it\"" })
                     Buttons("Try again" to { startOver() }, "Close" to { close() })
-                    if (u.heard != null) TextButton(onClick = { whenUnlocked { addTodo(CommandRules.tidy(u.heard).replaceFirstChar { it.uppercase() }) } }) { Text("Add it as a to-do") }
+                    if (u.heard != null) Row {
+                        val words = CommandRules.tidy(u.heard).replaceFirstChar { it.uppercase() }
+                        TextButton(onClick = { whenUnlocked { addTodo(words) } }) { Text("Add it as a to-do") }
+                        TextButton(onClick = { whenUnlocked { addNote(words) } }) { Text("Make it a note") }
+                    }
                 }
                 is Ui.Problem -> { Words(u.message, null); Buttons("Try again" to { startOver() }, "Close" to { close() }) }
                 Ui.NeedMic -> {
@@ -662,10 +686,11 @@ class CommandActivity : ComponentActivity() {
         /** How long the model gets before the rules' reading is used. */
         const val MODEL_WAIT_MS = 12_000L
         private const val PROMPT = "What do you need?"
-        private const val EXAMPLE = "\"Add milk to my list\", \"set a timer for 5 minutes\", \"call mom\", \"text Sam I'm on my way\""
+        private const val EXAMPLE = "\"Add milk to my list\", \"set a timer for 5 minutes\", \"make a note: …\", \"call mom\", \"text Sam I'm on my way\""
         private const val SAY = "What should it say?"
         private const val HOW_LONG = "For how long?"
-        private val HINTS = listOf("set a timer for", "to-do list", "remind me to", "add to my to-do list", "text", "call")
+        private const val WHAT_NOTE = "What's the note?"
+        private val HINTS = listOf("set a timer for", "to-do list", "remind me to", "add to my to-do list", "make a note", "text", "call")
 
         fun open(context: Context) {
             runCatching {

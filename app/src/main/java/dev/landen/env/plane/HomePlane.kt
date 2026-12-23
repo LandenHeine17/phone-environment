@@ -274,7 +274,7 @@ private fun BoxScope.Overview(camera: PlaneCamera, onEditRooms: () -> Unit) {
         val tip = measurer.measure(if (camera.moved != null) "Let go on a spot to move it there" else "Hold a bubble and drag to move it", hint)
         drawText(tip, topLeft = Offset(size.width / 2f - tip.size.width / 2f, size.height - tip.size.height - 64.dp.toPx()), alpha = a)
     }
-    // "Rooms" opens Settings → Rooms, to add Calendar, Notes, Music or Weather (or take them away).
+    // "Rooms" opens Settings → Rooms, to add Notes or Apps (or take them away).
     val alphaNow by remember { derivedStateOf { ((camera.overview - 0.5f) * 2f).coerceIn(0f, 1f) } }
     androidx.compose.material3.TextButton(
         onClick = onEditRooms,

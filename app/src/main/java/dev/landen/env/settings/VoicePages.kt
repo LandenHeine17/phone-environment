@@ -100,7 +100,7 @@ internal fun ShakeCommandsPage(c: AppContainer, nav: SettingsNav) {
     Page(SettingsPage.ShakeCommands.title, nav::back) {
         PageCard {
             Text(
-                "Chop the phone twice, like Motorola's flashlight, and say it: \"add milk to my list\", \"set a timer for 5 minutes\", \"call mom\", \"text Sam I'm on my way\".",
+                "Chop the phone twice, like Motorola's flashlight, and say it: \"add milk to my list\", \"set a timer for 5 minutes\", \"make a note: the gate code is 4417\", \"call mom\", \"text Sam I'm on my way\".",
                 style = MaterialTheme.typography.bodyMedium,
             )
             CardSwitch(
@@ -126,7 +126,7 @@ internal fun ShakeCommandsPage(c: AppContainer, nav: SettingsNav) {
             Allow("Contacts, so names turn into numbers. Never saved or sent", Manifest.permission.READ_CONTACTS)
             Allow("Calls. Without it, the Phone app opens with the number in", Manifest.permission.CALL_PHONE)
             Allow("Texts. Without it, Messages opens with your text written", Manifest.permission.SEND_SMS)
-            Small("To-dos and timers happen right away. Calls and texts always show who and what first, and wait for your tap.")
+            Small("To-dos and timers happen right away. Notes open in Google Keep with your words in. Calls and texts always show who and what first, and wait for your tap.")
         }
         val modelOn = model is ModelStore.State.Ready && s.modelOn
         PageText(

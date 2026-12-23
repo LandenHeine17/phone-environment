@@ -6,6 +6,8 @@ import java.time.ZonedDateTime
 /** What you want done, before anyone in your contacts has been looked up. */
 sealed interface Command {
     data class Todo(val task: String) : Command
+    /** For Google Keep. [text] is null when you only said "take a note"; you get asked. */
+    data class Note(val text: String?) : Command
     data class Call(val who: String) : Command
     /** [say] is null when you only said who ("text Abby"); you get asked what to say. */
     data class Text(val who: String, val say: String?) : Command
@@ -15,7 +17,7 @@ sealed interface Command {
 
 /**
  * Reads the plain ways of saying it: "add milk to my to-do list", "remind me to…", "call mom",
- * "text Abby I'm running late", "tell Abby…", "set a timer for 5 minutes". Pure, tested. Anything looser is left to the
+ * "text Abby I'm running late", "tell Abby…", "set a timer for 5 minutes", "make a note: …". Pure, tested. Anything looser is left to the
  * on-phone model ([CommandPrompt]).
  */
 object CommandRules {
@@ -35,13 +37,30 @@ object CommandRules {
     private const val ITEM = "(?:a |an |another )?(?:new )?(?:to[- ]?do|task|reminder)(?: item)?"
     private const val DAY = "(?:today|tonight|tomorrow(?: (?:morning|afternoon|evening|night))?|(?:on |this |next )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|in \\w+ days?)(?: at [\\d:]+ ?(?:[ap]\\.?m\\.?)?)?|at [\\d:]+ ?(?:[ap]\\.?m\\.?)?"
 
-    private val TODO_SURE = listOf(
+    /**
+     * Anything you call a note goes to Keep; "remind me", "remember" and "don't forget" stay to-dos.
+     * "add a note to my list" isn't one.
+     */
+    private const val SAYS = "(?:[:,]|\\bthat says\\b|\\bsaying\\b|\\bthat\\b|\\babout\\b|\\bto\\b|\\bof\\b)?"
+    private val NOTE_ONLY = rx("^(?:(?:add|make|take|write|create|start|new|jot down)\\s+)?(?:a |an |another )?(?:new |quick )?(?:note|google keep note|keep note)(?: to self| down)?$")
+    private val NOTES = listOf(
+        rx("^(?:add|make|take|write|create|start|jot down)\\s+(?:a |another )?(?:new |quick )?(?:google )?(?:keep )?note(?: to self| (?:in|to|on) (?:my )?google keep| in keep)?(?!\\s+(?:to|on|in|onto)\\s+$LIST\\b)\\s*$SAYS\\s+(.+)$"),
+        rx("^(?:new |quick )?note(?: to self| down)?\\s*$SAYS\\s+(.+)$"),
+        rx("^(?:add|put|save|write|stick|throw)\\s+(.+?)\\s+(?:to|in|on|into)\\s+(?:my |the )?(?:notes|google keep|keep|google keep notes|keep notes)$"),
+        rx("^(?:add|write|save)\\s+(?:to|in)\\s+(?:my |the )?(?:notes|google keep|keep|keep notes)[,:]?\\s+(?:that )?(.+)$"),
+    )
+    private val WRITE_DOWN = rx("^(?:write|jot) down[,:]?\\s+(?:that )?(.+)$")
+
+    /** These name your list, so they win over everything but a note. */
+    private val TODO_LIST = listOf(
         rx("^(?:add|put|stick|throw|write)\\s+(.+?)\\s+(?:to|on|in|onto|down on)\\s+$LIST$"),
         rx("^(?:add|put)\\s+(.+?)\\s+(?:my\\s+)?to[- ]?do[- ]list$"),
         rx("^(?:add|put)\\s+(?:to|on)\\s+$LIST[,:]?\\s+(?:that i (?:need|have) to |to )?(.+)$"),
+    )
+    private val TODO_SURE = listOf(
         rx("^(?:add|make|create|set|new)\\s+$ITEM\\s*(?:to|for|called|that says|saying|:|,)?\\s+(.+)$"),
         rx("^(?:new )?(?:to[- ]do|todo|task)[:,]?\\s+(.+)$"),
-        rx("^(?:remind me|don't let me forget|do not let me forget|don't forget|do not forget|remember|note to self|make a note|i can't forget)[,:]?\\s+(?:that i (?:need|have) to |to |about |that )?(.+)$"),
+        rx("^(?:remind me|don't let me forget|do not let me forget|don't forget|do not forget|remember|i can't forget)[,:]?\\s+(?:that i (?:need|have) to |to |about |that )?(.+)$"),
     )
     /** The day comes first or last: it goes at the end of the to-do ("Call the bank tomorrow at 5"). */
     private val DAY_THEN_TASK = rx("^(?:remind me|(?:add|make|create|set)\\s+$ITEM)\\s+(?:for |on )?($DAY)\\s+(?:to |about |that )(.+)$")
@@ -104,6 +123,10 @@ object CommandRules {
 
         DAY_THEN_TASK.find(s)?.let { m -> return todo("${m.groupValues[2]} ${m.groupValues[1]}", true) }
         LIST_THEN_DAY.find(s)?.let { m -> return todo("${m.groupValues[1]} ${m.groupValues[2]}", true) }
+        if (NOTE_ONLY.matches(s)) return Reading(Command.Note(null), sure = true)
+        for (r in NOTES) r.find(s)?.let { m -> return note(m.groupValues[1]) }
+        for (r in TODO_LIST) r.find(s)?.let { m -> return todo(m.groupValues[1], true) }
+        WRITE_DOWN.find(s)?.let { m -> return note(m.groupValues[1]) }
         for (r in TODO_SURE) r.find(s)?.let { m -> return todo(m.groupValues[1], true) }
 
         for (r in CALL) r.find(s)?.let { m -> return call(m.groupValues[1].trim(), now, isPerson) }
@@ -150,6 +173,11 @@ object CommandRules {
         val t = raw.trim().trimEnd('.', ',').removePrefix("to ").trim()
         return if (t.isEmpty() || JUST_ITEM.matches(t)) null else Reading(Command.Todo(capital(t).take(200)), sure)
     }
+
+    private fun note(raw: String): Reading = Reading(Command.Note(noteText(raw)), sure = true)
+
+    /** Your words as a note. Long ones are fine. */
+    fun noteText(raw: String): String? = raw.trim().trimStart(':', ',', ' ').ifEmpty { null }?.let { capital(it).take(5_000) }
 
     private fun call(rest: String, now: ZonedDateTime, isPerson: (String) -> Float): Reading {
         if (number(rest) != null) return Reading(Command.Call(rest), true)

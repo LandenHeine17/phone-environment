@@ -144,7 +144,7 @@ class UpgradeTest {
         assertEquals(ids["Wind-down"], wind.id)
         assertEquals(listOf("com.book/.Main#0"), wind.pinnedApps)
         val morning = modes.first { it.name == "Morning" }
-        assertEquals(listOf(HomeCard.Weather, HomeCard.Today, HomeCard.Todo), morning.cards)
+        assertEquals(listOf(HomeCard.Weather, HomeCard.Today, HomeCard.Todo, HomeCard.Music), morning.cards)
         assertEquals("everything comes through", allSections(), morning.breakthrough)
         val rules = repo.rules()
         assertEquals("the old rules went with their modes, Wind-down kept its own times", setOf(wind.id to 22 * 60, morning.id to 6 * 60), rules.map { it.modeId to it.startMinute }.toSet())
@@ -210,6 +210,24 @@ class UpgradeTest {
         val looks = ModeLooksStore(app)
         assertEquals(ModeLook(Backdrop.Photo, 0.4f), looks.background)
         assertEquals("beach", looks.photoFile(ModeLooksStore.BACKGROUND).readText())
+    }
+
+    @Test
+    fun morningShowsMusicUnlessYouChangedItsCards() = runBlocking {
+        // v0.1.82: the three modes are there and Morning has no music.
+        prefs("env_one_time").edit().putBoolean("winddown_gray", true).putBoolean("one_background", true).putBoolean("three_modes", true).commit()
+        val asItCame = listOf(HomeCard.Weather, HomeCard.Today, HomeCard.Todo)
+        val dao = db().modes()
+        val id = dao.insertMode(Mode(0, "Morning", 0xFFFCAD70, 20, null, emptySet(), allSections(), asItCame, false, 1).toEntity())
+        val gym = dao.insertMode(Mode(0, "Climbing", 0xFF78D9EC, 35, null, emptySet(), allSections(), asItCame, false, 5).toEntity())
+        steps.run(db())
+        val repo = ModeRepository({ db() })
+        assertEquals(asItCame + HomeCard.Music, repo.modes().first { it.id == id }.cards)
+        assertEquals("your own mode is yours", asItCame, repo.modes().first { it.id == gym }.cards)
+        // Taken away again: it stays away.
+        dao.updateMode(repo.modes().first { it.id == id }.copy(cards = listOf(HomeCard.Today)).toEntity())
+        steps.run(db())
+        assertEquals(listOf(HomeCard.Today), repo.modes().first { it.id == id }.cards)
     }
 
     @Test

@@ -20,6 +20,14 @@ class SearchShortcutTest {
     }
 
     @Test
+    fun notePrefixAddsANote() {
+        assertEquals(listOf(SearchShortcut.AddNote("gate code 4417")), SearchShortcut.forQuery("note gate code 4417"))
+        assertEquals(listOf(SearchShortcut.AddNote("gate code")), SearchShortcut.forQuery("Note: gate code"))
+        assertEquals(emptyList<SearchShortcut>(), SearchShortcut.forQuery("notes"))
+        assertEquals(emptyList<SearchShortcut>(), SearchShortcut.forQuery("note"))
+    }
+
+    @Test
     fun appNamesDontTrigger() {
         assertEquals(emptyList<SearchShortcut>(), SearchShortcut.forQuery("spotify"))
         assertEquals(emptyList<SearchShortcut>(), SearchShortcut.forQuery("adobe"))

@@ -56,7 +56,7 @@ class BackupFormatTest {
 
     @Test
     fun roomMapAndNotesRoundTripAndOldFilesHaveNone() {
-        val layout = dev.landen.env.plane.RoomLayout.DEFAULT.move(dev.landen.env.plane.Room.Music, dev.landen.env.plane.Cell(2, 0))!!.encode()
+        val layout = dev.landen.env.plane.RoomLayout.DEFAULT.move(dev.landen.env.plane.Room.Notes, dev.landen.env.plane.Cell(2, 0))!!.encode()
         val text = BackupFormat.encode(Backup(listOf(free), emptyList(), emptyList(), roomLayout = layout, notes = "milk\neggs"), 5L)
         val back = BackupFormat.decode(text)
         assertEquals(layout, back.roomLayout)
@@ -64,6 +64,9 @@ class BackupFormatTest {
         val old = BackupFormat.decode(BackupFormat.encode(Backup(listOf(free), emptyList(), emptyList()), 5L).replace("\"version\": ${BackupFormat.VERSION}", "\"version\": 3"))
         assertNull(old.roomLayout)
         assertNull(old.notes)
+        // One saved when there were more rooms.
+        val before = BackupFormat.decode(text.replace(layout, "Feed:0,-1;Search:0,1;Todo:-1,0;Feedback:1,0;Review:-1,-1;Calendar:1,-1;Notes:2,0;Music:1,1;Weather:2,2;Apps:-1,1"))
+        assertEquals("Feed:0,-1;Search:0,1;Todo:-1,0;Feedback:1,0;Review:-1,-1;Notes:2,0;Apps:-1,1", before.roomLayout)
         // A broken map in the file can't put Home anywhere odd.
         val broken = BackupFormat.decode(text.replace(layout, "Home:2,2;Feed:0,0"))
         assertEquals(dev.landen.env.plane.Cell(0, 0), dev.landen.env.plane.RoomLayout.decode(broken.roomLayout).cell(dev.landen.env.plane.Room.Home))

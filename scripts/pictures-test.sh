@@ -1,7 +1,9 @@
 #!/bin/bash
-# Installs the last release on an emulator with a photo album behind Home and every other screen, counts
-# the slow frames while it moves between rooms, updates to this build and counts again. Then it looks at
-# where a face ends up in photos taken like a phone takes them.
+# Installs the last release on an emulator with a photo album behind Home and every other screen, and
+# measures what the photos cost while it moves between rooms: how many are opened, how much goes to the
+# graphics chip, and how long that holds up drawing. Then the same with this build. (Frame times say
+# little here: the emulator has no graphics chip, so every frame is slow.) Then it looks at where a face
+# ends up in photos taken like a phone takes them.
 # Usage: pictures-test.sh old.apk new.apk out-folder
 set -u
 OLD=$1; NEW=$2; OUT=$3; P=dev.landen.env
@@ -46,10 +48,11 @@ album() { # folder of photos, minutes for each (0 = each visit)
   S "mkdir -p $D/files/looks; cp -r /data/local/tmp/album $D/files/looks/album-0; chown -R $owner:$owner $D/files/looks; restorecon -R $D/files/looks"
   version=$((version + 1))
   put mode_looks "<string name=\"look_0\">Album|0.30|false|false|$2</string><string name=\"screens\">on=true;another=false</string><int name=\"photo_version\" value=\"$version\" />"
+  S am force-stop $P # Android starts Home again by itself, maybe before the album was there
 }
 read -r W H < <(S wm size | tail -1 | sed 's/.*: //; s/x/ /')
 trips() { # there and back between Home and the rooms around it
-  for _ in 1 2 3 4; do
+  for _ in 1 2 3; do
     S input swipe $((W * 25 / 100)) $((H / 2)) $((W * 85 / 100)) $((H / 2)) 250; sleep 1.6
     S input swipe $((W * 85 / 100)) $((H * 12 / 100)) $((W * 20 / 100)) $((H * 12 / 100)) 250; sleep 1.6
     S input swipe $((W * 85 / 100)) $((H / 2)) $((W * 20 / 100)) $((H / 2)) 250; sleep 1.6
@@ -57,16 +60,17 @@ trips() { # there and back between Home and the rooms around it
   done
 }
 measure() { # name
-  home; sleep 4; trips > /dev/null
-  S dumpsys gfxinfo $P reset > /dev/null
+  home; sleep 4
+  adb shell atrace --async_start -b 32768 -a $P gfx view > /dev/null 2>&1
   trips > /dev/null
-  S dumpsys gfxinfo $P | sed '/^Profile data/,$d' > "$OUT/gfx-$1.txt"
-  say "$1: $(grep -E 'Total frames|Janky frames:|50th perc|90th perc|95th perc|99th perc|Slow UI|Slow bitmap|Slow issue|deadline missed:' "$OUT/gfx-$1.txt" | head -12 | sed 's/^ *//' | tr '\n' ';')"
-  say "$1 memory: $(S dumpsys meminfo $P | grep -E 'TOTAL PSS|Graphics:|Native Heap:' | tr -s ' ' | tr '\n' ';')"
+  adb shell atrace --async_stop > "$OUT/trace.txt" 2>/dev/null
+  python3 "$HERE/photo-cost.py" "$OUT/trace.txt" "$(S pidof $P)" "$1" | tee -a "$OUT/result.txt"
+  mv "$OUT/trace.txt" "trace-$1.txt"
 }
 plain() {
   S am force-stop $P; sleep 1
   put mode_looks '<string name="look_0">Tinted|0.30|false|false|15</string>'
+  S am force-stop $P
 }
 round() { # old or new
   plain; measure "$1-wallpaper"
@@ -78,14 +82,14 @@ faces() { # old or new
     album "$one" 15; home; sleep 6; shot "$1-face-$one"
   done
 }
-round old
 faces old
+round old
 alive
 
 say "--- update to this build"
 adb install -r "$NEW" > "$OUT/install.txt" 2>&1; has "installs over build $FROM" "Success" "$(cat "$OUT/install.txt")"
-round new
 faces new
+round new
 alive
 say "--- problems"
 adb logcat -d -b crash > "$OUT/crash.txt"

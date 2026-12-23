@@ -4,16 +4,22 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      reuse:
+        description: "Only the phone test, with the APKs of this earlier run (its id)"
+        default: ""
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}-${{ inputs.reuse && 'phone' || 'full' }}
   cancel-in-progress: false
 
 jobs:
   build:
+    if: ${{ !inputs.reuse }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -121,7 +127,7 @@ jobs:
   # Branch builds only: updates the last release to this build on an emulator and tries what unit
   # tests can't reach (the update, the laptop permission, the strip, Settings, gray at 11 PM).
   phone:
-    if: github.ref != 'refs/heads/main'
+    if: ${{ !cancelled() && github.ref != 'refs/heads/main' && (inputs.reuse || needs.build.result == 'success') }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -133,6 +139,8 @@ jobs:
         with:
           name: apks
           path: out
+          run-id: ${{ inputs.reuse || github.run_id }}
+          github-token: ${{ github.token }}
       - name: The version to update from
         env:
           GH_TOKEN: ${{ github.token }}
@@ -158,6 +166,14 @@ jobs:
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           scripts/phone-test.sh "$(ls old/phone-env-[0-9]*.apk | head -1)" "$(ls out/phone-env-[0-9]*.apk | head -1)" shots
+      # Small copies in the log too, for reading them where artifacts can't be downloaded.
+      - name: Screenshots in the log
+        if: always()
+        run: |
+          cd shots 2>/dev/null || exit 0
+          python3 -m pip install -q pillow 2>/dev/null || true
+          for f in *.png; do python3 -c "import sys,base64,io;from PIL import Image;i=Image.open(sys.argv[1]).convert('RGB');i.thumbnail((400,860));b=io.BytesIO();i.save(b,'JPEG',quality=60);print('SHOT',sys.argv[1],base64.b64encode(b.getvalue()).decode())" "$f" || true; done
+          echo "--- crash"; cat crash.txt | head -60; echo "--- log"; tail -60 log.txt
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@v4

@@ -93,10 +93,20 @@ case "$(S dumpsys activity activities | grep -m1 topResumedActivity)" in *FeedOv
 S input swipe $X $Y $X $((H * 9 / 10)) 500; sleep 3
 shot 06-full
 S input keyevent KEYCODE_BACK; sleep 2
-S input swipe $X 20 $X $((H / 2)) 300; sleep 2
-shot 07-very-top
-has "the very top still opens the phone's own panel" "NotificationShade" "$(S dumpsys window | grep -m1 mCurrentFocus)"
-S cmd statusbar collapse; sleep 1
+# The same swipe with Phone Env stopped says what this phone does by itself; the strip mustn't change that.
+panel() {
+  S input swipe $1 5 $1 $((H * 2 / 3)) 400; sleep 2
+  case "$(S dumpsys window | grep mCurrentFocus)" in *NotificationShade*) echo opens ;; *) echo "stays shut" ;; esac
+  S cmd statusbar collapse; sleep 1
+}
+say "set up: $(S settings get global device_provisioned) $(S settings get secure user_setup_complete), $(S dumpsys statusbar | grep -m1 -i "mDisabled1")"
+S input swipe $X 5 $X $((H * 2 / 3)) 400; sleep 2; shot 07-very-top; S cmd statusbar collapse; sleep 1
+with="$(panel $X), $(panel $((W / 5)))"
+S am force-stop $P; sleep 1
+without="$(panel $X), $(panel $((W / 5)))"
+check "a pull from the very top does what it does without Phone Env" "$without" "$with"
+say "that is: $without"
+home; sleep 3; other
 S input swipe $X $Y $X $Y 1500; sleep 2
 S input keyevent KEYCODE_BACK; sleep 1
 other

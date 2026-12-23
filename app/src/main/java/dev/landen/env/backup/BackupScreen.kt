@@ -115,7 +115,7 @@ private suspend fun export(context: Context, c: AppContainer, uri: Uri): Pair<In
         BackupTodo(it.title, it.dueAt, it.hasTime, it.status == TodoRepository.STATUS_DONE, it.createdAt, it.doneAt)
     }
     val text = BackupFormat.encode(
-        Backup(modes, rules, todos, c.feedback.entries.value, c.settings.current.learnedRules, c.settings.current.roomLayout.ifBlank { null }, c.notes.text.value, c.settings.current.appGrid.ifBlank { null }, c.looks.looks.value - ModeLooksStore.BACKGROUND, c.looks.background),
+        Backup(modes, rules, todos, c.feedback.entries.value, c.settings.current.learnedRules, c.settings.current.roomLayout.ifBlank { null }, c.notes.text.value, c.settings.current.appGrid.ifBlank { null }, c.looks.looks.value - ModeLooksStore.BACKGROUND, c.looks.background, c.settings.current.panelHidden),
         System.currentTimeMillis(),
     )
     withContext(Dispatchers.IO) {

@@ -33,6 +33,23 @@ class NotificationActions(
 
     fun available(item: FeedItemEntity): Available {
         val entry = live.forRow(item.lastKey, item.threadKey) ?: return none
+        return available(entry)
+    }
+
+    /** The same for something in the Running row, which has a notification but no card. */
+    fun availableFor(key: String): Available = live.get(key)?.let(::available) ?: none
+
+    fun openRunning(key: String, packageName: String): Boolean {
+        val pi = live.get(key)?.sbn?.notification?.contentIntent
+        return (pi != null && send(pi, null)) || launchPackage(packageName)
+    }
+
+    fun runRunning(key: String, index: Int): Boolean {
+        val action = live.get(key)?.sbn?.notification?.actions?.getOrNull(index) ?: return false
+        return send(action.actionIntent, null)
+    }
+
+    private fun available(entry: LiveNotifications.Entry): Available {
         val actions = entry.sbn.notification.actions.orEmpty()
         val reply = actions.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }
         val chips = actions.mapIndexedNotNull { i, a ->

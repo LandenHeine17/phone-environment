@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import dev.landen.env.notifications.model.Denylist
 import dev.landen.env.notifications.model.LearnedRule
+import dev.landen.env.notifications.model.Running
 import dev.landen.env.notifications.model.SectionRule
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -60,6 +61,8 @@ data class EnvSettings(
     val shadeSync: Boolean = true,
     /** Takeover for every app (still never calls, alarms, codes, system apps, Lock Party). Off unless you turn it on. */
     val takeoverAllApps: Boolean = false,
+    /** Apps whose "still running" notification stays out of Samsung's bar ([dev.landen.env.notifications.PanelHider]). */
+    val panelHidden: Set<String> = Running.HIDE_BY_DEFAULT,
     /** The Feed handle sits across the top of the screen (true) or on a side edge (false). */
     val feedHandleTop: Boolean = true,
     /** Where the top handle sits across the screen, 0 = left, 1 = right. */
@@ -137,6 +140,7 @@ class SettingsStore(context: Context) {
         learnedRules = LearnedRule.decodeAll(prefs.getString("learned_rules", "")!!),
         shadeSync = prefs.getBoolean("shade_sync", true),
         takeoverAllApps = prefs.getBoolean("takeover_all_apps", false),
+        panelHidden = prefs.getStringSet("panel_hidden_apps", null)?.toSet() ?: Running.HIDE_BY_DEFAULT,
         feedHandleTop = prefs.getBoolean("feed_handle_top", true),
         feedHandleX = prefs.getFloat("feed_handle_x", 0.5f).coerceIn(0f, 1f),
         ideasOn = prefs.getBoolean("ideas_on", true),
@@ -205,6 +209,7 @@ class SettingsStore(context: Context) {
             putString("learned_rules", LearnedRule.encodeAll(s.learnedRules))
             putBoolean("shade_sync", s.shadeSync)
             putBoolean("takeover_all_apps", s.takeoverAllApps)
+            putStringSet("panel_hidden_apps", s.panelHidden)
             putBoolean("feed_handle_top", s.feedHandleTop)
             putFloat("feed_handle_x", s.feedHandleX)
             putBoolean("ideas_on", s.ideasOn)

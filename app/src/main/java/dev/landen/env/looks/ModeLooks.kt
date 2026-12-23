@@ -113,8 +113,8 @@ class ModeLooksStore(private val context: Context, finder: FaceFinder = MlKitFac
 
     /** How big this phone's screen is, in pixels. */
     val screenSize: Pair<Int, Int> get() = runCatching {
-        context.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds.let { it.width() to it.height() }
-    }.getOrElse { context.resources.displayMetrics.let { it.widthPixels to it.heightPixels } }
+        context.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds.takeUnless { it.isEmpty }?.let { it.width() to it.height() }
+    }.getOrNull() ?: context.resources.displayMetrics.let { it.widthPixels to it.heightPixels }
 
     fun get(modeId: Long): ModeLook = _looks.value[modeId] ?: ModeLook()
 

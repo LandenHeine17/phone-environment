@@ -35,6 +35,7 @@ object Restore {
                 s.copy(learnedRules = (b.learned + mine).distinctBy { it.id })
             }
         }
+        b.panelHidden?.let { apps -> part("what's hidden from Samsung's bar") { c.settings.update { it.copy(panelHidden = apps) } } }
         return Done(added, missed)
     }
 

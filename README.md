@@ -84,9 +84,12 @@ If Home is broken or crashing:
 - **Apps room:** fills itself with the apps you use most (with Android's usage access) and folders for the
   rest. Move things around, make folders, add widgets.
 - **Feed:** your notifications, one row per conversation, sorted into People, School, Clubs & work,
-  Updates and Noise. Reply, use the app's own buttons, or open it. Hold a card to teach it ("Don't
-  show ones like this", "Always quiet", "Always important"). Ads stay out. Sign-in codes show for
+  Updates and Noise. Reply, use the app's own buttons, or open it. Hold a card to hide ones like
+  it, or make them persistent, quiet or important. Ads stay out. Sign-in codes show for
   60 seconds and are never saved. Banks, authenticators and password managers are never read.
+- **Running:** things that stay up while they run (Tailscale, Maps, music) have a row at the top of the Feed
+  instead of a card. Hold one to also hide it from Samsung's bar. Android doesn't let an app remove those, so
+  Phone Env snoozes them an hour at a time: the app keeps running, and without Phone Env they come back.
 - **Pulling the Feed down:** a small strip just under the status bar in every app. Drag it to peek,
   keep going for the whole Feed. Dragging from the very top still opens Samsung's panel.
 - **To-do:** typed, spoken or suggested from messages. Can sync with one Google Tasks list.

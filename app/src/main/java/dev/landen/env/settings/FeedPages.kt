@@ -36,6 +36,7 @@ import dev.landen.env.core.ui.SwitchRow
 import dev.landen.env.handle.FeedTile
 import dev.landen.env.home.AppEntry
 import dev.landen.env.notifications.model.Denylist
+import dev.landen.env.notifications.model.Running
 import dev.landen.env.notifications.model.TakeoverPolicy
 
 /** The strip under the status bar that pulls the Feed down in any app, and the tile in Samsung's panel. */
@@ -121,8 +122,39 @@ internal fun HidePanelPage(c: AppContainer, onBack: () -> Unit) {
     val apps by c.apps.apps.collectAsStateWithLifecycle()
     val choices = remember(apps) { apps.choices() }
     val lockParty = c.lockPartyPackage()
+    val version by c.live.version.collectAsStateWithLifecycle()
+    // What's running now, plus anything already switched on.
+    val running = remember(version, s.learnedRules) {
+        c.live.all().values.mapNotNull { e -> e.prepared?.let { runCatching { c.pipeline.running(it) }.getOrNull() } }
+            .filter { it.shown || it.packageName in s.panelHidden }.distinctBy { it.packageName }.associateBy { it.packageName }
+    }
+    val alwaysOn = (running.keys + s.panelHidden).mapNotNull { pkg ->
+        val name = running[pkg]?.appLabel ?: choices.firstOrNull { it.packageName == pkg }?.label ?: return@mapNotNull null
+        pkg to name
+    }.sortedBy { it.second.lowercase() }
 
     Page(SettingsPage.HidePanel.title, onBack) {
+        SectionLabel("Things that stay up while they run")
+        PageText("They're in the Running row at the top of the Feed. Switch one on here and it also leaves Samsung's bar. The app keeps running, and if you ever remove Phone Env they come back by themselves within the hour.")
+        if (alwaysOn.isEmpty()) PageText("Nothing is running right now. Apps show up here once they do.")
+        else RowGroup {
+            alwaysOn.forEachIndexed { i, (pkg, name) ->
+                if (i > 0) GroupDivider()
+                val note = running[pkg]
+                SwitchRow(
+                    name,
+                    checked = pkg in s.panelHidden && note?.stuck == null,
+                    onCheckedChange = { on -> c.settings.update { it.copy(panelHidden = if (on) it.panelHidden + pkg else it.panelHidden - pkg) } },
+                    subtitle = when {
+                        note == null -> "Not running now"
+                        note.stuck != null -> note.stuck
+                        else -> Running.hideCost(note.kind)
+                    },
+                    enabled = note?.stuck == null,
+                )
+            }
+        }
+        SectionLabel("Everything else")
         PageCard {
             CardSwitch(
                 "Hide what the Feed already has",

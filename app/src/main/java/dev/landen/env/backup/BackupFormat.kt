@@ -43,6 +43,8 @@ data class Backup(
     val looks: Map<Long, ModeLook> = emptyMap(),
     /** Home's background, one for every mode (version 7; null in older files). Photos stay on the phone. */
     val background: ModeLook? = null,
+    /** Apps whose "still running" notification stays out of Samsung's bar (version 8; null in older files). */
+    val panelHidden: Set<String>? = null,
 )
 
 /**
@@ -51,7 +53,7 @@ data class Backup(
  * is something you can move off the phone.
  */
 object BackupFormat {
-    const val VERSION = 7
+    const val VERSION = 8
 
     fun encode(b: Backup, now: Long): String {
         val o = JSONObject()
@@ -116,6 +118,7 @@ object BackupFormat {
                     put("keywords", JSONArray(r.keywords))
                     put("action", r.action.name)
                     put("createdAt", r.createdAt)
+                    if (r.notMessages) put("notMessages", true)
                 })
             }
         })
@@ -123,6 +126,7 @@ object BackupFormat {
         b.notes?.takeIf { it.isNotBlank() }?.let { o.put("notes", it) }
         b.appGrid?.takeIf { it.isNotBlank() }?.let { o.put("appGrid", it) }
         b.background?.let { o.put("background", ModeLookCodec.encode(it)) }
+        b.panelHidden?.let { o.put("panelHidden", JSONArray(it.sorted())) }
         return o.toString(2)
     }
 
@@ -205,6 +209,7 @@ object BackupFormat {
                 keywords = keywords,
                 action = action,
                 createdAt = r.optLong("createdAt"),
+                notMessages = r.optBoolean("notMessages"),
             )
         }
         val roomLayout = if (o.has("roomLayout") && !o.isNull("roomLayout")) {
@@ -215,7 +220,8 @@ object BackupFormat {
             dev.landen.env.rooms.AppGrid.decode(o.optString("appGrid").take(40_000)).encode().ifBlank { null }
         } else null
         val background = if (o.isNull("background")) null else ModeLookCodec.decode(o.optString("background"))
-        return Backup(modes, rules, todos, feedback, learned, roomLayout, notes, appGrid, looks, background)
+        val panelHidden = if (o.has("panelHidden")) o.optJSONArray("panelHidden").strings().map { it.take(200) }.toSet() else null
+        return Backup(modes, rules, todos, feedback, learned, roomLayout, notes, appGrid, looks, background, panelHidden)
     }
 
     private fun JSONArray?.objects(): List<JSONObject> =

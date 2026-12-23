@@ -94,6 +94,30 @@ class UpgradeTest {
         assertEquals(2, s.voiceShakeSensitivity)
     }
 
+    /** What the Feed learned, as v0.1.82 wrote it. */
+    @Test
+    fun everythingTheFeedLearnedIsKept() {
+        val lines = listOf(
+            "v1\tr1\tcom.snapchat.android\tSnapchat\tSender\tUpdating messages...\t\tHide\t11",
+            "v1\tr2\tcom.snapchat.android\tSnapchat\tKind\tAlex\tupdated location\tQuiet\t12",
+            "v1\tr3\tcom.duolingo\tDuolingo\tApp\t\t\tImportant\t13",
+        )
+        prefs("env_settings").edit().putString("learned_rules", lines.joinToString("\n")).putBoolean("takeover_enabled", true).commit()
+        val store = SettingsStore(app)
+        val rules = store.current.learnedRules
+        assertEquals(listOf("r1", "r2", "r3"), rules.map { it.id })
+        assertEquals("Updating messages...", rules[0].sender)
+        assertEquals(listOf("updated", "location"), rules[1].keywords)
+        // Any other setting saved afterwards writes them back exactly as they were.
+        store.update { it.copy(haptics = false) }
+        assertEquals(lines, prefs("env_settings").getString("learned_rules", "")!!.lines())
+        assertTrue(store.current.takeoverEnabled)
+        assertEquals("only the two that just say they're on", setOf("com.tailscale.ipn", "com.wispr.flowapp"), store.current.panelHidden)
+        // Switching both off stays off.
+        store.update { it.copy(panelHidden = emptySet()) }
+        assertEquals(emptySet<String>(), SettingsStore(app).current.panelHidden)
+    }
+
     @Test
     fun looksAndNotesAreKept() {
         prefs("mode_looks").edit().putString("look_2", "Gradient|0.45|false|true|60").putString("look_5", "Tinted|0.30|false|false").commit()

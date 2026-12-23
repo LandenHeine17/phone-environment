@@ -64,10 +64,10 @@ jobs:
       - name: Unit tests
         # One retry: Robolectric downloads an Android jar the first time and that download can flake.
         # A real test failure fails both times.
-        run: ./gradlew --no-daemon testDebugUnitTest || { echo "Retrying once"; ./gradlew --no-daemon testDebugUnitTest; }
+        run: ./gradlew --no-daemon :app:testDebugUnitTest || { echo "Retrying once"; ./gradlew --no-daemon :app:testDebugUnitTest; }
 
       - name: Build stable and dev APKs
-        run: ./gradlew --no-daemon assembleRelease assembleDebug
+        run: ./gradlew --no-daemon :app:assembleRelease :app:assembleDebug
 
       - name: Collect APKs
         run: |
@@ -75,6 +75,14 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "out/phone-env-${CI_VERSION_CODE}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "out/phone-env-dev-${CI_VERSION_CODE}.apk"
           ls -la out
+
+      # Branches only: stand-ins for Tailscale, Snapchat, a map and a player, for the phone test.
+      - name: Build the pretend apps
+        if: github.ref != 'refs/heads/main'
+        run: |
+          ./gradlew --no-daemon :pretend:assembleDebug
+          mkdir -p out/pretend
+          for f in vpn snaps maps tunes; do cp pretend/build/outputs/apk/$f/debug/*.apk out/pretend/$f.apk; done
 
       - name: Check signature
         run: |
@@ -134,7 +142,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [phone-test, rooms-test]
+        test: [phone-test, running-test, rooms-test]
     env:
       IMAGE: system-images;android-35;google_apis;x86_64
     steps:

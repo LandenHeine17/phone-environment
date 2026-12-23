@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * What's playing, from the system's media sessions. Works because the app has notification
- * access (getActiveSessions needs the listener's component). Only runs while Home is on screen.
+ * access (getActiveSessions needs the listener's component). Only runs while Home or the Feed is on screen.
  */
 class MusicController(
     private val context: Context,
@@ -62,7 +62,7 @@ class MusicController(
     private val msm = context.getSystemService(MediaSessionManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private var controller: MediaController? = null
-    private var started = false
+    private val watching = HashSet<String>()
     /** When playback last stopped being "playing"; paused strips hide after 15 minutes. */
     private var pausedSince = 0L
     private var queue: List<Song> = emptyList()
@@ -86,21 +86,22 @@ class MusicController(
         }
     }
 
-    fun start() {
-        if (started) return
-        started = true
+    /** [who]: the screen that shows it, so one closing doesn't stop it for the other. */
+    fun start(who: String = "home") {
+        if (!watching.add(who) || watching.size > 1) return
         runCatching { msm?.addOnActiveSessionsChangedListener(sessionsListener, listenerComponent, handler) }
             .onFailure { Log.i(TAG, "no media access yet (${it.javaClass.simpleName})") }
         refreshSessions()
     }
 
-    fun stop() {
-        if (!started) return
-        started = false
+    fun stop(who: String = "home") {
+        if (!watching.remove(who) || watching.isNotEmpty()) return
         runCatching { msm?.removeOnActiveSessionsChangedListener(sessionsListener) }
         controller?.unregisterCallback(callback)
         controller = null
         queue = emptyList()
+        others.forEach { it.unregisterCallback(starting) }
+        others = emptyList()
     }
 
     private fun refreshSessions() {
@@ -117,6 +118,9 @@ class MusicController(
             chosen?.registerCallback(callback, handler)
             queue = runCatching { chosen?.queue }.getOrNull().songs()
         }
+        others.forEach { it.unregisterCallback(starting) }
+        others = list.filter { it.sessionToken != chosen?.sessionToken }
+        others.forEach { it.registerCallback(starting, handler) }
         publish()
     }
 
@@ -181,6 +185,14 @@ class MusicController(
         val side = minOf(b.width, b.height)
         val middle = if (b.width == b.height) b else Bitmap.createBitmap(b, (b.width - side) / 2, (b.height - side) / 2, side, side)
         return if (side <= ART) middle else middle.scale(ART, ART)
+    }
+
+    /** Players that are open but not the one showing. A player opens first and starts playing after, and Android only announces the opening. */
+    private var others: List<MediaController> = emptyList()
+    private val starting = object : MediaController.Callback() {
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            if (state?.state == PlaybackState.STATE_PLAYING) refreshSessions()
+        }
     }
 
     fun playPause() {

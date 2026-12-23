@@ -13,6 +13,8 @@ import dev.landen.env.notifications.model.FeedDraft
 import dev.landen.env.notifications.model.FeedMerge
 import dev.landen.env.notifications.model.Grouping
 import dev.landen.env.notifications.model.Pipeline
+import dev.landen.env.notifications.model.RunningNote
+import dev.landen.env.notifications.model.StatusNote
 import dev.landen.env.notifications.model.Section
 import dev.landen.env.notifications.model.ShadeSync
 import dev.landen.env.todo.DetectInput
@@ -49,6 +51,9 @@ class FeedRepository(
         /** The redacted copy (what was saved), for takeover checks. */
         val captured: Captured?,
         val passThrough: Boolean,
+        /** It went to the Running row instead of a card. */
+        val running: RunningNote? = null,
+        val prepared: Pipeline.Prepared? = null,
     )
 
     private val nothing = IngestResult(false, null, null, false, null, false)
@@ -65,8 +70,12 @@ class FeedRepository(
 
         // 2. Dedupe (on reconnect, getActiveNotifications returns things we already have).
         if (source != "sample" && dao.raw().countSame(c.key, c.postTime) > 0) {
-            val existing = existingThreadKey(c)
-            return IngestResult(false, existing, null, prepared.code != null || prepared.codeRedactedBySystem, c, false)
+            val known = runCatching { pipeline.normalize(prepared) }.getOrNull()
+            if (known?.running != null) leaveCards(dao, c.key)
+            return IngestResult(
+                false, known?.draft?.threadKey, null, prepared.code != null || prepared.codeRedactedBySystem, c, false,
+                running = known?.running, prepared = prepared,
+            )
         }
 
         val hadCode = prepared.code != null || prepared.codeRedactedBySystem
@@ -97,7 +106,8 @@ class FeedRepository(
                 skippedFromFeed = draft == null,
             ),
         )
-        if (draft == null) return IngestResult(true, null, null, hadCode, c, false)
+        if (normalized.running != null) leaveCards(dao, c.key)
+        if (draft == null) return IngestResult(true, null, null, hadCode, c, false, running = normalized.running, prepared = prepared)
 
         // 4. Merge into the Feed row.
         val feed = dao.feed()
@@ -174,7 +184,8 @@ class FeedRepository(
             )
         }
         // 5. To-do suggestions. Never allowed to break saving: a failure is noted in the Raw log.
-        if (todos != null && merged.newMessages.isNotEmpty() && !draft.passThrough && !skipTodos(c.packageName)) {
+        val chatter = draft.handler == StatusNote.BATCH
+        if (todos != null && !chatter && merged.newMessages.isNotEmpty() && !draft.passThrough && !skipTodos(c.packageName)) {
             runCatching { suggestTodos(c, draft, merged.newMessages, id) }.onFailure { e ->
                 Log.w(TAG, "to-do check failed for ${c.packageName}: ${e.javaClass.simpleName}")
                 problems?.add("to-do check (${c.packageName})", e)
@@ -182,13 +193,19 @@ class FeedRepository(
             }
         }
         // 6. Calendar ideas. Apps Lock Party blocks are read like any other; Lock Party's own posts never are.
-        if (ideas != null && merged.newMessages.isNotEmpty() && !draft.passThrough) {
+        if (ideas != null && !chatter && merged.newMessages.isNotEmpty() && !draft.passThrough) {
             runCatching { suggestIdeas(c, draft, merged.newMessages, id, hadCode) }.onFailure { e ->
                 Log.w(TAG, "idea check failed for ${c.packageName}: ${e.javaClass.simpleName}")
                 problems?.add("calendar idea check (${c.packageName})", e)
             }
         }
-        IngestResult(true, draft.threadKey, id, hadCode, c, draft.passThrough)
+        IngestResult(true, draft.threadKey, id, hadCode, c, draft.passThrough, prepared = prepared)
+    }
+
+    /** It's in the Running row now, so a card this same notification made earlier goes. */
+    private suspend fun leaveCards(db: EnvDatabase, key: String) {
+        val card = db.feed().byLastKey(key) ?: return
+        if (!card.isDismissed) db.feed().dismissHandled(card.id, System.currentTimeMillis())
     }
 
     private suspend fun suggestIdeas(c: Captured, draft: FeedDraft, newMessages: List<CapturedMessage>, feedItemId: Long, hadCode: Boolean) {

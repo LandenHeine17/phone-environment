@@ -1,5 +1,6 @@
 package dev.landen.env.notifications
 
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.service.notification.NotificationListenerService
@@ -13,7 +14,7 @@ import kotlinx.coroutines.launch
  * Sees every notification. Bound by the system (not a foreground service).
  * Work happens on the container's single-file "ingest" dispatcher; this class only hands off.
  */
-class EnvNotificationListener : NotificationListenerService() {
+class EnvNotificationListener : NotificationListenerService(), PanelHider.Bar {
 
     private val container get() = (application as EnvApp).container
 
@@ -32,6 +33,7 @@ class EnvNotificationListener : NotificationListenerService() {
         Log.i(TAG, "connected, ${active.size} active")
         c.ingestScope.launch {
             for (sbn in active) handle(sbn, source = "active")
+            runCatching { c.panelHider.onConnected() }
             // Anything handled while we weren't listening (update, restart, reboot) leaves the Feed too.
             if (c.settings.current.shadeSync && !c.safeMode.isOn) {
                 val keys = active.map { it.key }.toSet()
@@ -65,6 +67,9 @@ class EnvNotificationListener : NotificationListenerService() {
         // We cleared it ourselves (takeover / dismiss / open from the Feed): keep it live, so open and
         // reply can still try. The Feed already did whatever it meant to do with the card.
         if (reason == REASON_LISTENER_CANCEL) return
+        // We hid it from Samsung's bar ourselves: it's still running, and still in the Running row.
+        if (reason == REASON_SNOOZED && c.panelHider.isHidden(sbn.key)) return
+        c.panelHider.onGone(sbn.key)
         val threadKey = c.live.get(sbn.key)?.threadKey
         c.live.remove(sbn.key)
         if (c.safeMode.isOn) return
@@ -89,7 +94,11 @@ class EnvNotificationListener : NotificationListenerService() {
             val captured = c.extractor.extract(sbn)
             val result = c.feedRepository.ingest(captured, source, pinCode = source == "listener")
             if (result.captured == null) return // denylisted: nothing stored, not even in memory
-            c.live.put(sbn, result.threadKey)
+            c.live.put(sbn, result.threadKey, result.prepared)
+            result.running?.let { note ->
+                c.panelHider.onPosted(note)
+                return
+            }
 
             // Take over the shade: only after the Room write succeeded, only for allowlisted apps.
             if (result.stored && result.threadKey != null && !result.passThrough) {
@@ -104,6 +113,16 @@ class EnvNotificationListener : NotificationListenerService() {
             Log.w(TAG, "capture failed for ${sbn.packageName}: ${e.javaClass.simpleName}")
             if (e !is dev.landen.env.data.DbUnavailable) runCatching { c.problems.add("capture (${sbn.packageName})", e) }
         }
+    }
+
+    // --- What PanelHider asks of Android ---
+
+    override fun snooze(key: String, millis: Long) = snoozeNotification(key, millis)
+    override fun showing(): List<StatusBarNotification> = activeNotifications?.toList().orEmpty()
+    override fun snoozed(): List<StatusBarNotification> = snoozedNotifications?.toList().orEmpty()
+    override fun isLoud(key: String): Boolean {
+        val r = Ranking()
+        return currentRanking?.getRanking(key, r) == true && r.importance >= NotificationManager.IMPORTANCE_DEFAULT
     }
 
     companion object {

@@ -69,6 +69,8 @@ class MusicController(
         runCatching { msm?.removeOnActiveSessionsChangedListener(sessionsListener) }
         controller?.unregisterCallback(callback)
         controller = null
+        others.forEach { it.unregisterCallback(starting) }
+        others = emptyList()
     }
 
     private fun refreshSessions() {
@@ -84,6 +86,9 @@ class MusicController(
             controller = chosen
             chosen?.registerCallback(callback, handler)
         }
+        others.forEach { it.unregisterCallback(starting) }
+        others = list.filter { it.sessionToken != chosen?.sessionToken }
+        others.forEach { it.registerCallback(starting, handler) }
         publish()
     }
 
@@ -110,6 +115,14 @@ class MusicController(
         val art = if (prev != null && prev.title == title && prev.art != null) prev.art
         else bitmap?.let { b -> runCatching { b.scale(128, 128).asImageBitmap() }.getOrNull() }
         _state.value = NowPlaying(title, artist, art, isPlaying, c.packageName)
+    }
+
+    /** Players that are open but not the one showing. A player opens first and starts playing after, and Android only announces the opening. */
+    private var others: List<MediaController> = emptyList()
+    private val starting = object : MediaController.Callback() {
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            if (state?.state == PlaybackState.STATE_PLAYING) refreshSessions()
+        }
     }
 
     fun playPause() {

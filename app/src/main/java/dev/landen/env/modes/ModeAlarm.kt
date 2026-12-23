@@ -12,8 +12,8 @@ import java.time.ZonedDateTime
 
 /**
  * Wakes the app when a time rule starts or ends, so Wind-down turns the screen gray at 11 PM while
- * you're in another app, not the next time you visit Home. One alarm, only for time rules, and
- * Android may move it by a few minutes to save battery.
+ * you're in another app, not the next time you visit Home. One alarm at a time, and
+ * only for time rules, so it's a handful of wake-ups a day.
  */
 object ModeAlarm {
     fun set(context: Context, at: ZonedDateTime?) {
@@ -23,8 +23,11 @@ object ModeAlarm {
             Intent(context, ModeAlarmReceiver::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        if (at == null) alarms.cancel(pending)
-        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toInstant().toEpochMilli(), pending)
+        if (at == null) return alarms.cancel(pending)
+        val time = at.toInstant().toEpochMilli()
+        // On the minute: without "exact" Android may be up to an hour late.
+        runCatching { alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pending) }
+            .onFailure { alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pending) }
     }
 }
 

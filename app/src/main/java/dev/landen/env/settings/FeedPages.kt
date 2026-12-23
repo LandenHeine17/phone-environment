@@ -64,7 +64,7 @@ internal fun PullDownPage(c: AppContainer, onBack: () -> Unit) {
             }
             CardSwitch(
                 "Show the strip",
-                if (s.feedHandle && !canDraw) "Shows once it's allowed above" else "It hides on the lock screen, sideways and on Home",
+                if (s.feedHandle && !canDraw) "Shows once it's allowed above" else "Hides on Home, on the lock screen and sideways. Android also hides it in its own settings",
                 checked = s.feedHandle && canDraw,
                 enabled = canDraw,
             ) { on -> c.settings.update { it.copy(feedHandle = on) } }
@@ -169,10 +169,14 @@ internal fun QuietAppsPage(c: AppContainer, onBack: () -> Unit) {
             }
             SettingRow("Pick apps", onClick = { picking = Picking.Quiet })
         }
-        SectionLabel("Never read", trailing = "${s.denylist.size}")
-        PageText("Dropped before anything is saved.")
+        val (here, notHere) = s.denylist.partition { pkg -> choices.any { it.packageName == pkg } }
+        SectionLabel("Never read", trailing = "${here.size}")
+        PageText(
+            "Dropped before anything is saved." +
+                if (notHere.isEmpty()) "" else " ${notHere.size} more are on the list in case you install them: banks, password managers and sign-in apps.",
+        )
         RowGroup {
-            s.denylist.sortedBy(::name).forEach { pkg ->
+            here.sortedBy(::name).forEach { pkg ->
                 Removable(name(pkg)) { c.settings.update { it.copy(denylist = it.denylist - pkg) } }
                 GroupDivider()
             }

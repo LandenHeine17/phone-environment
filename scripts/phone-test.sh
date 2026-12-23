@@ -69,7 +69,9 @@ has "Wind-down is gray now, the rest of its look unchanged" "Gradient|0.60|true|
 case "$(S cat $D/shared_prefs/edge_handle.xml)" in *snoozed_until*) say "FAIL  the hidden pill is still hidden"; fails=$((fails + 1)) ;; *) say "ok    the hidden pill is back" ;; esac
 
 say "--- the strip, over another app"
-S am start -a android.settings.SETTINGS > /dev/null; sleep 4
+# Not Android's own Settings: those hide every app's overlays.
+other() { S am start -a android.intent.action.SHOW_ALARMS > /dev/null; sleep 3; }
+other; sleep 3
 strip() { S dumpsys window windows | grep -c "Window #.*$P}" ; }
 wm=$(S dumpsys window windows)
 echo "$wm" > "$OUT/windows.txt"
@@ -77,7 +79,7 @@ has "the strip is there" "ty=APPLICATION_OVERLAY" "$(echo "$wm" | grep -A12 "$P"
 shot 03-strip
 read -r W H < <(S wm size | tail -1 | sed 's/.*: //; s/x/ /')
 X=$((W / 2)); top=$(S dumpsys window | grep -m1 -oE "mStatusBarHeight=[0-9]+|statusBars.*frame=\[0,0\]\[[0-9]+,[0-9]+\]" | grep -oE "[0-9]+" | tail -1); top=${top:-66}
-Y=$((top + 12)); say "screen ${W}x$H, status bar $top"
+Y=$((top + 34)); say "screen ${W}x$H, status bar $top"
 S "input motionevent DOWN $X $Y; input motionevent MOVE $X $((Y + 40)); input motionevent MOVE $X $((H / 5)); input motionevent MOVE $X $((H * 3 / 10))"; sleep 3
 shot 04-pulling
 S "input motionevent MOVE $X $((H * 35 / 100)); input motionevent UP $X $((H * 35 / 100))"; sleep 2
@@ -88,12 +90,13 @@ case "$(S dumpsys activity activities | grep -m1 topResumedActivity)" in *FeedOv
 S input swipe $X $Y $X $((H * 9 / 10)) 500; sleep 3
 shot 06-full
 S input keyevent KEYCODE_BACK; sleep 2
-S input swipe $X 2 $X $((H / 2)) 300; sleep 2
+S input swipe $X 20 $X $((H / 2)) 300; sleep 2
 shot 07-very-top
 has "the very top still opens the phone's own panel" "NotificationShade" "$(S dumpsys window | grep -m1 mCurrentFocus)"
 S cmd statusbar collapse; sleep 1
 S input swipe $X $Y $X $Y 1500; sleep 2
 S input keyevent KEYCODE_BACK; sleep 1
+other
 has "holding it doesn't make it go away" "ty=APPLICATION_OVERLAY" "$(S dumpsys window windows | grep -A12 "$P")"
 
 say "--- Settings, its own app"
@@ -108,7 +111,7 @@ S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE PhoneLook > /d
 has "it knows the command has been run" "Your laptop" "$(texts)"
 
 say "--- Wind-down, while you're in another app"
-S am start -a android.settings.SETTINGS > /dev/null; sleep 2
+other
 check "not gray at noon" "null" "$(gray)"
 S date 121522592026.55 > /dev/null; S am broadcast -a android.intent.action.TIME_SET > /dev/null
 check "gray at 11 PM" "1" "$(until_is 90 1 gray)"

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -172,12 +171,11 @@ internal fun NotesWaiting(out: List<NoteOut>, hasKeep: Boolean, onSend: (NoteOut
     @Composable
     fun Line(n: NoteOut, send: String) {
         EnvCard(Modifier.padding(horizontal = 12.dp, vertical = 3.dp)) {
-            Text(n.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 4, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (hasKeep) TextButton(onClick = { onSend(n) }) { Text(send) }
-                Spacer(Modifier.weight(1f))
+                Text(n.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 IconButton(onClick = { onRemove(n) }) { Icon(Icons.Filled.Close, contentDescription = "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
+            if (hasKeep) OutlinedButton(onClick = { onSend(n) }) { Text(send) }
         }
     }
 

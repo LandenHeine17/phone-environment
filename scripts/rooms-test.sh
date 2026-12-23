@@ -25,10 +25,12 @@ texts() { S uiautomator dump /sdcard/ui.xml > /dev/null; S cat /sdcard/ui.xml; }
 at() { texts | python3 -c '
 import re, sys
 want, x = sys.argv[1], sys.stdin.read()
-for n in re.findall(r"<node [^>]*>", x):
-    if re.search(r" (?:text|content-desc)=\"" + re.escape(want) + r"[^\"]*\"", n):
-        a, b, c, d = map(int, re.search(r"bounds=\"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", n).groups())
-        print((a + c) // 2, (b + d) // 2); break
+def find(rest):
+    return next((n for n in re.findall(r"<node [^>]*>", x) if re.search(r" (?:text|content-desc)=\"" + re.escape(want) + rest + r"\"", n)), None)
+n = find("") or find(r"[^\"]*")  # those very words, else something that starts with them
+if n:
+    a, b, c, d = map(int, re.search(r"bounds=\"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", n).groups())
+    print((a + c) // 2, (b + d) // 2)
 ' "$1"; }
 tap() { # text
   local xy; xy=$(at "$1"); if [ -n "$xy" ]; then S input tap $xy; sleep 2; else say "FAIL  nothing called '$1' to tap"; fails=$((fails + 1)); fi

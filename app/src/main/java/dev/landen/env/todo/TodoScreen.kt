@@ -145,7 +145,7 @@ fun TodoScreen(
                 }
             }
         },
-        bottomBar = { QuickAdd("Add a to-do, like \"essay draft tue 5pm\"", onAdd = { haptics.confirm(); viewModel.add(it) }) },
+        bottomBar = { QuickAdd("Add a to-do, like \"essay tue 5pm\"", onAdd = { haptics.confirm(); viewModel.add(it) }) },
     ) {
         header()
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 16.dp)) {

@@ -171,9 +171,9 @@ internal fun WeatherPanel(w: Weather, failed: Boolean, busy: Boolean, onRefresh:
             if (hours.isNotEmpty()) {
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth()) {
-                    hours.forEachIndexed { i, h ->
+                    hours.forEach { h ->
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(if (i == 0) "Now" else hourFormat.format(Instant.ofEpochMilli(h.at).atZone(zone)), color = Dim, fontSize = 13.sp, maxLines = 1)
+                            Text(if (h.at <= now) "Now" else hourFormat.format(Instant.ofEpochMilli(h.at).atZone(zone)), color = Dim, fontSize = 13.sp, maxLines = 1)
                             Text(w.temp(h.temperature), color = Color.White, fontSize = 17.sp, maxLines = 1, modifier = Modifier.padding(vertical = 2.dp))
                             Text(WeatherParse.short(h.code), color = Dim, fontSize = 12.sp, maxLines = 1, softWrap = false)
                         }

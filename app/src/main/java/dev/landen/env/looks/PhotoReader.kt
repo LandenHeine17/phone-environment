@@ -8,6 +8,7 @@ import android.graphics.Matrix
 import android.graphics.Rect
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Trace
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -30,7 +31,7 @@ class PhotoReader(private val context: Context, private val finder: FaceFinder) 
     private val found = context.getSharedPreferences("photo_faces", Context.MODE_PRIVATE)
 
     /** Everything off the main thread. Null when the photo can't be read. */
-    fun read(uri: Uri, screenW: Int, screenH: Int): Picture? = runCatching { open(uri, screenW, screenH) }
+    fun read(uri: Uri, screenW: Int, screenH: Int): Picture? = runCatching { trace("photo opened") { open(uri, screenW, screenH) } }
         .onFailure { Log.w("EnvPhotos", "couldn't open a photo: ${it.javaClass.simpleName}") }.getOrNull()
 
     internal fun open(uri: Uri, screenW: Int, screenH: Int): Picture {
@@ -54,7 +55,7 @@ class PhotoReader(private val context: Context, private val finder: FaceFinder) 
         val upright = turned(cut, turn)
         val brightness = brightness(upright)
         // On its way to the graphics chip here, not on the first frame that draws it.
-        val quick = runCatching { upright.copy(Bitmap.Config.HARDWARE, false) }.getOrNull()
+        val quick = runCatching { trace("photo sent ahead") { upright.copy(Bitmap.Config.HARDWARE, false) } }.getOrNull()
         return Picture((quick ?: upright).asImageBitmap(), brightness)
     }
 
@@ -78,11 +79,13 @@ class PhotoReader(private val context: Context, private val finder: FaceFinder) 
         }.getOrNull() ?: return null
         // ML Kit wants at least 32 pixels each way.
         val straight = if (small.width < 32 || small.height < 32) emptyList() else finder.find(small) ?: return null
-        var result = PhotoFaces(size.first, size.second, 0, straight)
-        if (straight.isEmpty() && small.width > small.height && lostItsWayUp(uri)) {
+        fun faces(l: List<FoundFace>) = l.map { it.box }
+        fun lean(l: List<FoundFace>) = if (l.isEmpty()) 180f else l.map { it.lean }.average().toFloat()
+        var result = PhotoFaces(size.first, size.second, 0, faces(straight))
+        if (small.width > small.height && lean(straight) > ON_ITS_SIDE && lostItsWayUp(uri)) {
             // A copy from build 106 or before: an upright photo lies on its side in there. The faces say which way is up.
-            val best = listOf(90, 270).map { t -> t to finder.find(turned(small, t)).orEmpty() }.maxBy { (_, f) -> f.sumOf { ((it.right - it.left) * (it.bottom - it.top)).toDouble() } }
-            if (best.second.isNotEmpty()) result = result.copy(turn = best.first, faces = best.second)
+            val (turn, best) = listOf(90, 270).map { t -> t to finder.find(turned(small, t)).orEmpty() }.minBy { (_, l) -> lean(l) }
+            if (lean(best) < 90f - ON_ITS_SIDE) result = result.copy(turn = turn, faces = faces(best))
         }
         found.edit {
             if (found.all.size > MOST_KEPT) clear()
@@ -118,6 +121,16 @@ class PhotoReader(private val context: Context, private val finder: FaceFinder) 
         return b
     }
 
+    /** Names a piece of work in a system trace, for scripts/pictures-test.sh. */
+    private inline fun <T> trace(name: String, block: () -> T): T {
+        Trace.beginSection(name)
+        try {
+            return block()
+        } finally {
+            Trace.endSection()
+        }
+    }
+
     private fun turned(b: Bitmap, turn: Int): Bitmap =
         if (turn == 0) b else Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(turn.toFloat()) }, true)
 
@@ -141,6 +154,8 @@ class PhotoReader(private val context: Context, private val finder: FaceFinder) 
         private const val LOOK_AT = 1600
         private const val LONGEST_COPY = 5000
         private const val MOST_KEPT = 3000
+        /** Faces leaning more than this many degrees mean the photo does, not the people in it. */
+        private const val ON_ITS_SIDE = 60f
 
         /** Where a part of the turned photo is in the photo as it's stored. */
         fun unturned(w: FaceCrop.Window, turn: Int): FaceCrop.Window = when (turn) {

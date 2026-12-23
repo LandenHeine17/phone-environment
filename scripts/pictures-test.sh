@@ -64,9 +64,10 @@ measure() { # name
   adb shell atrace --async_start -b 32768 -a $P gfx view > /dev/null 2>&1
   trips > /dev/null
   adb shell atrace --async_stop > "$OUT/trace.txt" 2>/dev/null
-  python3 "$HERE/photo-cost.py" "$OUT/trace.txt" "$(S pidof $P)" "$1" | tee -a "$OUT/result.txt"
+  python3 "$HERE/photo-cost.py" "$OUT/trace.txt" "$(S pidof $P)" "$1" 2>&1 | tee -a "$OUT/result.txt"
   mv "$OUT/trace.txt" "trace-$1.txt"
 }
+trips_home() { S input swipe $((W * 25 / 100)) $((H / 2)) $((W * 85 / 100)) $((H / 2)) 250; sleep 2; S input keyevent KEYCODE_HOME; sleep 6; }
 plain() {
   S am force-stop $P; sleep 1
   put mode_looks '<string name="look_0">Tinted|0.30|false|false|15</string>'
@@ -75,7 +76,8 @@ plain() {
 round() { # old or new
   plain; measure "$1-wallpaper"
   album big 15; measure "$1-album-15min"; shot "$1-album"
-  album big 0; measure "$1-album-each-visit"
+  album big 0; measure "$1-album-each-visit"; shot "$1-visit-1"
+  trips_home; shot "$1-visit-2"
 }
 faces() { # old or new
   for one in left turned group lost; do
@@ -90,6 +92,7 @@ say "--- update to this build"
 adb install -r "$NEW" > "$OUT/install.txt" 2>&1; has "installs over build $FROM" "Success" "$(cat "$OUT/install.txt")"
 faces new
 round new
+cmp -s "$OUT/new-visit-1.png" "$OUT/new-visit-2.png" && fail "the album doesn't move on when you come back"
 alive
 say "--- problems"
 adb logcat -d -b crash > "$OUT/crash.txt"

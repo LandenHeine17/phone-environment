@@ -7,7 +7,7 @@ import sys
 path, pid, name = sys.argv[1:4]
 line = re.compile(r"^\s*(.+?)-(\d+)\s+\(\s*(-+|\d+)\)\s+\[\d+\].*?\s(\d+\.\d+): tracing_mark_write: (.*)$")
 open_, total, count, longest = collections.defaultdict(list), collections.Counter(), collections.Counter(), collections.Counter()
-seen = collections.Counter()
+frames = collections.defaultdict(list)
 for raw in open(path, errors="ignore"):
     m = line.match(raw)
     if not m:
@@ -21,18 +21,25 @@ for raw in open(path, errors="ignore"):
         if p != pid:
             continue
         ms = (float(at) - start) * 1000
-        seen[re.sub(r"\d+", "#", label)[:40]] += 1
         kind = None
-        if re.search(r"decodeBitmap|ImageDecoder|BitmapFactory|decodeStream", label):
+        if label.startswith("Choreographer#doFrame"):
+            frames["main thread"].append(ms)
+        elif label.startswith("DrawFrames"):
+            frames["drawing thread"].append(ms)
+        if re.search(r"decodeBitmap|photo opened", label):
             kind = "photos opened"
         elif re.search(r"[Uu]pload.*[Tt]exture|Texture upload|HardwareBitmapUploader", label):
             size = re.search(r"(\d+)\s*x\s*(\d+)", label)
             if size and int(size[1]) * int(size[2]) < 1_000_000:
                 continue  # an icon, not a photo
             kind = "photo handed to the graphics chip"
+        elif label == "photo sent ahead":
+            kind = "sent ahead, off to the side"
         if kind:
             count[kind] += 1
             total[kind] += ms
             longest[kind] = max(longest[kind], ms)
 print(f"{name}: " + ("; ".join(f"{k}: {count[k]} times, {total[k]:.0f} ms in all, longest {longest[k]:.0f} ms" for k in sorted(count)) or "no photo work"))
-print("   seen: " + ", ".join(f"{k} {n}" for k, n in seen.most_common(45)), file=sys.stderr)
+for who, all_ in sorted(frames.items()):
+    all_.sort()
+    print(f"   {who}: {len(all_)} frames, middle {all_[len(all_) // 2]:.1f} ms, slowest tenth from {all_[len(all_) * 9 // 10]:.1f} ms, worst {all_[-1]:.0f} ms")

@@ -30,22 +30,26 @@ import java.io.File
 class PhotoReaderTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
 
-    /** Its "face" is the red square, wherever that is, but only with the green stripe above it (so it knows which way is up). */
+    /** Its "face" is the red square, wherever that is, and the green stripe is on top of its head. */
     private class RedSquares : FaceFinder {
         var looked = 0
-        override fun find(picture: Bitmap): List<FaceBox> {
+        override fun find(picture: Bitmap): List<FoundFace> {
             looked++
             val px = IntArray(picture.width * picture.height).also { picture.getPixels(it, 0, picture.width, 0, 0, picture.width, picture.height) }
             fun spots(test: (Int) -> Boolean) = px.indices.filter { test(px[it]) }.map { it % picture.width to it / picture.width }
             val red = spots { Color.red(it) > 180 && Color.green(it) < 80 && Color.blue(it) < 80 }
             val green = spots { Color.green(it) > 180 && Color.red(it) < 80 && Color.blue(it) < 80 }
-            if (red.isEmpty() || green.isEmpty() || green.maxOf { it.second } > red.minOf { it.second } + 4) return emptyList()
-            return listOf(
-                FaceBox(
-                    red.minOf { it.first } / picture.width.toFloat(), red.minOf { it.second } / picture.height.toFloat(),
-                    (red.maxOf { it.first } + 1) / picture.width.toFloat(), (red.maxOf { it.second } + 1) / picture.height.toFloat(),
-                ),
+            if (red.isEmpty() || green.isEmpty()) return emptyList()
+            val lean = when {
+                green.maxOf { it.second } <= red.minOf { it.second } + 4 -> 2f
+                green.minOf { it.second } >= red.maxOf { it.second } - 4 -> 178f
+                else -> 88f
+            }
+            val box = FaceBox(
+                red.minOf { it.first } / picture.width.toFloat(), red.minOf { it.second } / picture.height.toFloat(),
+                (red.maxOf { it.first } + 1) / picture.width.toFloat(), (red.maxOf { it.second } + 1) / picture.height.toFloat(),
             )
+            return listOf(FoundFace(box, lean))
         }
     }
 

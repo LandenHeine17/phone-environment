@@ -10,11 +10,15 @@ import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+
+/** A face, and how far it leans, in degrees: 0 is upright, 90 either way is lying on its side. */
+data class FoundFace(val box: FaceBox, val lean: Float = 0f)
 
 /** Finds faces in a picture, only to know where they are. */
 interface FaceFinder {
     /** The faces, or null if it couldn't look (try again another time). Off the main thread. */
-    fun find(picture: Bitmap): List<FaceBox>?
+    fun find(picture: Bitmap): List<FoundFace>?
 
     /** Nothing more to look at for now: give the memory back. */
     fun rest() = Unit
@@ -28,11 +32,12 @@ class MlKitFaceFinder(private val context: Context) : FaceFinder {
     private var detector: FaceDetector? = null
 
     @Synchronized
-    override fun find(picture: Bitmap): List<FaceBox>? = try {
+    override fun find(picture: Bitmap): List<FoundFace>? = try {
         val d = detector ?: start().also { detector = it }
         Tasks.await(d.process(InputImage.fromBitmap(picture, 0)), 30, TimeUnit.SECONDS).map { f ->
             val b = f.boundingBox
-            FaceBox(b.left.toFloat() / picture.width, b.top.toFloat() / picture.height, b.right.toFloat() / picture.width, b.bottom.toFloat() / picture.height)
+            val box = FaceBox(b.left.toFloat() / picture.width, b.top.toFloat() / picture.height, b.right.toFloat() / picture.width, b.bottom.toFloat() / picture.height)
+            FoundFace(box, abs(f.headEulerAngleZ))
         }
     } catch (e: InterruptedException) {
         Thread.currentThread().interrupt()

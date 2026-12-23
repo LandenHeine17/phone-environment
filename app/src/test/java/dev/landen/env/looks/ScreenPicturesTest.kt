@@ -120,5 +120,5 @@ class ScreenPicturesTest {
 
 /** Finds nothing, for tests that aren't about faces. */
 private object NoFaces : FaceFinder {
-    override fun find(picture: Bitmap): List<FaceBox> = emptyList()
+    override fun find(picture: Bitmap): List<FoundFace> = emptyList()
 }

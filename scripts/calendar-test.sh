@@ -79,7 +79,12 @@ say "the phone's time: $(S date)"
 say "events saved: $(S "content query --uri $C/events --projection title" | grep -c Row)"
 
 read -r W H < <(S wm size | tail -1 | sed 's/.*: //; s/x/ /')
-to_plans() { home; sleep 2; S input swipe $((W * 25 / 100)) $((H / 2)) $((W * 85 / 100)) $((H / 2)) 250; sleep 4; } # it's left of Home
+to_plans() { # it's left of Home; right after a start the emulator can miss the first swipe
+  for _ in 1 2 3; do
+    home; sleep 2; S input swipe $((W * 25 / 100)) $((H / 2)) $((W * 85 / 100)) $((H / 2)) 250; sleep 4
+    case "$(texts)" in *'text="To-do"'*) return ;; esac
+  done
+}
 S am force-stop $P; to_plans
 tap Calendar; sleep 2; shot 80-week
 week=$(texts)

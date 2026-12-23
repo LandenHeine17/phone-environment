@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,7 +61,7 @@ fun RoomsScreen(container: AppContainer, onBack: () -> Unit) {
             }
             SectionLabel("Always there")
             Text(
-                Room.entries.filter { !it.optional }.joinToString(", ") { it.title } + ". You can move these, not remove them.",
+                Room.entries.filter { !it.optional }.joinToString(", ") { it.title } + ". You can move these, not remove them. Plans has your to-dos and your calendar. Music and weather open up on Home.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = Dimens.ScreenPad),
@@ -78,18 +76,13 @@ fun RoomsScreen(container: AppContainer, onBack: () -> Unit) {
 }
 
 private fun describe(room: Room): String = when (room) {
-    Room.Calendar -> "Your next 7 days from every calendar"
-    Room.Notes -> "One page of notes that saves as you type"
-    Room.Music -> "What's playing, big, with the controls"
-    Room.Weather -> "Now, today's high and low"
+    Room.Notes -> "What you write down or say after a shake, with a button to Google Keep"
     Room.Apps -> "Your apps in a grid like a normal home screen, plus widgets you can size"
     else -> ""
 }
 
 private fun icon(room: Room): ImageVector = when (room) {
-    Room.Calendar -> Icons.Filled.DateRange
     Room.Notes -> Icons.Filled.Edit
-    Room.Music -> Icons.Filled.PlayArrow
     Room.Apps -> Icons.Filled.Home
     else -> Icons.Filled.Star
 }

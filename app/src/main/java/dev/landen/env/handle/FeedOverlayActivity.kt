@@ -7,6 +7,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,6 +16,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.landen.env.EnvApp
@@ -24,6 +27,10 @@ import dev.landen.env.feed.FeedScreen
 import dev.landen.env.feed.FeedViewModel
 import dev.landen.env.gmail.GmailClient
 import dev.landen.env.home.LocalIconCache
+import dev.landen.env.looks.PictureScreen
+import dev.landen.env.looks.WithPicture
+import dev.landen.env.looks.picture
+import dev.landen.env.looks.rememberScreenPicture
 import dev.landen.env.settings.SettingsActivity
 import dev.landen.env.settings.SettingsPage
 
@@ -56,7 +63,8 @@ class FeedOverlayActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalIconCache provides container.icons, LocalHapticsOn provides settings.haptics) {
                     key(opening) {
                         PullPane(container.edgeHandle.pull.state, following = following, onClosed = { finish() }) {
-                            FeedScreen(
+                            val picture = rememberScreenPicture(container.looks, PictureScreen.PulledFeed)
+                            Box(Modifier.fillMaxSize().picture(picture)) { WithPicture(picture) { FeedScreen(
                                 viewModel = feedViewModel,
                                 onClose = { finish() },
                                 onOpenDismissed = { openMain(MainActivity.SCREEN_DISMISSED) },
@@ -66,7 +74,7 @@ class FeedOverlayActivity : ComponentActivity() {
                                 onOpenGmail = { container.launchPackage(GmailClient.GMAIL_PACKAGE) },
                                 onFixGmail = { openSettings(SettingsPage.Gmail) },
                                 onAfterOpen = { finish() },
-                            )
+                            ) } }
                         }
                     }
                 }

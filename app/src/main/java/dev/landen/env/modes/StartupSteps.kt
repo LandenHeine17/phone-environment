@@ -10,7 +10,7 @@ import dev.landen.env.looks.ModeLooksStore
  * Changes an update makes to modes you already have. Each happens once and is remembered in [done],
  * so what you change afterwards stays the way you put it.
  */
-class StartupSteps(private val done: SharedPreferences, private val looks: ModeLooksStore) {
+class StartupSteps(private val done: SharedPreferences, private val looks: ModeLooksStore, private val showNotes: () -> Unit = {}) {
 
     suspend fun run(db: EnvDatabase) {
         suspend fun modes() = db.modes().modes().map { it.toMode() }
@@ -18,6 +18,9 @@ class StartupSteps(private val done: SharedPreferences, private val looks: ModeL
         // Before the modes go, because the background may be one of theirs.
         once("one_background") { looks.shareBackground(modes()) }
         once("three_modes") { onlyThree(db) }
+        once("morning_music") { musicInTheMorning(db) }
+        // Notes is a page of real notes now, so it's on the map again even if you took the old one off.
+        once("notes_room") { showNotes() }
     }
 
     private suspend fun once(name: String, step: suspend () -> Unit) {
@@ -45,6 +48,14 @@ class StartupSteps(private val done: SharedPreferences, private val looks: ModeL
             val id = dao.insertMode(StarterModes.morning.toEntity())
             dao.insertRule(StarterModes.morningRule(id).toEntity())
         }
+    }
+
+    /** There's no Music room anymore, so Morning shows what's playing too. Only if its cards are still the ones it came with. */
+    private suspend fun musicInTheMorning(db: EnvDatabase) {
+        val dao = db.modes()
+        dao.modes().map { it.toMode() }
+            .filter { it.name == StarterModes.MORNING && it.cards == listOf(HomeCard.Weather, HomeCard.Today, HomeCard.Todo) }
+            .forEach { dao.updateMode(it.copy(cards = StarterModes.morning.cards).toEntity()) }
     }
 
     private companion object {

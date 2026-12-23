@@ -102,6 +102,7 @@ internal fun HomePage(c: AppContainer, nav: SettingsNav) {
     val active by c.modes.active.collectAsStateWithLifecycle()
     val allowed by c.systemLook.allowed.collectAsStateWithLifecycle()
     val looks by c.looks.looks.collectAsStateWithLifecycle()
+    val screens by c.looks.screens.collectAsStateWithLifecycle()
     val rooms = RoomLayout.decode(settings.roomLayout).rooms.size
     Page(SettingsPage.Home.title, nav::back) {
         RowGroup(Modifier.padding(top = 8.dp)) {
@@ -116,11 +117,13 @@ internal fun HomePage(c: AppContainer, nav: SettingsNav) {
                 onClick = { nav.open(SettingsPage.Background) },
             )
             GroupDivider()
+            SettingRow(SettingsPage.OtherScreens.title, subtitle = otherScreensLine(screens), icon = EnvIcons.Picture, onClick = { nav.open(SettingsPage.OtherScreens) })
+            GroupDivider()
             SettingRow("Modes", subtitle = "${active.mode.name} is on. Pins and cards for each, and when it turns on", icon = EnvIcons.Palette, onClick = { nav.open(SettingsPage.Modes) })
             GroupDivider()
             SettingRow("Weather", subtitle = settings.weatherCity ?: if (c.weather.hasLocationPermission()) "Where you are" else "Not set up", icon = Icons.Filled.LocationOn, onClick = { nav.open(SettingsPage.Weather) })
             GroupDivider()
-            SettingRow("Rooms", subtitle = "$rooms on your map. Add Calendar, Notes, Music, Weather or Apps", icon = Icons.Filled.Home, onClick = { nav.open(SettingsPage.Rooms) })
+            SettingRow("Rooms", subtitle = "$rooms on your map. Add or remove Notes and Apps", icon = Icons.Filled.Home, onClick = { nav.open(SettingsPage.Rooms) })
             GroupDivider()
             SettingRow(
                 "Gray screen and animations",
@@ -247,8 +250,8 @@ internal fun CalendarPage(c: AppContainer, nav: SettingsNav) {
             }
         } else {
             PageText(
-                if (s.calendarIds.isEmpty()) "Every calendar shows on Home and in the Calendar room. Tick some to show only those."
-                else "Only the ticked ones show on Home, in the Calendar room and in mode rules.",
+                if (s.calendarIds.isEmpty()) "Every calendar shows on Home and in Plans. Tick some to show only those."
+                else "Only the ticked ones show on Home, in Plans and in mode rules.",
             )
             calendars.forEach { cal ->
                 AppCheck(cal.name, cal.account, checked = cal.id in s.calendarIds) { on ->

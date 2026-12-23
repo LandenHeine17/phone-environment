@@ -26,7 +26,11 @@ object Restore {
         part("the current mode") { c.modes.choose(null) }
         if (b.feedback.isNotEmpty()) part("feedback notes") { c.feedback.merge(b.feedback) }
         b.roomLayout?.let { layout -> part("the room map") { c.settings.update { it.copy(roomLayout = layout) } } }
-        b.notes?.let { part("the Notes page") { c.notes.merge(it) } }
+        part("your notes") {
+            c.notes.merge(b.notes)
+            b.notesPage?.let { c.notes.mergePage(it) }
+        }
+        b.screens?.let { part("pictures on other screens") { c.looks.setScreens(it) } }
         // Apps come back; widgets only if this is the same install (Android gives new installs new widget ids).
         b.appGrid?.let { grid -> part("the Apps room") { c.settings.update { it.copy(appGrid = grid) } } }
         if (b.learned.isNotEmpty()) part("what the Feed learned") {

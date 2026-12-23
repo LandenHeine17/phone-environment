@@ -41,7 +41,10 @@ say "--- build $FROM, set up like the phone"
 adb install -g "$OLD" > /dev/null || { say "FAIL  the old build didn't install"; exit 1; }
 S pm grant $P android.permission.WRITE_SECURE_SETTINGS
 S appops set $P SYSTEM_ALERT_WINDOW allow
-S cmd role add-role-holder android.app.role.HOME $P > /dev/null
+for _ in 1 2 3 4 5; do # right after a start the phone can still be too busy for this
+  S cmd role add-role-holder android.app.role.HOME $P > /dev/null
+  case "$(S cmd role get-role-holders android.app.role.HOME)" in *$P*) break ;; esac; sleep 3
+done
 S cmd notification allow_listener $P/$P.notifications.EnvNotificationListener > /dev/null
 S dumpsys deviceidle whitelist +$P > /dev/null
 home; sleep 6; home
@@ -55,7 +58,7 @@ owner=$(S stat -c %u $D)
 put() { # file, xml body
   S "echo '<?xml version=\"1.0\" encoding=\"utf-8\"?><map>$2</map>' > $D/shared_prefs/$1.xml; chown $owner:$owner $D/shared_prefs/$1.xml; chmod 660 $D/shared_prefs/$1.xml; restorecon $D/shared_prefs/$1.xml"
 }
-put env_settings '<boolean name="feed_handle" value="true" /><boolean name="feed_handle_top" value="true" /><float name="feed_handle_x" value="0.5" /><string name="weather_city">Lincoln</string><string name="weather_lat">40.81</string><string name="weather_lon">-96.68</string><string name="room_layout">Feed:0,-1;Search:0,1;Todo:-1,0;Feedback:1,0;Review:-1,-1;Calendar:1,-1;Notes:-1,1;Apps:1,1</string><boolean name="haptics" value="false" />'
+put env_settings '<boolean name="feed_handle" value="true" /><boolean name="feed_handle_top" value="true" /><float name="feed_handle_x" value="0.5" /><string name="weather_city">Lincoln</string><string name="weather_lat">40.81</string><string name="weather_lon">-96.68</string><string name="room_layout">Feed:0,-1;Search:0,1;Todo:-1,0;Feedback:1,0;Review:-1,-1;Calendar:1,-1;Notes:-1,1;Apps:1,1;Music:2,1;Weather:2,0</string><boolean name="haptics" value="false" />'
 put mode_looks "<string name=\"look_$wind\">Gradient|0.60|$GRAY|false|15</string>"
 put edge_handle '<long name="snoozed_until" value="9999999999999" />'
 put env_notes '<string name="notes">milk</string>'
@@ -217,6 +220,7 @@ if [ "$(timeout 10 adb shell echo yes 2>/dev/null | tr -d '\r')" != yes ]; then
   say "$fails failed"; exit $((fails > 0))
 fi
 say "rooms were $was"; say "rooms are  $(layout)"
+case "$(layout)" in ""|*Music*|*Weather*|*Calendar*) say "FAIL  a room that's gone is still on the map"; fails=$((fails + 1)) ;; *) say "ok    rooms that are gone left the map" ;; esac
 case "$(layout)" in *Todo:1,0*) say "ok    a room can be moved while zoomed out" ;; *) say "FAIL  the room didn't move"; fails=$((fails + 1)) ;; esac
 home; sleep 2
 say "$fails failed"

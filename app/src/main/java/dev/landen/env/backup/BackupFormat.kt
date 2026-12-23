@@ -4,6 +4,7 @@ import dev.landen.env.feedback.FeedbackEntry
 import dev.landen.env.feedback.FeedbackFormat
 import dev.landen.env.looks.ModeLook
 import dev.landen.env.looks.ModeLookCodec
+import dev.landen.env.looks.ScreenPictures
 import dev.landen.env.modes.HomeCard
 import dev.landen.env.modes.Mode
 import dev.landen.env.modes.Rule
@@ -12,6 +13,7 @@ import dev.landen.env.notifications.model.LearnAction
 import dev.landen.env.notifications.model.LearnScope
 import dev.landen.env.notifications.model.LearnedRule
 import dev.landen.env.notifications.model.Section
+import dev.landen.env.rooms.Note
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -35,14 +37,18 @@ data class Backup(
     val learned: List<LearnedRule> = emptyList(),
     /** Where your rooms sit on the Home map (version 4; null in older files). */
     val roomLayout: String? = null,
-    /** The Notes room's page (version 4; null in older files). */
-    val notes: String? = null,
+    /** The one page of notes from before Dec 23 (versions 4 to 7). */
+    val notesPage: String? = null,
     /** The Apps room's grid (version 5; null in older files). Widgets only come back on the same install. */
     val appGrid: String? = null,
     /** How each mode looks, by the mode's id in this file (version 6; empty in older files). Photos stay on the phone. */
     val looks: Map<Long, ModeLook> = emptyMap(),
     /** Home's background, one for every mode (version 7; null in older files). Photos stay on the phone. */
     val background: ModeLook? = null,
+    /** Your notes, without the ones you deleted (version 8; empty in older files). */
+    val notes: List<Note> = emptyList(),
+    /** Which other screens show a picture (version 8; null in older files). Photos stay on the phone. */
+    val screens: ScreenPictures? = null,
     /** Apps whose "still running" notification stays out of Samsung's bar (version 8; null in older files). */
     val panelHidden: Set<String>? = null,
 )
@@ -123,7 +129,8 @@ object BackupFormat {
             }
         })
         b.roomLayout?.let { o.put("roomLayout", it) }
-        b.notes?.takeIf { it.isNotBlank() }?.let { o.put("notes", it) }
+        if (b.notes.isNotEmpty()) o.put("noteList", JSONArray().apply { b.notes.forEach { put(it.toJson()) } })
+        b.screens?.let { o.put("screens", it.encode()) }
         b.appGrid?.takeIf { it.isNotBlank() }?.let { o.put("appGrid", it) }
         b.background?.let { o.put("background", ModeLookCodec.encode(it)) }
         b.panelHidden?.let { o.put("panelHidden", JSONArray(it.sorted())) }
@@ -215,13 +222,15 @@ object BackupFormat {
         val roomLayout = if (o.has("roomLayout") && !o.isNull("roomLayout")) {
             dev.landen.env.plane.RoomLayout.decode(o.optString("roomLayout").take(500)).encode()
         } else null
-        val notes = if (o.has("notes") && !o.isNull("notes")) o.optString("notes").take(50_000).ifBlank { null } else null
+        val notesPage = if (o.has("notes") && !o.isNull("notes")) o.optString("notes").take(50_000).ifBlank { null } else null
         val appGrid = if (o.has("appGrid") && !o.isNull("appGrid")) {
             dev.landen.env.rooms.AppGrid.decode(o.optString("appGrid").take(40_000)).encode().ifBlank { null }
         } else null
         val background = if (o.isNull("background")) null else ModeLookCodec.decode(o.optString("background"))
+        val notes = o.optJSONArray("noteList").objects().mapNotNull { Note.fromJson(it) }
+        val screens = if (o.isNull("screens")) null else ScreenPictures.decode(o.optString("screens"))
         val panelHidden = if (o.has("panelHidden")) o.optJSONArray("panelHidden").strings().map { it.take(200) }.toSet() else null
-        return Backup(modes, rules, todos, feedback, learned, roomLayout, notes, appGrid, looks, background, panelHidden)
+        return Backup(modes, rules, todos, feedback, learned, roomLayout, notesPage, appGrid, looks, background, notes = notes, screens = screens, panelHidden = panelHidden)
     }
 
     private fun JSONArray?.objects(): List<JSONObject> =

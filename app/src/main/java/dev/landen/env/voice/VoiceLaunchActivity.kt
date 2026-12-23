@@ -57,6 +57,11 @@ import dev.landen.env.core.theme.EnvTheme
 import dev.landen.env.home.AppEntry
 import dev.landen.env.home.AppIcon
 import dev.landen.env.home.LocalIconCache
+import dev.landen.env.looks.LocalScreenPicture
+import dev.landen.env.looks.PictureScreen
+import dev.landen.env.looks.WithPicture
+import dev.landen.env.looks.picture
+import dev.landen.env.looks.rememberScreenPicture
 import dev.landen.env.settings.SettingsActivity
 import dev.landen.env.settings.SettingsPage
 import kotlinx.coroutines.Job
@@ -137,7 +142,7 @@ class VoiceLaunchActivity : ComponentActivity() {
                         contentAlignment = Alignment.BottomCenter,
                     ) {
                         AnimatedVisibility(visible = shown, enter = slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(180))) {
-                            Panel()
+                            WithPicture(rememberScreenPicture(container.looks, PictureScreen.Voice)) { Panel() }
                         }
                     }
                 }
@@ -312,6 +317,7 @@ class VoiceLaunchActivity : ComponentActivity() {
                 .navigationBarsPadding()
                 .clip(RoundedCornerShape(32.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .picture(LocalScreenPicture.current)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(horizontal = 24.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

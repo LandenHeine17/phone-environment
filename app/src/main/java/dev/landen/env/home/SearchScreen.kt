@@ -93,7 +93,7 @@ fun SearchScreen(
                 val top = state.results.firstOrNull()
                 val shortcut = SearchShortcut.forQuery(state.query, privateLocked).firstOrNull()
                 when {
-                    shortcut is SearchShortcut.AddTodo -> onShortcut(shortcut)
+                    shortcut is SearchShortcut.AddTodo || shortcut is SearchShortcut.AddNote -> onShortcut(shortcut)
                     top != null -> onLaunch(top.key)
                     shortcut != null -> onShortcut(shortcut)
                 }
@@ -149,11 +149,12 @@ fun SearchScreen(
     }
 }
 
-/** Extra rows above the apps: open settings, or add a to-do straight from search. */
+/** Extra rows above the apps: open settings, or add a to-do or a note straight from search. */
 sealed class SearchShortcut(val label: String) {
     data object OpenSettings : SearchShortcut("Phone Env settings")
     data object OpenModes : SearchShortcut("Phone Env modes")
     data class AddTodo(val text: String) : SearchShortcut("Add to-do: $text")
+    data class AddNote(val text: String) : SearchShortcut("Add a note: $text")
     data object OpenFeedback : SearchShortcut("Send feedback about Phone Env")
     data object UnlockPrivateSpace : SearchShortcut("Private space is locked · tap to unlock")
 
@@ -164,12 +165,18 @@ sealed class SearchShortcut(val label: String) {
         private val PRIVATE_WORDS = listOf("private", "private space")
         private val TODO_PREFIX = Regex("^(todo|to-do|add|remind me to)[:\\s]+(.+)$", RegexOption.IGNORE_CASE)
 
+        private val NOTE_PREFIX = Regex("^note[:\\s]+(.+)$", RegexOption.IGNORE_CASE)
+
         fun forQuery(raw: String, privateLocked: Boolean = false): List<SearchShortcut> {
             val q = raw.trim()
             if (q.length < 2) return emptyList()
             TODO_PREFIX.find(q)?.let { m ->
                 val text = m.groupValues[2].trim()
                 if (text.isNotEmpty()) return listOf(AddTodo(text))
+            }
+            NOTE_PREFIX.find(q)?.let { m ->
+                val text = m.groupValues[1].trim()
+                if (text.isNotEmpty()) return listOf(AddNote(text))
             }
             val lower = q.lowercase()
             return buildList {

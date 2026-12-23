@@ -5,7 +5,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 
-/** Sorts events under their day for the Calendar room. Plain Kotlin, tested. */
+/** Sorts events under their day for the calendar in Plans. Plain Kotlin, tested. */
 object CalendarDays {
     /** What's still on or coming up, by day. Something that started earlier and is still going sits under today. */
     fun group(events: List<CalendarEvent>, now: Long, zone: ZoneId): Map<LocalDate, List<CalendarEvent>> {

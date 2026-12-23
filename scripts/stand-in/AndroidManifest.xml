@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- For the phone test only: the emulator has no Google Keep and no music app, so this answers to
+     Keep's package name (share), plays a pretend song with a queue and sets a bright wallpaper. Never released. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.google.android.keep" android:versionCode="1" android:versionName="stand-in">
+    <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="35" />
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <application android:label="Stand-in" android:icon="@drawable/heart">
+        <activity android:name="standin.Notes" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <activity android:name="standin.Player" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name="standin.Paint" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+</manifest>

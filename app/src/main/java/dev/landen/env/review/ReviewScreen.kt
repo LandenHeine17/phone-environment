@@ -58,6 +58,7 @@ import dev.landen.env.core.ui.Notice
 import dev.landen.env.core.ui.SectionLabel
 import dev.landen.env.core.ui.Tone
 import dev.landen.env.core.ui.rememberHaptics
+import dev.landen.env.core.ui.overPicture
 import dev.landen.env.data.CalendarIdeaEntity
 import dev.landen.env.data.FeedItemEntity
 import dev.landen.env.ideas.CalendarRules
@@ -250,7 +251,7 @@ private fun IdeaCard(
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(scheme.surfaceContainerHigh)
+            .background(scheme.surfaceContainerHigh.overPicture())
             .combinedClickable(onClick = { expanded = !expanded }, onLongClick = onLongPress)
             .animateContentSize()
             .padding(16.dp),

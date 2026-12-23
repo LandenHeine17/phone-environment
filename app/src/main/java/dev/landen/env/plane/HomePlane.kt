@@ -39,6 +39,9 @@ import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import dev.landen.env.core.ui.LocalGlassRooms
+import dev.landen.env.looks.ScreenPicture
+import dev.landen.env.looks.WithPicture
+import dev.landen.env.looks.drawPicture
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -108,6 +111,8 @@ fun HomePlane(
     background: @Composable BoxScope.() -> Unit = {},
     overlay: @Composable BoxScope.() -> Unit = {},
     onEditRooms: () -> Unit = {},
+    /** The picture behind a room other than Home, or null for dark glass. */
+    picture: @Composable (Room) -> ScreenPicture? = { null },
     room: @Composable (Room) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -144,6 +149,7 @@ fun HomePlane(
             if (r !in composed) continue
             key(r) {
                 val isHome = r == Room.Home
+                val behind = if (isHome) null else picture(r)
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -165,13 +171,20 @@ fun HomePlane(
                             clip = true
                         }
                         // Glass, but solid while you carry it, so the rooms below don't show through.
-                        .then(if (isHome) Modifier else Modifier.drawBehind { drawRect(glass.copy(alpha = if (camera.onTop == r) 0.86f + 0.14f * camera.lift.coerceIn(0f, 1f) else 0.86f)) })
+                        .then(if (isHome) Modifier else Modifier.drawBehind {
+                            val carried = if (camera.onTop == r) camera.lift.coerceIn(0f, 1f) else 0f
+                            if (behind == null) drawRect(glass.copy(alpha = 0.86f + 0.14f * carried))
+                            else {
+                                if (behind.isWallpaper) drawRect(glass.copy(alpha = carried))
+                                drawPicture(behind)
+                            }
+                        })
                         .drawWithContent {
                             drawContent()
                             drawRim(camera, r, accent)
                         },
                 ) {
-                    CompositionLocalProvider(LocalGlassRooms provides true) { room(r) }
+                    CompositionLocalProvider(LocalGlassRooms provides true) { WithPicture(behind) { room(r) } }
                 }
             }
         }
@@ -274,7 +287,7 @@ private fun BoxScope.Overview(camera: PlaneCamera, onEditRooms: () -> Unit) {
         val tip = measurer.measure(if (camera.moved != null) "Let go on a spot to move it there" else "Hold a bubble and drag to move it", hint)
         drawText(tip, topLeft = Offset(size.width / 2f - tip.size.width / 2f, size.height - tip.size.height - 64.dp.toPx()), alpha = a)
     }
-    // "Rooms" opens Settings → Rooms, to add Calendar, Notes, Music or Weather (or take them away).
+    // "Rooms" opens Settings → Rooms, to add Notes or Apps (or take them away).
     val alphaNow by remember { derivedStateOf { ((camera.overview - 0.5f) * 2f).coerceIn(0f, 1f) } }
     androidx.compose.material3.TextButton(
         onClick = onEditRooms,
@@ -315,8 +328,13 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.pinches(
 /** Rooms other than Home float with a little open space around them, below the status bar. */
 @Composable
 private fun Modifier.roomMargins(): Modifier = this
-    .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.navigationBars).union(WindowInsets.displayCutout))
-    .padding(horizontal = 8.dp, vertical = 6.dp)
+    .windowInsetsPadding(roomInsets())
+    .padding(horizontal = ROOM_SIDE, vertical = ROOM_TOP)
+
+@Composable
+internal fun roomInsets(): WindowInsets = WindowInsets.statusBars.union(WindowInsets.navigationBars).union(WindowInsets.displayCutout)
+internal val ROOM_SIDE = 8.dp
+internal val ROOM_TOP = 6.dp
 
 /** A thin rim of light around a bubble: brighter on top, a touch of the mode's color at the bottom. */
 private fun DrawScope.drawRim(camera: PlaneCamera, r: Room, accent: Color) {

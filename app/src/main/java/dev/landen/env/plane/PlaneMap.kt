@@ -14,13 +14,11 @@ enum class Room(val title: String, val optional: Boolean = false) {
     Home("Home"),
     Feed("Feed"),
     Search("Search"),
-    Todo("To-do"),
+    /** To-do and your calendar, with a switch between them. Saved maps know it as "Todo". */
+    Todo("Plans"),
     Feedback("Feedback"),
     Review("Review"),
-    Calendar("Calendar", optional = true),
     Notes("Notes", optional = true),
-    Music("Music", optional = true),
-    Weather("Weather", optional = true),
     Apps("Apps", optional = true),
 }
 

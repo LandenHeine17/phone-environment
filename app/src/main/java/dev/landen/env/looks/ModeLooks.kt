@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.edit
 import dev.landen.env.modes.Mode
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +67,9 @@ object ModeLookCodec {
     }
 }
 
+/** A picture ready to draw. [brightness] is how light its light parts are, 0 to 1. */
+class Picture(val image: ImageBitmap, val brightness: Float)
+
 class ModeLooksStore(private val context: Context) {
     companion object {
         /** Photos copied in for one album at most (a picked folder can hold any number). */
@@ -72,6 +77,9 @@ class ModeLooksStore(private val context: Context) {
 
         /** Home has one background for every mode. It's kept under this id, which no mode ever has. */
         const val BACKGROUND = 0L
+
+        /** The picture the other screens share, when it isn't Home's. */
+        const val OTHERS = -1L
     }
 
     private val prefs = context.getSharedPreferences("mode_looks", Context.MODE_PRIVATE)
@@ -82,11 +90,45 @@ class ModeLooksStore(private val context: Context) {
     private val _photoVersion = MutableStateFlow(prefs.getInt("photo_version", 0))
     val photoVersion: StateFlow<Int> = _photoVersion.asStateFlow()
 
+    /** Which screens besides Home show a picture. */
+    private val _screens = MutableStateFlow(ScreenPictures.decode(prefs.getString("screens", null)) ?: ScreenPictures())
+    val screens: StateFlow<ScreenPictures> = _screens.asStateFlow()
+
+    fun setScreens(next: ScreenPictures) {
+        prefs.edit { putString("screens", next.encode()) }
+        _screens.value = next
+    }
+
+    /** Pictures lately read from storage, so a screen has its picture on the first frame. */
+    private val ready = android.util.LruCache<String, Picture>(3)
+
+    /** One of these, if it was shown a moment ago. */
+    fun readyPicture(uri: Uri): Picture? = ready.get("$uri|${_photoVersion.value}")
+
+    /** A picture ready to draw at screen size, and how bright it is. Off the main thread. */
+    fun loadPicture(uri: Uri, width: Int, height: Int): Picture? = readyPicture(uri) ?: loadUri(uri, maxOf(width, height))?.let { full ->
+        // Just big enough to cover the screen.
+        val scale = maxOf(width / full.width.toFloat(), height / full.height.toFloat())
+        val b = if (scale < 0.8f) Bitmap.createScaledBitmap(full, (full.width * scale).toInt().coerceAtLeast(1), (full.height * scale).toInt().coerceAtLeast(1), true) else full
+        Picture(b.asImageBitmap(), brightness(b)).also { ready.put("$uri|${_photoVersion.value}", it) }
+    }
+
+    /** How light the light parts are, 0 to 1: nine tenths of the picture is darker than this. */
+    private fun brightness(b: Bitmap): Float {
+        val small = Bitmap.createScaledBitmap(b, 24, 48, true)
+        val px = IntArray(small.width * small.height)
+        small.getPixels(px, 0, small.width, 0, 0, small.width, small.height)
+        return px.map { dev.landen.env.core.theme.Contrast.luminance(it) }.sorted()[px.size * 9 / 10].toFloat()
+    }
+
     fun get(modeId: Long): ModeLook = _looks.value[modeId] ?: ModeLook()
 
     /** The background behind Home, whatever mode is on. */
     val background: ModeLook get() = get(BACKGROUND)
     fun setBackground(look: ModeLook) = set(BACKGROUND, look.copy(grayscale = false, quietStatusBar = false))
+
+    /** The other screens' own picture, and how much extra shade all of them get. */
+    val others: ModeLook get() = _looks.value[OTHERS] ?: ModeLook(dim = 0f)
 
     fun set(modeId: Long, look: ModeLook) {
         prefs.edit { putString("look_$modeId", ModeLookCodec.encode(look)) }

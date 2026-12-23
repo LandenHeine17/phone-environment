@@ -11,11 +11,12 @@ class PlaneMapTest {
     private val d = 3f // S24-ish density
     private val w = 1080f
     private val h = 2340f
-    private val map = RoomLayout.DEFAULT
+    /** The default with the Apps room put top right. */
+    private val map = RoomLayout.DEFAULT.show(Room.Apps)!!.move(Room.Apps, Cell(1, -1))!!
 
     @Test
     fun theMapKeepsTodaysSwipes() {
-        // Feed above Home, Search below, To-do left, Feedback right, Review above To-do.
+        // Feed above Home, Search below, Plans left, Feedback right, Review above To-do.
         assertEquals(Room.Feed, PlaneMap.neighbor(map, Room.Home, 0, -1))
         assertEquals(Room.Search, PlaneMap.neighbor(map, Room.Home, 0, 1))
         assertEquals(Room.Todo, PlaneMap.neighbor(map, Room.Home, -1, 0))
@@ -28,7 +29,7 @@ class PlaneMapTest {
     fun emptySpotsAreWalls() {
         assertNull(PlaneMap.neighbor(map, Room.Feed, 0, -1)) // nothing above the Feed
         assertNull(PlaneMap.neighbor(map, Room.Home, 0, 0))
-        assertEquals(8, PlaneMap.neighbors(map, Room.Home).size)
+        assertEquals(7, PlaneMap.neighbors(map, Room.Home).size)
     }
 
     @Test
@@ -37,7 +38,7 @@ class PlaneMapTest {
         assertEquals(Room.Feed, PlaneMap.backTarget(Room.Review, Room.Feed))
         assertEquals(Room.Todo, PlaneMap.backTarget(Room.Review, Room.Todo))
         assertEquals(Room.Home, PlaneMap.backTarget(Room.Review, null))
-        assertEquals(Room.Home, PlaneMap.backTarget(Room.Music, Room.Feedback))
+        assertEquals(Room.Home, PlaneMap.backTarget(Room.Notes, Room.Feedback))
         assertNull(PlaneMap.backTarget(Room.Home, null))
     }
 
@@ -63,7 +64,7 @@ class PlaneMapTest {
     fun nearestRoom() {
         assertEquals(Room.Feed, PlaneMap.nearest(map, 0.1f, -0.7f))
         assertEquals(Room.Home, PlaneMap.nearest(map, 0.2f, 0.3f))
-        assertEquals(Room.Music, PlaneMap.nearest(map, 0.8f, 0.7f))
+        assertEquals(Room.Notes, PlaneMap.nearest(map, -0.8f, 0.7f))
     }
 
     // --- Free movement ---
@@ -85,7 +86,7 @@ class PlaneMapTest {
         val (_, y) = FreeMove.show(map, Room.Feed, 0f, -1.6f, w, h, d)
         assertTrue(y > -1f - 80f * d / h - 0.0001f)
         assertTrue(y < -1f)
-        // Sideways from the Feed is fine (Review and Calendar are there).
+        // Sideways from the Feed is fine (Review and Apps are there).
         val (x, _) = FreeMove.show(map, Room.Feed, 0.5f, -1f, w, h, d)
         assertEquals(0.5f, x, 0.0001f)
     }
@@ -108,11 +109,11 @@ class PlaneMapTest {
 
     @Test
     fun aFlickPicksTheRoomInItsDirection() {
-        // A short drag but a fast flick up-right (camera direction): Calendar.
+        // A short drag but a fast flick up-right (camera direction): Apps.
         val speed = 2000f * d
         val vx = speed / w
         val vy = -speed / h
-        assertEquals(Room.Calendar, FreeMove.target(map, Room.Home, 0.03f, -0.03f, vx, vy, w, h, d))
+        assertEquals(Room.Apps, FreeMove.target(map, Room.Home, 0.03f, -0.03f, vx, vy, w, h, d))
     }
 
     @Test
@@ -133,9 +134,9 @@ class PlaneMapTest {
 
     @Test
     fun movingARoomSwapsWithWhatsThere() {
-        val moved = map.move(Room.Music, Cell(0, 1))!! // where Search is
-        assertEquals(Cell(0, 1), moved.cell(Room.Music))
-        assertEquals(Cell(1, 1), moved.cell(Room.Search))
+        val moved = map.move(Room.Apps, Cell(0, 1))!! // where Search is
+        assertEquals(Cell(0, 1), moved.cell(Room.Apps))
+        assertEquals(Cell(1, -1), moved.cell(Room.Search))
         val toEmpty = map.move(Room.Notes, Cell(2, 0))!!
         assertEquals(Cell(2, 0), toEmpty.cell(Room.Notes))
         assertNull(toEmpty.at(-1, 1))
@@ -150,15 +151,15 @@ class PlaneMapTest {
 
     @Test
     fun layoutsRoundTripAndBrokenOnesAreSafe() {
-        val moved = map.move(Room.Music, Cell(-2, 2))!!.show(Room.Weather)!!
+        val moved = map.move(Room.Apps, Cell(-2, 2))!!
         assertEquals(moved, RoomLayout.decode(moved.encode()))
-        assertEquals(map, RoomLayout.decode(null))
-        assertEquals(map, RoomLayout.decode(""))
+        assertEquals(RoomLayout.DEFAULT, RoomLayout.decode(null))
+        assertEquals(RoomLayout.DEFAULT, RoomLayout.decode(""))
         // Junk, duplicates and Home moves are ignored; missing main rooms come back.
-        val odd = RoomLayout.decode("Home:2,2;Feed:0,0;Search:1,1;Music:1,1;Nope:0,1;Notes:9,9")
+        val odd = RoomLayout.decode("Home:2,2;Feed:0,0;Search:1,1;Apps:1,1;Nope:0,1;Notes:9,9")
         assertEquals(Cell(0, 0), odd.cell(Room.Home))
         assertEquals(Cell(1, 1), odd.cell(Room.Search))
-        assertFalse(odd.has(Room.Music))
+        assertFalse(odd.has(Room.Apps))
         assertFalse(odd.has(Room.Notes))
         for (r in Room.entries.filter { !it.optional }) assertTrue(r.name, odd.has(r))
         assertEquals(odd.rooms.size, odd.rooms.map { odd.cell(it) }.toSet().size)
@@ -166,12 +167,49 @@ class PlaneMapTest {
 
     @Test
     fun optionalRoomsComeAndGo() {
-        val withWeather = map.show(Room.Weather)!!
-        assertTrue(withWeather.has(Room.Weather))
-        // The 3 × 3 around Home is full, so it goes to the next ring, straight out first.
-        val c = withWeather.cell(Room.Weather)!!
-        assertEquals(2, maxOf(abs(c.col), abs(c.row)))
-        assertFalse(withWeather.hide(Room.Weather).has(Room.Weather))
+        val with = RoomLayout.DEFAULT.show(Room.Apps)!!
+        // The free spot nearest Home.
+        val c = with.cell(Room.Apps)!!
+        assertEquals(1, maxOf(abs(c.col), abs(c.row)))
+        assertFalse(with.hide(Room.Apps).has(Room.Apps))
         assertTrue(map.hide(Room.Feed).has(Room.Feed)) // main rooms always stay
+    }
+
+    // --- Rooms that went away (calendar into Plans, music and weather onto Home) ---
+
+    @Test
+    fun aMapFromBeforeKeepsEveryOtherRoomWhereYouPutIt() {
+        // v0.1.82, moved around: Apps top right, Music far out, To-do on the right.
+        val old = "Feed:0,-1;Search:0,1;Todo:1,0;Feedback:-1,0;Review:-1,-1;Calendar:1,1;Notes:-1,1;Music:2,1;Weather:-2,0;Apps:1,-1"
+        val now = RoomLayout.decode(old)
+        assertEquals("Feed:0,-1;Search:0,1;Todo:1,0;Feedback:-1,0;Review:-1,-1;Notes:-1,1;Apps:1,-1".split(";").toSet(), now.encode().split(";").toSet())
+        assertEquals("reading it again changes nothing", now, RoomLayout.decode(now.encode()))
+        assertNull(now.at(1, 1))
+    }
+
+    @Test
+    fun aRoomLeftOnItsOwnComesBackWithinReach() {
+        // Notes and Apps hung off Music and Weather, which are gone now.
+        val old = "Feed:0,-1;Search:0,1;Todo:-1,0;Feedback:1,0;Review:-1,-1;Music:1,1;Notes:2,2;Weather:-1,1;Apps:-2,2"
+        val now = RoomLayout.decode(old)
+        assertReachable(now)
+        // As close as it gets to where it was.
+        val apps = now.cell(Room.Apps)!!
+        assertTrue("$apps", abs(apps.col + 2) <= 1 && abs(apps.row - 2) <= 1)
+        assertEquals(Cell(-1, 0), now.cell(Room.Todo))
+    }
+
+    @Test
+    fun hidingARoomNeverStrandsAnother() {
+        val chain = RoomLayout.decode("Feed:0,-1;Search:0,1;Todo:-1,0;Feedback:0,2;Review:-1,-1;Notes:1,-1;Apps:2,-2")
+        assertReachable(chain)
+        assertReachable(chain.hide(Room.Notes))
+    }
+
+    private fun assertReachable(map: RoomLayout) {
+        val seen = linkedSetOf(Room.Home)
+        do { val more = seen.flatMap { PlaneMap.neighbors(map, it) }.filter { it !in seen }; seen += more } while (more.isNotEmpty())
+        assertEquals(map.rooms.toSet(), seen.toSet())
+        assertEquals(map.rooms.size, map.rooms.map { map.cell(it) }.toSet().size)
     }
 }

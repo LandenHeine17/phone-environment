@@ -1,7 +1,6 @@
 package dev.landen.env.home
 
 import android.text.format.DateFormat
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,12 +11,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,20 +24,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.landen.env.R
 import dev.landen.env.cards.CalendarDays
 import dev.landen.env.cards.CalendarEvent
 import dev.landen.env.cards.GoogleCalendar
-import dev.landen.env.cards.MusicController
 import dev.landen.env.cards.NowCard
 import dev.landen.env.cards.NowCardLogic
-import dev.landen.env.cards.Weather
 import dev.landen.env.core.AppContainer
 import dev.landen.env.core.ui.WhileVisible
 import dev.landen.env.modes.HomeCard
@@ -94,21 +87,19 @@ fun HomeBanners(banners: List<HomeBanner>) {
 }
 
 /**
- * Weather line, Now card and music strip. Every source is wrapped so a failure only hides its
+ * What's next, to-dos and the music strip (the weather sits next to the clock). Every source is wrapped so a failure only hides its
  * own card; Home itself never waits on any of them.
  */
 @Composable
 fun HomeCards(
     container: AppContainer,
-    onOpenWeather: () -> Unit,
+    onOpenMusic: () -> Unit,
     onAllowCalendar: () -> Unit,
     order: List<HomeCard> = HomeCard.DEFAULT_ORDER,
     onOpenTodo: () -> Unit = {},
-    askForCity: Boolean = false,
 ) {
     val context = LocalContext.current
     val settings by container.settings.state.collectAsStateWithLifecycle()
-    val weather by container.weather.weather.collectAsStateWithLifecycle()
     val music by container.music.state.collectAsStateWithLifecycle()
     var now by remember { mutableStateOf<NowCard?>(null) }
     var today by remember { mutableStateOf<List<CalendarDays.Line>?>(null) }
@@ -135,22 +126,12 @@ fun HomeCards(
             delay(30_000)
         }
     }
-    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { container.weather.loadCache() } } }
 
     Column(Modifier.fillMaxWidth()) {
-        order.forEachIndexed { i, card ->
+        order.filter { it != HomeCard.Weather }.forEachIndexed { i, card ->
             val gap = if (i == 0) 0.dp else 12.dp
             when (card) {
-                HomeCard.Weather -> {
-                    val w = weather
-                    if (w != null) {
-                        Spacer(Modifier.height(gap))
-                        WeatherLine(w, onClick = onOpenWeather)
-                    } else if (askForCity && settings.weatherLat == null) {
-                        Spacer(Modifier.height(gap))
-                        CardShell(onClick = onOpenWeather) { CardHint("Pick your city to see the weather here.") }
-                    }
-                }
+                HomeCard.Weather -> Unit
                 HomeCard.Today -> {
                     val lines = today
                     if (!hasCalendar || lines != null) Spacer(Modifier.height(gap))
@@ -167,7 +148,7 @@ fun HomeCards(
                 HomeCard.Todo -> TodoCard(container, gap, onOpenTodo)
                 HomeCard.Music -> music?.let {
                     Spacer(Modifier.height(gap))
-                    MusicStrip(it, container.music, onOpenApp = { pkg -> container.launchPackage(pkg) })
+                    MusicStrip(it, onExpand = onOpenMusic, onPlayPause = container.music::playPause, onNext = container.music::next)
                 }
             }
         }
@@ -238,18 +219,6 @@ private fun TodoCard(container: AppContainer, gap: androidx.compose.ui.unit.Dp, 
 }
 
 @Composable
-private fun WeatherLine(w: Weather, onClick: () -> Unit) {
-    val hiLo = if (w.high != null && w.low != null) " · ${w.temp(w.high)} / ${w.temp(w.low)}" else ""
-    Text(
-        text = "${w.temp(w.temperature)} ${w.condition}$hiLo" + (w.place?.let { " · $it" } ?: ""),
-        color = Color.White.copy(alpha = 0.92f),
-        fontSize = 16.sp,
-        style = androidx.compose.ui.text.TextStyle(shadow = HomeTextShadow),
-        modifier = Modifier.clickable(onClick = onClick).padding(top = 4.dp),
-    )
-}
-
-@Composable
 private fun CardShell(onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     // See-through so the wallpaper (or the mode's color) shows behind it.
     Box(
@@ -279,41 +248,5 @@ private fun NowCardView(card: NowCard, onOpen: (CalendarEvent?) -> Unit) {
                 Text("Today: " + card.today.joinToString(", "), color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-    }
-}
-
-@Composable
-private fun MusicStrip(np: MusicController.NowPlaying, music: MusicController, onOpenApp: (String) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(homeGlass())
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
-            .clickable { music.open(onOpenApp) }
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (np.art != null) {
-            Image(np.art, contentDescription = null, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)))
-            Spacer(Modifier.width(12.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(np.title, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            np.artist?.let { Text(it, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        }
-        IconButtonish(R.drawable.ic_previous, "Previous") { music.previous() }
-        IconButtonish(if (np.isPlaying) R.drawable.ic_pause else R.drawable.ic_play, if (np.isPlaying) "Pause" else "Play") { music.playPause() }
-        IconButtonish(R.drawable.ic_next, "Next") { music.next() }
-    }
-}
-
-@Composable
-private fun IconButtonish(icon: Int, label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(48.dp).clip(RoundedCornerShape(50)).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(painterResource(icon), contentDescription = label, modifier = Modifier.size(24.dp))
     }
 }

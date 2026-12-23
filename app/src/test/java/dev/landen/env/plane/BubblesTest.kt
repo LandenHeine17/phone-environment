@@ -92,7 +92,7 @@ class BubblesTest {
 
     @Test
     fun theOverviewFitsABiggerMapAndShowsSpotsToDropInto() {
-        val big = map.move(Room.Music, Cell(2, 2))!!.show(Room.Weather)!!
+        val big = map.move(Room.Notes, Cell(2, 2))!!.show(Room.Apps)!!.move(Room.Apps, Cell(-2, -2))!!
         for (edit in listOf(0f, 1f)) {
             val view = Bubbles.view(0f, 0f, 0f, 1f, big, edit)
             for (r in big.rooms) {

@@ -164,7 +164,7 @@ sleep 2; shot 50-zoomed-out
 layout() { S cat $D/shared_prefs/env_settings.xml | grep -o 'name="room_layout">[^<]*' | sed 's/.*>//'; }
 was=$(layout)
 # Hold To-do (left of Home) and carry it to where Feedback is (right of Home): they should swap.
-{ echo "0 230 500"; echo "wait 0.9"; for i in 1 2 3 4 5 6 7 8 9 10; do echo "0 $((230 + i * 53)) 500"; done; echo "wait 6"; echo "0 up"; } | touch_ &
+{ echo "0 230 460"; echo "wait 0.9"; for i in 1 2 3 4 5 6 7 8 9 10; do echo "0 $((230 + i * 43)) 460"; done; echo "wait 6"; echo "0 up"; } | touch_ &
 sleep 1; for i in 1 2 3 4; do shot 51-moving-$i; done; wait
 for i in 1 2; do shot 52-let-go-$i; done
 sleep 2; shot 53-moved

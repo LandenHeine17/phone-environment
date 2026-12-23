@@ -66,6 +66,20 @@ class MovingRoomsTest {
     }
 
     @Test
+    fun theZoomedOutMapStaysAboveTheHintAndBelowTheClock() {
+        open()
+        val half = camera.view.zoom * camera.height / 2f
+        val lowest = rooms.maxOf { screen(it).y } + half
+        val highest = rooms.minOf { screen(it).y } - half
+        assertTrue("a name under the last row would touch the hint: $lowest", lowest < camera.height * 0.85f)
+        assertTrue("the first row would touch the clock: $highest", highest > camera.height * 0.05f)
+        rooms.forEach { r ->
+            val s = screen(r)
+            assertEquals(RoomLayout.DEFAULT.cell(r), Bubbles.cellAt(s.x, s.y, camera.view, camera.width, camera.height))
+        }
+    }
+
+    @Test
     fun lettingGoGlidesIntoPlaceAndTheOtherRoomMakesWay() {
         open()
         val todo = RoomLayout.DEFAULT.cell(Room.Todo)!!

@@ -7,7 +7,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -17,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import kotlinx.coroutines.flow.collectLatest
@@ -154,7 +155,7 @@ fun HomePlane(
                             val lift = if (camera.onTop == r) camera.lift else 0f
                             // Offsets are between room centers, so each room keeps its own layout at rest.
                             val at = camera.center(r, v)
-                            val (bx, by) = Bubbles.bob(r, camera.seconds, v.bubble * (1f - lift).coerceIn(0f, 1f))
+                            val (bx, by) = Bubbles.bob(r, camera.seconds, v.sway * (1f - lift).coerceIn(0f, 1f))
                             translationX = at.x + bx.dp.toPx()
                             translationY = at.y + by.dp.toPx()
                             scaleX = v.zoom * (1f + 0.12f * lift)
@@ -163,7 +164,8 @@ fun HomePlane(
                             shape = RoundedCornerShape(Bubbles.radiusDp(r, v.bubble).dp.toPx())
                             clip = true
                         }
-                        .then(if (isHome) Modifier else Modifier.background(glass.copy(alpha = 0.86f)))
+                        // Glass, but solid while you carry it, so the rooms below don't show through.
+                        .then(if (isHome) Modifier else Modifier.drawBehind { drawRect(glass.copy(alpha = if (camera.onTop == r) 0.86f + 0.14f * camera.lift.coerceIn(0f, 1f) else 0.86f)) })
                         .drawWithContent {
                             drawContent()
                             drawRim(camera, r, accent)
@@ -254,13 +256,19 @@ private fun BoxScope.Overview(camera: PlaneCamera, onEditRooms: () -> Unit) {
             val seen = if (r == camera.onTop) (1f - camera.lift).coerceIn(0f, 1f) else 1f
             if (seen <= 0.01f) continue
             val (ox, oy) = camera.center(r, v)
-            val (bx, by) = Bubbles.bob(r, camera.seconds, v.bubble)
+            val (bx, by) = Bubbles.bob(r, camera.seconds, v.sway)
             val text = measurer.measure(r.title, label)
             val cx = size.width / 2f + ox + bx.dp.toPx()
             val bottom = size.height / 2f + oy + by.dp.toPx() + size.height * v.zoom / 2f
-            drawText(text, topLeft = Offset(cx - text.size.width / 2f, bottom + 6.dp.toPx()), alpha = a * seen)
-            if (r == camera.settled) {
-                drawCircle(Color.White.copy(alpha = 0.9f * a * seen), radius = 3.dp.toPx(), center = Offset(cx, bottom + 6.dp.toPx() + text.size.height + 6.dp.toPx()))
+            // The names shrink with the bubbles, so they stay clear of the row below. A dot marks the room you're in.
+            val small = 1f - 0.4f * e.coerceIn(0f, 1f)
+            val gap = 5.dp.toPx() * small * small
+            val dot = if (r == camera.settled) 10.dp.toPx() else 0f
+            scale(small, small, pivot = Offset(cx, bottom + gap)) {
+                drawText(text, topLeft = Offset(cx - text.size.width / 2f + dot / 2f, bottom + gap), alpha = a * seen)
+                if (dot > 0f) {
+                    drawCircle(Color.White.copy(alpha = 0.9f * a * seen), radius = 3.dp.toPx(), center = Offset(cx - text.size.width / 2f - dot / 2f, bottom + gap + text.size.height / 2f))
+                }
             }
         }
         val tip = measurer.measure(if (camera.moved != null) "Let go on a spot to move it there" else "Hold a bubble and drag to move it", hint)
@@ -349,7 +357,7 @@ private fun EmptyBubbles(camera: PlaneCamera, accent: Color, glass: Color) {
             if (r in composed) continue
             if (!Bubbles.onScreen(r, camera.layout, v, size.width, size.height)) continue
             val (ox, oy) = Bubbles.offset(r, camera.layout, v, size.width, size.height)
-            val (bx, by) = Bubbles.bob(r, camera.seconds, b)
+            val (bx, by) = Bubbles.bob(r, camera.seconds, v.sway)
             val w = (size.width - 2 * margin) * z
             val h = (size.height - 2 * margin) * z
             val cx = size.width / 2f + ox + bx.dp.toPx()

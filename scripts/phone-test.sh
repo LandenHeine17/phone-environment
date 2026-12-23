@@ -32,7 +32,10 @@ S settings put global auto_time 0 > /dev/null
 S setprop persist.sys.timezone America/Chicago
 S date 121512002026.00 > /dev/null   # Tuesday noon
 
-say "--- v0.1.56, set up like the phone"
+FROM=$(basename "$OLD" .apk); FROM=${FROM##*-}
+# Build 72 already made Wind-down gray, so there the look starts gray; before that, the update does it.
+GRAY=false; [ "$FROM" -ge 72 ] && GRAY=true
+say "--- build $FROM, set up like the phone"
 adb install -g "$OLD" > /dev/null || { say "FAIL  the old build didn't install"; exit 1; }
 S pm grant $P android.permission.WRITE_SECURE_SETTINGS
 S appops set $P SYSTEM_ALERT_WINDOW allow
@@ -51,14 +54,14 @@ put() { # file, xml body
   S "echo '<?xml version=\"1.0\" encoding=\"utf-8\"?><map>$2</map>' > $D/shared_prefs/$1.xml; chown $owner:$owner $D/shared_prefs/$1.xml; chmod 660 $D/shared_prefs/$1.xml; restorecon $D/shared_prefs/$1.xml"
 }
 put env_settings '<boolean name="feed_handle" value="true" /><boolean name="feed_handle_top" value="true" /><float name="feed_handle_x" value="0.5" /><string name="weather_city">Lincoln</string><string name="room_layout">Feed:0,-1;Search:0,1;Todo:-1,0;Feedback:1,0;Review:-1,-1;Calendar:1,-1;Notes:-1,1;Apps:1,1</string><boolean name="haptics" value="false" />'
-put mode_looks "<string name=\"look_$wind\">Gradient|0.60|false|false|15</string>"
+put mode_looks "<string name=\"look_$wind\">Gradient|0.60|$GRAY|false|15</string>"
 put edge_handle '<long name="snoozed_until" value="9999999999999" />'
 put env_notes '<string name="notes">milk</string>'
 home; sleep 3
 modes_before=$(S "sqlite3 $D/databases/*.db 'select id,name,priority,pinnedApps from modes; select * from mode_rules'" )
 
 say "--- update to this build"
-adb install -r "$NEW" > "$OUT/install.txt" 2>&1; has "installs over v0.1.56" "Success" "$(cat "$OUT/install.txt")"
+adb install -r "$NEW" > "$OUT/install.txt" 2>&1; has "installs over build $FROM" "Success" "$(cat "$OUT/install.txt")"
 has "the laptop permission survived the update" "android.permission.WRITE_SECURE_SETTINGS: granted=true" "$(S dumpsys package $P)"
 home; sleep 6; home
 shot 02-new-home

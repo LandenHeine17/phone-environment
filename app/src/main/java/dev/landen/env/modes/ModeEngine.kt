@@ -92,10 +92,17 @@ data class ModePick(
  */
 object ModeEngine {
 
-    fun pick(modes: List<Mode>, rules: List<Rule>, ctx: ModeContext): ModePick? {
+    /**
+     * @param carried in the background Android hides where you are, so Wi-Fi and place rules can't be
+     *   checked: those keep the answer they had last time (their ids are in here). Null = check everything.
+     */
+    fun pick(modes: List<Mode>, rules: List<Rule>, ctx: ModeContext, carried: Set<Long>? = null): ModePick? {
         if (modes.isEmpty()) return null
         val fallback = modes.firstOrNull { it.isDefault } ?: modes.minBy { it.priority }
-        val matched = rules.filter { r -> r.enabled && runCatching { matches(r, ctx) }.getOrDefault(false) }
+        val matched = rules.filter { r ->
+            r.enabled && if (carried != null && (r.type == RuleType.Wifi || r.type == RuleType.Location)) r.id in carried
+            else runCatching { matches(r, ctx) }.getOrDefault(false)
+        }
         val matchedIds = matched.map { it.id }.toSet()
         val byMode = matched.groupBy { it.modeId }
         val winner = modes
@@ -154,6 +161,16 @@ object ModeEngine {
             // Past midnight: the days list means the day it starts.
             else -> (dayOk(today) && minute >= start) || (dayOk(yesterday) && minute < end)
         }
+    }
+
+    /** The next moment a time rule can start or end, or null with no time rules. */
+    fun nextTimeChange(rules: List<Rule>, now: ZonedDateTime): ZonedDateTime? {
+        val minutes = rules.filter { it.enabled && it.type == RuleType.Time && it.startMinute != it.endMinute }
+            .flatMap { listOf(it.startMinute, it.endMinute % 1440) }.toSet()
+        return minutes.map { m ->
+            val today = now.toLocalDate().atTime(m / 60, m % 60).atZone(now.zone)
+            if (today.isAfter(now)) today else now.toLocalDate().plusDays(1).atTime(m / 60, m % 60).atZone(now.zone)
+        }.minOrNull()
     }
 
     fun describe(r: Rule): String = when (r.type) {

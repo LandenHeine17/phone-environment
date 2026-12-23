@@ -4,13 +4,16 @@ import android.util.Log
 import dev.landen.env.data.CalendarIdeaEntity
 import dev.landen.env.data.EnvDatabase
 import dev.landen.env.todo.TodoRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Instant
-import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -36,14 +39,10 @@ class IdeasRepository(
     private val writer: CalendarAccess,
     private val todos: TodoRepository,
     private val settings: () -> IdeaSettings,
-    /** M13: a source's trust from your Review answers (and official senders). */
+    /** A source's trust from your Review answers (and official senders). */
     private val trusted: (IdeaInput) -> Boolean = { false },
-    /** M13: wakes the on-phone model for new ideas (no-op until a model is imported). */
+    /** Wakes the on-phone model for new ideas (no-op until a model is imported). */
     private val onNewIdea: (CalendarIdeaEntity) -> Unit = {},
-    /** M14: an event or task was added on its own (Home shows "Added … · Undo"). */
-    private val onAutoAdded: (CalendarIdeaEntity) -> Unit = {},
-    /** M14: a task goes to Google Tasks when connected, else to To-do on the phone. */
-    private val addTask: (suspend (title: String, due: Long?, hasTime: Boolean, sourcePackage: String?, feedItemId: Long?) -> Unit)? = null,
     /** The message an idea came from (from the Feed, already redacted), for "Include the message line". */
     private val messageText: suspend (CalendarIdeaEntity) -> String? = { null },
 ) {
@@ -55,7 +54,7 @@ class IdeasRepository(
 
     /**
      * One message. Returns the idea that was saved (in Review, added, skipped), or null when there
-     * was nothing in it. [extraction] lets the model's answer replace the rules' guess (M13).
+     * was nothing in it. [extraction] lets the model's answer replace the rules' guess.
      */
     suspend fun consider(input: IdeaInput, extraction: Extraction? = null, now: Long = System.currentTimeMillis()): CalendarIdeaEntity? = mutex.withLock {
         val s = settings()
@@ -68,7 +67,7 @@ class IdeasRepository(
         // The same plan from two sources (the GroupMe post and the club email): one card, the second only adds detail.
         if (c.startAt != null) {
             val twin = dao.around(c.startAt - 3 * HOUR, c.startAt + 3 * HOUR).firstOrNull { o ->
-                Dedupe.sameEvent(c.title, ext.org, c.startAt, c.hasTime, ExistingEvent(o.id, o.title, o.startAt ?: 0, o.endAt ?: 0, !o.hasTime, o.calendar, o.location))
+                Dedupe.sameEvent(c.title, ext.org, c.startAt, c.hasTime, o.asEvent())
             }
             if (twin != null) {
                 if (twin.location == null && c.location != null || twin.bring == null && c.bring != null) {
@@ -90,7 +89,7 @@ class IdeasRepository(
     }
 
     /**
-     * M13: the model read a waiting idea. Its answer replaces the rules' guess (same card, same
+     * The model read a waiting idea. Its answer replaces the rules' guess (same card, same
      * place in Review); a confident "not a plan" moves it to Skipped. Null = the model gave nothing
      * usable, so the rules' guess stays.
      */
@@ -121,12 +120,13 @@ class IdeasRepository(
         val text = Prefilter.combined(input)
         val fromPeople = input.isConversation
         val calendar = s.rules.pickCalendar("$text ${ext.org.orEmpty()} ${ext.what}", fromPeople) ?: CalendarRules.PERSONAL
-        val resolved = Resolve.resolve(ext, input.postTime, ext.kind)
+        val resolved = Resolve.resolve(ext, input.postTime, ext.kind, IdeaTime.zoneFor(input))
         val title = if (ext.kind == IdeaKind.Task) ext.what else s.rules.title(ext.org, ext.what, calendar)
-        val existing = resolved?.let { writer.around(it.start - 3 * HOUR, (it.end ?: it.start) + 3 * HOUR) }.orEmpty()
+        // A plan with no time looks at its whole day (an all-day event starts the evening before, in UTC).
+        val existing = resolved?.let { writer.around(it.start - (if (it.hasTime) 3 else 30) * HOUR, (it.end ?: it.start) + 3 * HOUR) }.orEmpty()
         val dedupe = if (resolved != null && ext.kind == IdeaKind.Event) Dedupe.check(title, ext.org, resolved, ext.where, existing) else Dedupe.Result.New
         val decision = Decide.decide(input, ext, calendar, resolved, dedupe, s.rules, ext.confidence, s.autoAdd, trusted(input), now) ?: return null
-        val dayKey = resolved?.start?.let { if (resolved.hasTime) it / (30 * 60_000L) else Instant.ofEpochMilli(it).atZone(ZONE).toLocalDate().toEpochDay() }
+        val dayKey = resolved?.start?.let { if (resolved.hasTime) it / (30 * 60_000L) else IdeaTime.day(it, hasTime = false).toEpochDay() }
         return CalendarIdeaEntity(
             createdAt = now,
             kind = if (ext.kind == IdeaKind.Task) KIND_TASK else KIND_EVENT,
@@ -161,47 +161,74 @@ class IdeasRepository(
 
     // --- Review answers ---
 
+    // Each answer takes the lock and only counts while the card is still waiting, so a double tap
+    // (or the model finishing at the same moment) can't add the same thing twice.
+
+    /** Runs [block] on a card that's still waiting. An answered card is left alone: null, nothing to report. */
+    private suspend fun answer(id: Long, block: suspend (CalendarIdeaEntity) -> String?): String? = mutex.withLock {
+        val idea = db().ideas().get(id) ?: return@withLock "That card is gone."
+        if (idea.status != IdeaStatus.REVIEW) null else block(idea)
+    }
+
     /** Add: writes it to that calendar now (or To-do / Google Tasks for a task). */
-    suspend fun add(id: Long, title: String? = null, calendar: String? = null): String? {
-        val dao = db().ideas()
-        val idea = dao.get(id) ?: return "That card is gone."
-        val next = idea.copy(title = title?.trim()?.takeIf { it.isNotEmpty() } ?: idea.title, calendar = calendar ?: idea.calendar)
-        val done = carryOut(next) ?: return lastError ?: "Couldn't add it."
-        dao.update(done)
-        return null
+    suspend fun add(id: Long): String? = answer(id) { idea ->
+        val done = carryOut(idea) ?: return@answer lastError ?: "Couldn't add it."
+        db().ideas().update(done)
+        null
     }
 
     /** "Update it": a known event got a new place. */
-    suspend fun updateEvent(id: Long): String? {
-        val dao = db().ideas()
-        val idea = dao.get(id) ?: return "That card is gone."
-        val eventId = idea.eventId ?: return "Couldn't find the event to update."
-        val loc = idea.location ?: return "Nothing to update."
-        if (!writer.updateLocation(eventId, idea.calendar, loc)) return "Couldn't update it. Phone Env only changes its five calendars."
-        dao.update(idea.copy(status = IdeaStatus.ADDED, decidedAt = System.currentTimeMillis()))
-        return null
+    suspend fun updateEvent(id: Long): String? = answer(id) { idea ->
+        val eventId = idea.eventId ?: return@answer "Couldn't find the event to update."
+        val loc = idea.location ?: return@answer "Nothing to update."
+        if (!writer.updateLocation(eventId, idea.calendar, loc)) return@answer "Couldn't update it. Phone Env only changes its five calendars."
+        db().ideas().update(idea.copy(status = IdeaStatus.ADDED, decidedAt = System.currentTimeMillis()))
+        null
     }
 
-    suspend fun taskInstead(id: Long): String? {
-        val dao = db().ideas()
-        val idea = dao.get(id) ?: return "That card is gone."
-        val done = carryOut(idea.copy(kind = KIND_TASK)) ?: return lastError ?: "Couldn't add the task."
-        dao.update(done)
-        return null
+    suspend fun taskInstead(id: Long): String? = answer(id) { idea ->
+        val done = carryOut(idea.copy(kind = KIND_TASK)) ?: return@answer lastError ?: "Couldn't add the task."
+        db().ideas().update(done)
+        null
     }
 
-    suspend fun notGoing(id: Long) = decide(id, IdeaStatus.NOT_GOING)
-    suspend fun alreadyOnIt(id: Long) = decide(id, IdeaStatus.ALREADY)
+    suspend fun notGoing(id: Long): String? = decide(id, IdeaStatus.NOT_GOING)
+    suspend fun alreadyOnIt(id: Long): String? = decide(id, IdeaStatus.ALREADY)
 
-    private suspend fun decide(id: Long, status: String) {
-        val dao = db().ideas()
-        val idea = dao.get(id) ?: return
-        dao.update(idea.copy(status = status, decidedAt = System.currentTimeMillis()))
+    private suspend fun decide(id: Long, status: String): String? = answer(id) { idea ->
+        db().ideas().update(idea.copy(status = status, decidedAt = System.currentTimeMillis()))
         answered(idea, status)
+        null
     }
 
-    /** M14: the newest event added on its own in the last 12 hours, for Home's "Added … · Undo" line. */
-    fun observeLastAutoAdded(): Flow<CalendarIdeaEntity?> = flow { emitAll(db().ideas().observeLastAutoAdded(System.currentTimeMillis() - 12 * HOUR)) }
+    /** Changes a waiting card's name or calendar. */
+    suspend fun edit(id: Long, change: (CalendarIdeaEntity) -> CalendarIdeaEntity) {
+        answer(id) { idea -> db().ideas().update(change(idea)); null }
+    }
+
+    /** "Skipped this week" → back to Review. */
+    suspend fun backToReview(id: Long): String? = mutex.withLock {
+        val idea = db().ideas().get(id) ?: return@withLock "That card is gone."
+        if (idea.status == IdeaStatus.SKIPPED) {
+            db().ideas().update(idea.copy(status = IdeaStatus.REVIEW, reason = "You asked to see it", decidedAt = null))
+        }
+        null
+    }
+
+    /** The newest event added on its own, for Home's "Added … · Undo" line, which goes away after 12 hours. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeLastAutoAdded(clock: () -> Long = System::currentTimeMillis): Flow<CalendarIdeaEntity?> = flow {
+        emitAll(
+            db().ideas().observeLastAutoAdded().transformLatest { idea ->
+                val left = idea?.decidedAt?.let { it + 12 * HOUR - clock() } ?: 0L
+                emit(idea.takeIf { left > 0 })
+                if (left > 0) {
+                    delay(left)
+                    emit(null)
+                }
+            },
+        )
+    }
 
     /**
      * M14 Undo: takes an event that was added on its own back off the calendar (only that event, only
@@ -232,11 +259,8 @@ class IdeasRepository(
         val now = System.currentTimeMillis()
         if (idea.kind == KIND_TASK) {
             val due = idea.startAt
-            val t = taskTitle(idea)
             runCatching {
-                val add = addTask
-                if (add != null) add(t, due, idea.hasTime, idea.sourcePackage, idea.feedItemId)
-                else todos.addFromIdea(t, due, idea.hasTime, idea.datePhrase, idea.sourcePackage, idea.feedItemId)
+                todos.addFromIdea(taskTitle(idea), due, idea.hasTime, idea.datePhrase, idea.sourcePackage, idea.feedItemId)
             }.onFailure { e ->
                 Log.w(TAG, "task add failed: ${e.javaClass.simpleName}")
                 lastError = "Couldn't add the task."
@@ -244,7 +268,6 @@ class IdeasRepository(
             }
             val done = idea.copy(status = IdeaStatus.TASK, decidedAt = now)
             if (!idea.autoAdded) answered(idea, IdeaStatus.TASK)
-            if (idea.autoAdded) runCatching { onAutoAdded(done) }
             return done
         }
         val start = idea.startAt ?: run { lastError = "Pick a date first."; return null }
@@ -264,7 +287,6 @@ class IdeasRepository(
             is WriteResult.Added -> {
                 val done = idea.copy(status = IdeaStatus.ADDED, eventId = result.eventId, decidedAt = now)
                 if (!idea.autoAdded) answered(idea, IdeaStatus.ADDED)
-                if (idea.autoAdded) runCatching { onAutoAdded(done) }
                 done
             }
             is WriteResult.Failed -> {
@@ -279,7 +301,7 @@ class IdeasRepository(
      * you turned on "Include the message line" (Settings → Calendar ideas), and then just one line.
      */
     fun description(idea: CalendarIdeaEntity, repeat: RepeatRule? = null, line: String? = null): String = buildList {
-        val day = DateTimeFormatter.ofPattern("MMM d", Locale.US).format(Instant.ofEpochMilli(idea.createdAt).atZone(ZONE))
+        val day = DateTimeFormatter.ofPattern("MMM d", Locale.US).format(Instant.ofEpochMilli(idea.createdAt).atZone(IdeaTime.phone()))
         val where = listOfNotNull(idea.chatName ?: idea.sender).firstOrNull()
         add(if (idea.fromShare) "Shared to Phone Env, $day" else "From ${idea.sourceLabel}${where?.let { ": $it" } ?: ""}, $day")
         idea.bring?.let { add("Bring: $it") }
@@ -299,7 +321,6 @@ class IdeasRepository(
     }
 
     suspend fun get(id: Long): CalendarIdeaEntity? = db().ideas().get(id)
-    suspend fun save(idea: CalendarIdeaEntity) = db().ideas().update(idea)
     suspend fun clearAll() = db().ideas().deleteAll()
     suspend fun clearSamples() = db().ideas().deleteSamples()
 
@@ -309,6 +330,12 @@ class IdeasRepository(
         const val KIND_TASK = "task"
         const val HOUR = 60 * 60_000L
         const val DAY = 24 * HOUR
-        val ZONE: ZoneId = ZoneId.of(CalendarRules.ZONE)
+
+        /** A waiting plan as an event, to compare a new one with. All-day events start at midnight UTC, like Android's. */
+        private fun CalendarIdeaEntity.asEvent(): ExistingEvent {
+            val at = startAt ?: 0
+            val begin = if (hasTime) at else IdeaTime.day(at, hasTime = false).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            return ExistingEvent(id, title, begin, endAt ?: 0, !hasTime, calendar, location)
+        }
     }
 }

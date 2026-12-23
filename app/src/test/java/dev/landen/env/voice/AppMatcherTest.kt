@@ -83,10 +83,16 @@ class AppMatcherTest {
     }
 
     @Test fun twoAppsWithTheSameNameAsk() {
-        val r = AppMatcher.match(listOf("calendar"), apps)
+        val clocks = apps + app("Clock", "com.google.android.deskclock")
+        val r = AppMatcher.match(listOf("clock"), clocks)
         assertTrue(r is AppMatcher.Result.NotSure)
         val hint = (r as AppMatcher.Result.NotSure).hint!!
-        assertTrue(hint, hint.contains("Google Calendar") && hint.contains("Samsung Calendar"))
+        assertTrue(hint, hint.contains("Google Clock") && hint.contains("Samsung Clock"))
+    }
+
+    @Test fun calendarMeansGoogleCalendar() {
+        assertEquals("com.google.android.calendar", opensPkg("calendar"))
+        assertEquals("com.google.android.calendar", opensPkg("open my calendar", "calendar"))
         assertEquals("com.google.android.calendar", opensPkg("google calendar"))
         assertEquals("com.samsung.android.calendar", opensPkg("samsung calendar"))
     }

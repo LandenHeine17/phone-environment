@@ -62,11 +62,11 @@ class TwistWatcher(
     private var registered = false
     private var receiverOn = false
 
-    /** True while the gyroscope is being read (for Setup). */
+    /** True while the gyroscope is being read (for Settings). */
     private val _listening = MutableStateFlow(false)
     val listening: StateFlow<Boolean> = _listening.asStateFlow()
 
-    /** When a double twist last opened the voice launcher (for Setup). */
+    /** When a double twist last opened the voice launcher (for Settings). */
     private val _lastTwist = MutableStateFlow(0L)
     val lastTwist: StateFlow<Long> = _lastTwist.asStateFlow()
 
@@ -89,11 +89,11 @@ class TwistWatcher(
     val hasGyroscope: Boolean get() = gyro != null
     val canShake: Boolean get() = gyro != null && movement != null
 
-    /** When a shake last opened the command screen (for Setup). */
+    /** When a shake last opened the command screen (for Settings). */
     private val _lastShake = MutableStateFlow(0L)
     val lastShake: StateFlow<Long> = _lastShake.asStateFlow()
 
-    /** True while shakes are being watched for (for Setup). */
+    /** True while shakes are being watched for (for Settings). */
     private val _shakeListening = MutableStateFlow(false)
     val shakeListening: StateFlow<Boolean> = _shakeListening.asStateFlow()
 
@@ -137,7 +137,7 @@ class TwistWatcher(
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
     }
 
-    /** True while the keep-alive service is up (for Setup). */
+    /** True while the keep-alive service is up (for Settings). */
     private val _keptAlive = MutableStateFlow(false)
     val keptAlive: StateFlow<Boolean> = _keptAlive.asStateFlow()
     private var serviceAsked = false

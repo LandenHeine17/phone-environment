@@ -2,6 +2,8 @@ package dev.landen.env.backup
 
 import dev.landen.env.feedback.FeedbackEntry
 import dev.landen.env.feedback.FeedbackFormat
+import dev.landen.env.looks.ModeLook
+import dev.landen.env.looks.ModeLookCodec
 import dev.landen.env.modes.HomeCard
 import dev.landen.env.modes.Mode
 import dev.landen.env.modes.Rule
@@ -37,6 +39,8 @@ data class Backup(
     val notes: String? = null,
     /** The Apps room's grid (version 5; null in older files). Widgets only come back on the same install. */
     val appGrid: String? = null,
+    /** How each mode looks, by the mode's id in this file (version 6; empty in older files). Photos stay on the phone. */
+    val looks: Map<Long, ModeLook> = emptyMap(),
 )
 
 /**
@@ -45,7 +49,7 @@ data class Backup(
  * is something you can move off the phone.
  */
 object BackupFormat {
-    const val VERSION = 5
+    const val VERSION = 6
 
     fun encode(b: Backup, now: Long): String {
         val o = JSONObject()
@@ -65,6 +69,7 @@ object BackupFormat {
                     put("cards", JSONArray(m.cards.map { it.name }))
                     put("isDefault", m.isDefault)
                     put("sortOrder", m.sortOrder)
+                    b.looks[m.id]?.let { put("look", ModeLookCodec.encode(it)) }
                 })
             }
         })
@@ -143,6 +148,9 @@ object BackupFormat {
         }
         if (modes.isEmpty()) throw IllegalArgumentException("That backup has no modes in it.")
         val modeIds = modes.map { it.id }.toSet()
+        val looks = o.optJSONArray("modes").objects()
+            .mapNotNull { m -> ModeLookCodec.decode(m.optString("look").take(100))?.let { m.optLong("id") to it } }
+            .filter { it.first in modeIds }.toMap()
 
         val rules = o.optJSONArray("rules").objects().mapNotNull { r ->
             val type = RuleType.entries.firstOrNull { it.name == r.optString("type") } ?: return@mapNotNull null
@@ -203,7 +211,7 @@ object BackupFormat {
         val appGrid = if (o.has("appGrid") && !o.isNull("appGrid")) {
             dev.landen.env.rooms.AppGrid.decode(o.optString("appGrid").take(40_000)).encode().ifBlank { null }
         } else null
-        return Backup(modes, rules, todos, feedback, learned, roomLayout, notes, appGrid)
+        return Backup(modes, rules, todos, feedback, learned, roomLayout, notes, appGrid, looks)
     }
 
     private fun JSONArray?.objects(): List<JSONObject> =

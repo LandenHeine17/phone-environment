@@ -1,7 +1,7 @@
 package dev.landen.env.looks
 
 /**
- * M11: how a mode colors the space behind every room. Modes recolor the whole plane, not only Home.
+ * How a mode colors the space behind every room. Modes recolor the whole plane, not only Home.
  * Picked from the mode's name, so your own modes get the closest feel (plain Kotlin, unit tested).
  */
 data class FieldStyle(

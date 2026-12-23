@@ -21,7 +21,7 @@ class SecurityChecksTest {
         val ns = "http://schemas.android.com/apk/res/android"
         // Voice launch is its own app-list entry so Samsung's side key can open it. It only listens
         // for an app name and opens apps the normal way; nothing comes in through its intent.
-        val open = setOf(".MainActivity", ".share.ShareActivity", ".voice.VoiceLaunchActivity")
+        val open = setOf(".MainActivity", ".settings.SettingsActivity", ".share.ShareActivity", ".voice.VoiceLaunchActivity")
         val problems = ArrayList<String>()
         for (tag in listOf("activity", "service", "receiver", "provider")) {
             val nodes = doc.getElementsByTagName(tag)

@@ -77,7 +77,6 @@ import dev.landen.env.core.ui.SectionLabel
 import dev.landen.env.core.ui.Tone
 import dev.landen.env.core.ui.rememberHaptics
 import dev.landen.env.data.TodoEntity
-import dev.landen.env.home.swipeGestures
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId

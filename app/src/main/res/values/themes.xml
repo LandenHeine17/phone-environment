@@ -9,6 +9,12 @@
         <item name="android:windowLightStatusBar">false</item>
     </style>
 
+    <!-- Settings: a normal app window, dark from the first frame. -->
+    <style name="Theme.Env.Settings" parent="Theme.Env">
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:windowBackground">@color/settings_background</item>
+    </style>
+
     <!-- The Feed over another app: see-through, no wallpaper, so the app underneath shows. -->
     <style name="Theme.Env.Overlay" parent="Theme.Env">
         <item name="android:windowShowWallpaper">false</item>

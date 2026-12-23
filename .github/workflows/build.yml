@@ -4,16 +4,22 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      reuse:
+        description: "Only the phone test, with the APKs of this earlier run (its id)"
+        default: ""
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}-${{ inputs.reuse && 'phone' || 'full' }}
   cancel-in-progress: false
 
 jobs:
   build:
+    if: ${{ !inputs.reuse }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -48,6 +54,12 @@ jobs:
             echo "::warning::No signing secrets set. Building with a temporary debug key, so this APK won't update in place."
             echo "SIGNED_WITH=temporary debug key (add the signing secrets to fix)" >> "$GITHUB_ENV"
           fi
+
+      # Robolectric's Android jar comes from Maven Central, which rate limits; keep it between builds.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
 
       - name: Unit tests
         # One retry: Robolectric downloads an Android jar the first time and that download can flake.
@@ -85,6 +97,14 @@ jobs:
           name: test-reports
           path: app/build/reports/tests/
 
+      - name: Keep the APKs for the phone test
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: out/
+          retention-days: 7
+
       - name: Publish GitHub release
         if: github.ref == 'refs/heads/main'
         env:
@@ -103,3 +123,65 @@ jobs:
             echo "Certificate SHA-256: ${CERT_SHA256}"
           } > notes.md
           gh release create "$TAG" out/*.apk --title "Build ${CI_VERSION_CODE}" --notes-file notes.md --target "$GITHUB_SHA"
+
+  # Branch builds only: updates the last release to this build on an emulator and tries what unit
+  # tests can't reach (the update, the laptop permission, the strip, Settings, gray at 11 PM).
+  phone:
+    if: ${{ !cancelled() && github.ref != 'refs/heads/main' && (inputs.reuse || needs.build.result == 'success') }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      IMAGE: system-images;android-35;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks
+          path: out
+          run-id: ${{ inputs.reuse || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: The version to update from
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --pattern 'phone-env-[0-9]*.apk' --dir old && ls old out
+      - name: Start a phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          (yes || true) | "$SDK/sdkmanager" "$IMAGE" "emulator" "platform-tools" | tail -1
+          echo no | "$SDK/avdmanager" create avd -n s24 -k "$IMAGE" -d pixel_7 --force
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          "$ANDROID_HOME/emulator/emulator" -accel-check || true
+          nohup "$ANDROID_HOME/emulator/emulator" -avd s24 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 < /dev/null &
+          for i in $(seq 90); do
+            sleep 3
+            [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+            pgrep -f "avd s24" > /dev/null || { cat emulator.log; exit 1; }
+            [ $((i % 10)) = 0 ] && { echo "waiting, $((i * 3)) s"; tail -2 emulator.log; adb devices; }
+          done
+          [ "$(timeout 5 adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { cat emulator.log; exit 1; }
+          sleep 10
+      - name: Update it and try things
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          scripts/phone-test.sh "$(ls old/phone-env-[0-9]*.apk | head -1)" "$(ls out/phone-env-[0-9]*.apk | head -1)" shots
+      # Small copies in the log too, for reading them where artifacts can't be downloaded.
+      - name: Screenshots in the log
+        if: always()
+        run: |
+          cd shots 2>/dev/null || exit 0
+          python3 -m pip install -q pillow 2>/dev/null || true
+          for f in *.png; do python3 -c "import sys,base64,io;from PIL import Image;i=Image.open(sys.argv[1]).convert('RGB');i.thumbnail((400,860));b=io.BytesIO();i.save(b,'JPEG',quality=60);print('SHOT',sys.argv[1],base64.b64encode(b.getvalue()).decode())" "$f" || true; done
+          echo "--- crash"; cat crash.txt | head -60; echo "--- log"; tail -60 log.txt
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-shots
+          path: |
+            shots/
+            emulator.log
+          retention-days: 7

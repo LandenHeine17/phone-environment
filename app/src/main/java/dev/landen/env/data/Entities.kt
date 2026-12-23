@@ -21,7 +21,7 @@ import androidx.room.PrimaryKey
  *   CalendarIdea     M12. A plan found in a message: the fields pulled out and a pointer to the
  *                    Feed row, never the message itself. Purged on the Feed's 30-day schedule.
  *
- * Schema changes need a Migration in EnvDatabase (M8). Never bump the version without one.
+ * Schema changes need a Migration in EnvDatabase. Never bump the version without one.
  */
 @Entity(
     tableName = "raw_notifications",
@@ -124,7 +124,7 @@ data class TodoEntity(
     val createdAt: Long,
     val doneAt: Long?,
     val dedupeKey: String,
-    /** v5 (M14): the Google Tasks id once synced to your "Phone Env" list. */
+    /** v5: the Google Tasks id once synced to your "Phone Env" list. */
     val remoteId: String? = null,
     /** When Google Tasks last changed it (its `updated`), so a newer edit on your laptop wins. */
     val remoteUpdated: Long? = null,
@@ -232,5 +232,5 @@ data class CalendarIdeaEntity(
     val decidedAt: Long?,
 )
 
-/** M12: one app seen in the Feed. */
+/** One app seen in the Feed. */
 data class AppRef(val packageName: String, val appLabel: String)

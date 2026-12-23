@@ -45,7 +45,7 @@ class CalendarWriter(private val context: Context) : CalendarAccess {
         }.getOrNull()
     }
 
-    /** Which of the five allowed calendars aren't on this phone (or aren't syncing), so Setup can say so. */
+    /** Which of the five allowed calendars aren't on this phone (or aren't syncing), so Settings can say so. */
     fun missingCalendars(): List<String> = CalendarRules.ALLOWED.filter { calendarId(it) == null }
 
     /** Events from [from] to [to] across every calendar on the phone, your main one included. */
@@ -90,7 +90,7 @@ class CalendarWriter(private val context: Context) : CalendarAccess {
 
     /**
      * Writes one event. [allDay] events (no time given, added from Review) go on that date only.
-     * Time zone is always America/Chicago. No guests, so nobody gets an invite.
+     * Saved in the phone's time zone. No guests, so nobody gets an invite.
      */
     override fun add(
         calendar: String,
@@ -111,7 +111,7 @@ class CalendarWriter(private val context: Context) : CalendarAccess {
             put(CalendarContract.Events.CALENDAR_ID, id)
             put(CalendarContract.Events.TITLE, title.take(200))
             if (allDay) {
-                val dayStart = java.time.Instant.ofEpochMilli(start).atZone(java.time.ZoneId.of(CalendarRules.ZONE)).toLocalDate()
+                val dayStart = IdeaTime.day(start, hasTime = false)
                     .atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
                 put(CalendarContract.Events.DTSTART, dayStart)
                 put(CalendarContract.Events.DTEND, dayStart + 24 * 60 * 60_000L)
@@ -123,11 +123,11 @@ class CalendarWriter(private val context: Context) : CalendarAccess {
                 put(CalendarContract.Events.DURATION, "P${((end ?: (start + Resolve.HOUR)) - start).coerceAtLeast(60_000L) / 1000}S")
                 put(CalendarContract.Events.RRULE, repeat.rrule())
                 repeat.exdate()?.let { put(CalendarContract.Events.EXDATE, it) }
-                put(CalendarContract.Events.EVENT_TIMEZONE, CalendarRules.ZONE)
+                put(CalendarContract.Events.EVENT_TIMEZONE, IdeaTime.phone().id)
             } else {
                 put(CalendarContract.Events.DTSTART, start)
                 put(CalendarContract.Events.DTEND, end ?: (start + Resolve.HOUR))
-                put(CalendarContract.Events.EVENT_TIMEZONE, CalendarRules.ZONE)
+                put(CalendarContract.Events.EVENT_TIMEZONE, IdeaTime.phone().id)
             }
             location?.takeIf { it.isNotBlank() }?.let { put(CalendarContract.Events.EVENT_LOCATION, it.take(200)) }
             description?.takeIf { it.isNotBlank() }?.let { put(CalendarContract.Events.DESCRIPTION, it.take(500)) }

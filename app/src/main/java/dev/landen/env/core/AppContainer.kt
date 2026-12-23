@@ -12,12 +12,13 @@ import dev.landen.env.ideas.IdeasRepository
 import dev.landen.env.ideas.model.ModelClient
 import dev.landen.env.ideas.model.ModelRunner
 import dev.landen.env.ideas.model.ModelStore
-import dev.landen.env.extras.ShizukuExtras
+import dev.landen.env.extras.SystemLook
 import dev.landen.env.feedback.FeedbackStore
 import dev.landen.env.gmail.GmailClient
 import dev.landen.env.handle.EdgeHandle
 import dev.landen.env.looks.ModeLooksStore
 import dev.landen.env.data.EnvDatabase
+import dev.landen.env.modes.ModeAlarm
 import dev.landen.env.modes.ModeController
 import dev.landen.env.modes.ModeRepository
 import dev.landen.env.modes.ModeSensors
@@ -38,6 +39,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -69,13 +72,26 @@ class AppContainer(context: Context) {
 
     val updates: UpdateManager by lazy { UpdateManager(appContext, appScope) }
 
-    // --- M9: feedback, looks and the optional extras. None of these touch the database. ---
+    // --- Feedback, looks and the optional extras. None of these touch the database. ---
 
     val feedback: FeedbackStore by lazy { FeedbackStore(appContext, appScope) }
     /** The Notes room's page. */
     val notes: dev.landen.env.rooms.NotesStore by lazy { dev.landen.env.rooms.NotesStore(appContext) }
     val looks: ModeLooksStore by lazy { ModeLooksStore(appContext) }
-    val extras: ShizukuExtras by lazy { ShizukuExtras(appContext, appScope) }
+    /** Gray screen, quiet status bar, faster animations (after the laptop command). */
+    val systemLook: SystemLook by lazy { SystemLook(appContext) }
+
+    /** Puts the phone the way the current mode wants it, right now. */
+    fun applySystemLook() = systemLook.apply(looks.get(modes.active.value.mode.id), safeMode.isOn)
+
+    /** Keeps it that way: any change of mode, look, safe mode or the permission is followed. */
+    fun followSystemLook() {
+        appScope.launch(Dispatchers.IO) {
+            combine(modes.active, looks.looks, safeMode.on, systemLook.fastAnimations, systemLook.allowed) { a, l, safe, fast, ok ->
+                listOf(a.mode.id, l[a.mode.id], safe, fast, ok)
+            }.distinctUntilChanged().collect { applySystemLook() }
+        }
+    }
     val edgeHandle: EdgeHandle by lazy { EdgeHandle(appContext, settings, safeMode, appScope) }
     /** Your contacts with phone numbers, read when a shake command needs them. */
     val people: dev.landen.env.voice.PeopleSource by lazy { dev.landen.env.voice.PeopleSource(appContext) }
@@ -83,7 +99,7 @@ class AppContainer(context: Context) {
     val twist: dev.landen.env.voice.TwistWatcher by lazy { dev.landen.env.voice.TwistWatcher(appContext, settings, safeMode, appScope) }
     val gmail: GmailClient by lazy {
         GmailClient(appContext, settings, appScope).also { g ->
-            // M14: personal Gmail feeds calendar ideas too (same rules, same Review; codes are swapped out first).
+            // Personal Gmail feeds calendar ideas too (same rules, same Review; codes are swapped out first).
             g.onNewMail = { m -> appScope.launch { runCatching { ideas.consider(mailIdea(m)) } } }
         }
     }
@@ -108,7 +124,7 @@ class AppContainer(context: Context) {
 
     val settings: SettingsStore by lazy { SettingsStore(appContext) }
     val health: ListenerHealth by lazy { ListenerHealth(appContext) }
-    // --- M8: reliability ---
+    // --- Reliability ---
     val problems: ProblemLog by lazy { ProblemLog(appContext) }
     val safeMode: SafeModeStore by lazy { SafeModeStore(appContext) }
     val devFlags: DevFlags by lazy { DevFlags(appContext) }
@@ -147,13 +163,13 @@ class AppContainer(context: Context) {
             onLearnedHit = { id -> learnedStats.record(id) },
             ideas = { input ->
                 ideas.consider(input)
-                // M14: a Gmail notification fetches that email's full text through the Gmail API (when connected).
+                // A Gmail notification fetches that email's full text through the Gmail API (when connected).
                 if (input.packageName == GmailClient.GMAIL_PACKAGE && settings.current.gmailOn) gmail.onGmailNotification()
             },
         ).also { repo -> repo.onCleanup = { now -> ideas.cleanup(now) } }
     }
 
-    // --- M12: calendar ideas ---
+    // --- Calendar ideas ---
     val calendarWriter: CalendarWriter by lazy { CalendarWriter(appContext) }
 
     fun ideaSettings(): IdeaSettings {
@@ -181,7 +197,7 @@ class AppContainer(context: Context) {
                 dev.landen.env.ideas.TodayNote.maybePost(appContext, idea, settings.current.ideasTodayNote)
             },
             messageText = { idea -> ideaMessage(idea) },
-            // M14: earned from your own Review answers (or an official school/club email); "Always ask" wins.
+            // Earned from your own Review answers (or an official school/club email); "Always ask" wins.
             trusted = { input ->
                 input.sourceKey !in settings.current.ideasAlwaysAsk &&
                     (dev.landen.env.ideas.Decide.official(input) || ideaTrust.isTrusted(input.sourceKey))
@@ -201,7 +217,7 @@ class AppContainer(context: Context) {
 
     val ideaTrust: dev.landen.env.ideas.TrustStore by lazy { dev.landen.env.ideas.TrustStore(appContext) }
 
-    // --- M13: the on-phone model ---
+    // --- The on-phone model ---
     val modelStore: ModelStore by lazy { ModelStore(appContext) }
     val modelClient: ModelClient by lazy { ModelClient(appContext, modelStore) }
     val modelRunner: ModelRunner by lazy { ModelRunner(appContext, ::database, ideas, modelStore, modelClient, ::ideaSettings) }
@@ -212,32 +228,39 @@ class AppContainer(context: Context) {
 
     val learnedStats: dev.landen.env.notifications.LearnedStats by lazy { dev.landen.env.notifications.LearnedStats(appContext) }
 
-    // --- M6: To-do ---
+    // --- To-do ---
     val todos: TodoRepository by lazy { TodoRepository(::database).also { it.onChanged = { tasksSync.syncSoon() } } }
 
-    // --- M14: Google Tasks (optional) ---
+    // --- Google Tasks (optional) ---
     val tasksClient: dev.landen.env.tasks.TasksClient by lazy { dev.landen.env.tasks.TasksClient(appContext) }
     val tasksSync: dev.landen.env.tasks.TasksSync by lazy { dev.landen.env.tasks.TasksSync(appContext, ::database, tasksClient, appScope) }
 
-    // --- M7: Modes ---
+    // --- Modes ---
     private val oneTime by lazy { appContext.getSharedPreferences("env_one_time", android.content.Context.MODE_PRIVATE) }
     val modeRepository: ModeRepository by lazy {
         ModeRepository(
             ::database,
             classFixDone = { oneTime.getBoolean("class_all_sections", false) },
             markClassFixDone = { oneTime.edit().putBoolean("class_all_sections", true).apply() },
+            // Wind-down goes gray (Dec 23). Once, so switching it off in the mode sticks.
+            onReady = { modes ->
+                if (!oneTime.getBoolean("winddown_gray", false)) {
+                    looks.grayWindDown(modes)
+                    oneTime.edit().putBoolean("winddown_gray", true).apply()
+                }
+            },
         )
     }
     val modeSensors: ModeSensors by lazy { ModeSensors(appContext, calendar) { settings.state.value.calendarIds } }
-    val modes: ModeController by lazy { ModeController(appContext, modeRepository, modeSensors, safeMode, problems, appScope) }
+    val modes: ModeController by lazy { ModeController(appContext, modeRepository, modeSensors, safeMode, problems, appScope) { at -> ModeAlarm.set(appContext, at) } }
 
-    // --- M4: acting on notifications ---
+    // --- Acting on notifications ---
 
     val actions: NotificationActions by lazy {
         NotificationActions(appContext, live, launchPackage = ::launchPackage)
     }
 
-    // --- M5: Home cards ---
+    // --- Home cards ---
 
     val calendar: CalendarSource by lazy { CalendarSource(appContext) }
     val weather: WeatherRepository by lazy { WeatherRepository(appContext, settings) }

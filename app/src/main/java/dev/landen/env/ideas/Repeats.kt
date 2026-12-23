@@ -34,7 +34,7 @@ data class RepeatRule(
     fun exdate(): String? = skipped.takeIf { it.isNotEmpty() }?.joinToString(",") { utc(it) }
 
     /** How Review and the event describe it: "Weekly until Sat May 1, skipping 1 break day". */
-    fun describe(zone: ZoneId = ZoneId.of(CalendarRules.ZONE)): String {
+    fun describe(zone: ZoneId = IdeaTime.phone()): String {
         val last = Instant.ofEpochMilli(until).atZone(zone).toLocalDate()
         val end = DateTimeFormatter.ofPattern("EEE MMM d", java.util.Locale.US).format(last)
         val skip = when (skipped.size) { 0 -> ""; 1 -> ", skipping 1 break day"; else -> ", skipping ${skipped.size} break days" }
@@ -64,11 +64,11 @@ object Repeats {
     )
 
     /**
-     * The weekly series for a plan that repeats, starting at [start] (a time, in Lincoln). Uses the
+     * The weekly series for a plan that repeats, starting at [start]. Uses the
      * term that's on, or the next one when the plan falls between terms (winter break). Null when
      * no saved term is still ahead, so it's added once instead.
      */
-    fun rule(start: Long, terms: List<Term>, zone: ZoneId = ZoneId.of(CalendarRules.ZONE)): RepeatRule? {
+    fun rule(start: Long, terms: List<Term>, zone: ZoneId = IdeaTime.phone()): RepeatRule? {
         val at = Instant.ofEpochMilli(start).atZone(zone)
         val term = terms.sortedBy { it.start }.firstOrNull { !it.lastDay.isBefore(at.toLocalDate()) } ?: return null
         var first: ZonedDateTime = at

@@ -3,7 +3,7 @@ package dev.landen.env.ideas
 import android.content.Context
 
 /**
- * M14: which chats and senders have earned auto-add, from your own Review answers only (never
+ * Which chats and senders have earned auto-add, from your own Review answers only (never
  * from what a message says, and never from things added on their own). A source is trusted after
  * you've added 3 of its plans as they were, and stays trusted while your yeses outnumber your
  * "Not going"s and Undos 4 to 1. "Always ask for this chat" beats everything.

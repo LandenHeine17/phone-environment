@@ -38,10 +38,15 @@
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!-- A mode that starts at 11 PM starts at 11 PM, not up to an hour later. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- "Set a timer for 5 minutes": asks the phone's Clock app to run it. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- M9 Private Space: lets the default Home app list Private Space apps while it's unlocked. -->
     <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES" />
-    <!-- M9 Shizuku extras (optional): only granted if you set it up through Shizuku or adb. Used for
-         per-mode grayscale, a quieter status bar and animation speed; everything is put back afterwards. -->
+    <!-- Optional: only granted by one command from a computer (Settings shows it), and kept through updates.
+         Used for a mode's gray screen, a quieter status bar and animation speed; everything is put back afterwards.
+         Never remove this line: Android would drop the permission and the command would have to be run again. -->
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
@@ -63,8 +68,6 @@
         <intent>
             <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
         </intent>
-        <!-- Setup checks whether the Shizuku app is installed. -->
-        <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
     <application
@@ -95,6 +98,22 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
             <!-- Also an icon in the normal app list, so the .dev build can be opened without making it Home. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Settings, as an app of its own: in Recents, and in the app list as "Phone Env settings". -->
+        <activity
+            android:name=".settings.SettingsActivity"
+            android:exported="true"
+            android:label="@string/settings_label"
+            android:launchMode="singleTask"
+            android:taskAffinity="dev.landen.env.settings"
+            android:theme="@style/Theme.Env.Settings"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -217,14 +236,9 @@
             android:name=".update.InstallStatusReceiver"
             android:exported="false" />
 
-        <!-- Shizuku extras (optional): how the Shizuku app hands this app its connection. Only apps
-             holding INTERACT_ACROSS_USERS_FULL (the system, Shizuku) can reach it. -->
-        <provider
-            android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="${applicationId}.shizuku"
-            android:enabled="true"
-            android:exported="true"
-            android:multiprocess="false"
-            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+        <!-- The moment a mode's time rule starts or ends. -->
+        <receiver
+            android:name=".modes.ModeAlarmReceiver"
+            android:exported="false" />
     </application>
 </manifest>

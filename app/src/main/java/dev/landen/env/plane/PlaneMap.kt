@@ -6,7 +6,7 @@ import kotlin.math.ln
 import kotlin.math.sign
 
 /**
- * M10: every main screen is a room on one flat map. Where each room sits is a [RoomLayout] (you
+ * Every main screen is a room on one flat map. Where each room sits is a [RoomLayout] (you
  * can move them in the zoomed-out view). Plain Kotlin (no Android), so the map and the snapping
  * rules are unit tested.
  */

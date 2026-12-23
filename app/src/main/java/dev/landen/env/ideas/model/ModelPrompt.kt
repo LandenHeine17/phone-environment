@@ -7,12 +7,11 @@ import dev.landen.env.ideas.IdeaKind
 import dev.landen.env.ideas.Prefilter
 import org.json.JSONObject
 import java.time.Instant
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * M13: what the on-phone model is asked, and how its answer is checked. Plain Kotlin, tested.
+ * What the on-phone model is asked, and how its answer is checked. Plain Kotlin, tested.
  *
  * The model only pulls facts out as a fixed, short JSON shape. It never decides the time (DateParser
  * does, from the words it copied) and never decides whether anything is added (the rules after it
@@ -52,7 +51,7 @@ sure: how sure you are, 0 to 1
             """{"kind":"none","what":"","org":null,"when":null,"end":null,"place":null,"going":"unknown","repeats":false,"bring":null,"sure":0.9}""",
     )
 
-    fun user(input: IdeaInput, zone: ZoneId): String {
+    fun user(input: IdeaInput): String {
         val body = Prefilter.combined(input).replace("<<<", "«").replace(">>>", "»").take(MAX_TEXT)
         return buildString {
             append("App: ").append(input.appLabel.take(40)).append('\n')
@@ -64,9 +63,9 @@ sure: how sure you are, 0 to 1
     }
 
     /** Everything the model sees, as one message (the examples go first). */
-    fun full(input: IdeaInput, zone: ZoneId): String = buildString {
+    fun full(input: IdeaInput): String = buildString {
         EXAMPLES.forEach { (q, a) -> append(q).append("\nJSON: ").append(a).append("\n\n") }
-        append(user(input, zone))
+        append(user(input))
     }
 
     /**
@@ -160,7 +159,7 @@ sure: how sure you are, 0 to 1
     private fun looksLikeTime(s: String): Boolean = TIME_HINT.containsMatchIn(s)
 
     private fun readsAsDate(phrase: String, input: IdeaInput): Boolean {
-        val posted = java.time.ZonedDateTime.ofInstant(Instant.ofEpochMilli(input.postTime), ZoneId.of(dev.landen.env.ideas.CalendarRules.ZONE))
+        val posted = java.time.ZonedDateTime.ofInstant(Instant.ofEpochMilli(input.postTime), dev.landen.env.ideas.IdeaTime.zoneFor(input))
         return dev.landen.env.todo.DateParser.parse(phrase, posted) != null
     }
 

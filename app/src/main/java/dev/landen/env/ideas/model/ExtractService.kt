@@ -21,7 +21,7 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
 
 /**
- * M13: runs the model in its own process (":extract"), so its memory never pushes the launcher out
+ * Runs the model in its own process (":extract"), so its memory never pushes the launcher out
  * and Home always opens. One batch per bind: load the model, read up to 20 messages, free it.
  * Not exported; only this app can bind it. Nothing it reads is logged or saved here.
  *

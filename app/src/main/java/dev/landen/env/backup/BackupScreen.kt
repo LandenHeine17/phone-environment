@@ -62,7 +62,7 @@ fun BackupScreen(container: AppContainer, onBack: () -> Unit) {
     SubScreen("Back up and restore", onBack) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Text(
-                "The backup holds your modes (with their rules, pins and cards), the to-dos you typed yourself, your feedback notes " +
+                "The backup holds your modes (with their rules, pins, cards and look, but not their photos), the to-dos you typed yourself, your feedback notes " +
                     "and what the Feed learned from your long-presses (just the app, a sender's name or a few keywords). " +
                     "No notification text goes in it: no Feed, no suggested to-dos, nothing added from a notification.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -87,8 +87,13 @@ fun BackupScreen(container: AppContainer, onBack: () -> Unit) {
                 TextButton(onClick = {
                     pending = null
                     scope.launch {
-                        status = runCatching { restore(container, b) }
-                            .fold({ "Restored ${b.modes.size} modes and added $it to-dos." }, { "Couldn't restore (${it.javaClass.simpleName}). Nothing changed." })
+                        status = runCatching { Restore.run(container, b, context.contentResolver) }.fold(
+                            { done ->
+                                "Restored ${b.modes.size} modes and added ${done.todosAdded} to-dos." +
+                                    if (done.missed.isEmpty()) "" else " These didn't come back: ${done.missed.joinToString(", ")}."
+                            },
+                            { "Couldn't restore (${it.javaClass.simpleName}). Nothing changed." },
+                        )
                     }
                 }) { Text("Restore") }
             },
@@ -109,7 +114,7 @@ private suspend fun export(context: Context, c: AppContainer, uri: Uri): Pair<In
         BackupTodo(it.title, it.dueAt, it.hasTime, it.status == TodoRepository.STATUS_DONE, it.createdAt, it.doneAt)
     }
     val text = BackupFormat.encode(
-        Backup(modes, rules, todos, c.feedback.entries.value, c.settings.current.learnedRules, c.settings.current.roomLayout.ifBlank { null }, c.notes.text.value, c.settings.current.appGrid.ifBlank { null }),
+        Backup(modes, rules, todos, c.feedback.entries.value, c.settings.current.learnedRules, c.settings.current.roomLayout.ifBlank { null }, c.notes.text.value, c.settings.current.appGrid.ifBlank { null }, c.looks.looks.value),
         System.currentTimeMillis(),
     )
     withContext(Dispatchers.IO) {
@@ -125,43 +130,6 @@ private suspend fun read(context: Context, uri: Uri): Backup = withContext(Dispa
         String(bytes)
     } ?: throw IllegalArgumentException("Couldn't open that file.")
     BackupFormat.decode(text)
-}
-
-private suspend fun restore(c: AppContainer, b: Backup): Int {
-    c.modeRepository.replaceAll(b.modes, b.rules)
-    c.modes.choose(null)
-    if (b.feedback.isNotEmpty()) c.feedback.merge(b.feedback)
-    b.roomLayout?.let { layout -> c.settings.update { it.copy(roomLayout = layout) } }
-    b.notes?.let { c.notes.merge(it) }
-    // Apps come back; widgets only if this is the same install (Android gives new installs new widget ids).
-    b.appGrid?.let { grid -> c.settings.update { it.copy(appGrid = grid) } }
-    if (b.learned.isNotEmpty()) c.settings.update { s ->
-        val mine = s.learnedRules.filterNot { r -> b.learned.any { it.sameTarget(r) } }
-        s.copy(learnedRules = (b.learned + mine).distinctBy { it.id })
-    }
-    val dao = c.database().todos()
-    var added = 0
-    b.todos.forEach { t ->
-        val id = dao.insert(
-            TodoEntity(
-                title = t.title,
-                dueAt = t.dueAt,
-                hasTime = t.hasTime,
-                datePhrase = null,
-                sourceFeedItemId = null,
-                sourcePackage = null,
-                patternKey = null,
-                origin = TodoRepository.ORIGIN_MANUAL,
-                status = if (t.done) TodoRepository.STATUS_DONE else TodoRepository.STATUS_ACTIVE,
-                createdAt = t.createdAt,
-                doneAt = t.doneAt,
-                // Same key as when you typed it, so restoring twice (or onto the same phone) does not double up.
-                dedupeKey = "manual|${t.createdAt}|${t.title.hashCode()}",
-            ),
-        )
-        if (id > 0) added++
-    }
-    return added
 }
 
 private const val MAX_BYTES = 2_000_000

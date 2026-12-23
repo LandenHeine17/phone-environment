@@ -69,7 +69,7 @@ class AiCheckTest {
         assumeTrue("AI_DUMP not set", !out.isNullOrBlank())
         val arr = JSONArray()
         for (r in rows) {
-            arr.put(JSONObject().put("name", r.sample.name).put("system", ModelPrompt.SYSTEM).put("prompt", ModelPrompt.full(r.sample.input, zone)))
+            arr.put(JSONObject().put("name", r.sample.name).put("system", ModelPrompt.SYSTEM).put("prompt", ModelPrompt.full(r.sample.input)))
         }
         File(out!!).apply { parentFile?.mkdirs() }.writeText(arr.toString(2))
         println("Wrote ${arr.length()} prompts to $out")

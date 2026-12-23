@@ -53,11 +53,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dev.landen.env.EnvApp
-import dev.landen.env.MainActivity
 import dev.landen.env.core.theme.EnvTheme
 import dev.landen.env.home.AppEntry
 import dev.landen.env.home.AppIcon
 import dev.landen.env.home.LocalIconCache
+import dev.landen.env.settings.SettingsActivity
+import dev.landen.env.settings.SettingsPage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -105,7 +106,7 @@ class VoiceLaunchActivity : ComponentActivity() {
         )
         // Starts loading the app list now if the process just woke up.
         container.apps
-        input = VoiceInput(this, events = object : VoiceInput.Events {
+        input = VoiceInput(this, VoiceInput.Kind.AppName, object : VoiceInput.Events {
             override fun onListening() {
                 val u = ui
                 if (u !is Ui.Listening) ui = Ui.Listening()
@@ -117,7 +118,8 @@ class VoiceLaunchActivity : ComponentActivity() {
             }
             override fun onHeard(guesses: List<String>) = decide(guesses)
             override fun onNothing() = missed(null, null)
-            override fun onProblem(message: String) { level = 0f; ui = Ui.Problem(message) }
+            override fun onProblem(problem: SpeechProblem) { level = 0f; ui = Ui.Problem(problem.message) }
+            override fun onStartedOver() { level = 0f; ui = Ui.Listening(note = "Lost you for a second. Say it again.") }
         })
 
         setContent {
@@ -295,14 +297,8 @@ class VoiceLaunchActivity : ComponentActivity() {
         }
     }
 
-    private fun openSetup() {
-        runCatching {
-            startActivity(
-                Intent(this, MainActivity::class.java)
-                    .putExtra(MainActivity.EXTRA_SCREEN, MainActivity.SCREEN_SETUP)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            )
-        }
+    private fun openSettings() {
+        SettingsActivity.open(this, SettingsPage.VoiceLaunch)
         finish()
     }
 
@@ -342,7 +338,7 @@ class VoiceLaunchActivity : ComponentActivity() {
             val buttons: List<Pair<String, () -> Unit>> = when (u) {
                 is Ui.GaveUp -> listOf("Try again" to { tries = 0; listen() }, "Close" to { close() })
                 is Ui.Problem -> listOf("Try again" to { tries = 0; listen() }, "Close" to { close() })
-                Ui.NeedMic -> listOf("Allow microphone" to { allowMic() }, "Setup" to { openSetup() })
+                Ui.NeedMic -> listOf("Allow microphone" to { allowMic() }, "Settings" to { openSettings() })
                 else -> emptyList()
             }
             if (buttons.isNotEmpty()) {

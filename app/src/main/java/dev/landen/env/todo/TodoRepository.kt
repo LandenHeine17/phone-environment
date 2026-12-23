@@ -19,7 +19,7 @@ class TodoRepository(
     private val db: suspend () -> EnvDatabase,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
-    /** M14: called after any change you make, so Google Tasks gets it soon (no-op when not connected). */
+    /** Called after any change you make, so Google Tasks gets it soon (no-op when not connected). */
     var onChanged: () -> Unit = {}
 
     fun observeAll(): Flow<List<TodoEntity>> = flow { emitAll(db().todos().observeAll()) }
@@ -79,7 +79,7 @@ class TodoRepository(
         ).takeIf { it > 0 }.also { onChanged() }
     }
 
-    /** M12: a task you okayed in Review (or one added on its own). Goes straight to Active. */
+    /** A task you okayed in Review (or one added on its own). Goes straight to Active. */
     suspend fun addFromIdea(title: String, dueAt: Long?, hasTime: Boolean, datePhrase: String?, sourcePackage: String?, feedItemId: Long?): Long? {
         val clean = title.trim().take(200)
         if (clean.isEmpty()) return null

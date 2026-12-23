@@ -70,8 +70,12 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Compose UI tests need the merged manifest.
+        unitTests.isIncludeAndroidResources = true
         // Print why a test failed in the CI log (the report files can't always be downloaded).
         unitTests.all { test ->
+            // The pretend phone is in Lincoln, unless a test moves it.
+            test.systemProperty("user.timezone", "America/Chicago")
             test.testLogging {
                 events("failed")
                 exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
@@ -121,10 +125,8 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.android)
-    // M9 extras, all optional at runtime: Google sign-in for the Gmail inbox, Shizuku for the system extras.
+    // Google sign-in for the Gmail inbox and Google Tasks, both optional.
     implementation(libs.play.services.auth)
-    implementation(libs.shizuku.api)
-    implementation(libs.shizuku.provider)
     // M13: the on-phone model (Gemma 3 1B, imported in Setup). Runs only in the :extract process.
     implementation(libs.litertlm.android)
 
@@ -136,4 +138,7 @@ dependencies {
     testImplementation(libs.org.json)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

@@ -83,6 +83,8 @@ import dev.landen.env.core.ui.EnvIcons
 import dev.landen.env.core.ui.EnvPanel
 import dev.landen.env.core.ui.Pill
 import dev.landen.env.core.ui.rememberHaptics
+import dev.landen.env.voice.SpeechProblem
+import dev.landen.env.voice.VoiceInput
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -139,30 +141,42 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
     }
 
     fun openDialog() {
-        runCatching { dialogLauncher.launch(SpeechInput.dialogIntent()) }
+        runCatching { dialogLauncher.launch(VoiceInput.popup("Say your feedback")) }
             .onFailure { speechNote = "This phone has no speech service. Typing works." }
     }
 
     val setLevel: (Float) -> Unit = { level = it }
     val speech = remember {
-        SpeechInput(context, object : SpeechInput.Events {
+        VoiceInput(context, VoiceInput.Kind.Dictation, object : VoiceInput.Events {
             override fun onListening() { listening = true; speechNote = null }
             override fun onLevel(level: Float) = setLevel(level)
             override fun onPartial(text: String) { partial = text }
-            override fun onResult(text: String) {
+            override fun onHeard(guesses: List<String>) {
                 partial = null
-                appendHeard(text)
+                appendHeard(guesses.first())
                 haptics.tick()
             }
-            override fun onError(message: String, useDialog: Boolean) {
+            override fun onNothing() {
                 partial = null
-                speechNote = message
-                if (useDialog) openDialog()
+                speechNote = "Didn't catch that. Try again?"
+            }
+            override fun onStartedOver() {
+                // What it had so far is kept, so only the rest has to be said again.
+                partial?.let(::appendHeard)
+                partial = null
+                speechNote = "It dropped out for a second. Keep going."
+            }
+            override fun onProblem(problem: SpeechProblem) {
+                partial?.let(::appendHeard)
+                partial = null
+                speechNote = problem.message
+                // Android's own popup works without this app's mic or recognizer.
+                if (problem == SpeechProblem.NoService || problem == SpeechProblem.NoMic) openDialog()
             }
             override fun onStopped() { listening = false; level = 0f }
         })
     }
-    DisposableEffect(Unit) { onDispose { speech.destroy() } }
+    DisposableEffect(Unit) { onDispose { speech.cancel() } }
 
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) speech.start() else openDialog()
@@ -172,7 +186,7 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
         haptics.tick()
         when {
             speech.listening || listening -> speech.stop()
-            !speech.inAppAvailable -> openDialog()
+            !speech.available -> openDialog()
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> speech.start()
             else -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
         }

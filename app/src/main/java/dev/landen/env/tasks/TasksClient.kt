@@ -1,31 +1,14 @@
 package dev.landen.env.tasks
 
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.util.Log
-import com.google.android.gms.auth.api.identity.AuthorizationRequest
-import com.google.android.gms.auth.api.identity.AuthorizationResult
-import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.common.api.ApiException
-import com.google.android.gms.common.api.Scope
-import com.google.android.gms.tasks.Task
+import dev.landen.env.google.GoogleAccess
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
-import kotlin.coroutines.resume
-
-sealed interface TasksAuth {
-    data class Token(val token: String) : TasksAuth
-    /** Google needs to show its consent screen (from Setup). */
-    data class NeedsYou(val intent: PendingIntent) : TasksAuth
-    data class Failed(val why: String) : TasksAuth
-}
 
 class TasksHttpError(val code: Int) : Exception("HTTP $code")
 
@@ -35,19 +18,7 @@ class TasksHttpError(val code: Int) : Exception("HTTP $code")
  * All calls go to tasks.googleapis.com over HTTPS; nothing is logged but the error type and code.
  */
 class TasksClient(context: Context) {
-    private val app = context.applicationContext
-
-    private val request: AuthorizationRequest
-        get() = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE))).build()
-
-    /** From an Activity, so Google's sheet can show. From the background it only succeeds silently. */
-    suspend fun authorize(context: Context = app): TasksAuth = runCatching {
-        Identity.getAuthorizationClient(context).authorize(request).await().toAuth()
-    }.getOrElse { failure(it) }
-
-    fun finish(context: Context, data: Intent?): TasksAuth = runCatching {
-        Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(data).toAuth()
-    }.getOrElse { failure(it) }
+    val access = GoogleAccess(context, SCOPE)
 
     /** Finds your "Phone Env" list, or makes it. Returns its id. */
     suspend fun ensureList(token: String, title: String = LIST_TITLE): String = io {
@@ -145,38 +116,9 @@ class TasksClient(context: Context) {
     private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-    private fun AuthorizationResult.toAuth(): TasksAuth {
-        val pending = pendingIntent
-        return when {
-            hasResolution() && pending != null -> TasksAuth.NeedsYou(pending)
-            accessToken != null -> TasksAuth.Token(accessToken!!)
-            else -> TasksAuth.Failed("Google didn't give access. Try again.")
-        }
-    }
-
-    private fun failure(e: Throwable): TasksAuth.Failed {
-        val code = (e as? ApiException)?.statusCode
-        Log.w(TAG, "authorize failed: ${e.javaClass.simpleName} $code")
-        return TasksAuth.Failed(
-            when (code) {
-                10 -> "Google doesn't know this app yet. Add the Android OAuth client with the package and SHA-1 shown here, then try again."
-                7 -> "No internet connection."
-                12501, 16 -> "Sign-in was cancelled."
-                else -> "Google sign-in didn't work${if (code != null) " (code $code)" else ""}. Check the steps above."
-            },
-        )
-    }
-
     companion object {
-        private const val TAG = "EnvTasks"
         const val SCOPE = "https://www.googleapis.com/auth/tasks"
         private const val BASE = "https://tasks.googleapis.com/tasks/v1"
         const val LIST_TITLE = "Phone Env"
     }
-}
-
-private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
-    addOnSuccessListener { cont.resume(it) }
-    addOnFailureListener { cont.resumeWith(Result.failure(it)) }
-    addOnCanceledListener { cont.cancel() }
 }

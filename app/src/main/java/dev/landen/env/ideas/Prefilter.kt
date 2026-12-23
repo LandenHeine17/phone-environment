@@ -40,7 +40,7 @@ object Prefilter {
         skipApps: Set<String>,
         skipChats: Set<String>,
         lockParty: String?,
-        zone: ZoneId = ZoneId.of(CalendarRules.ZONE),
+        zone: ZoneId = IdeaTime.zoneFor(input),
     ): Verdict {
         if (input.packageName in skipApps) return Verdict.Off
         if (input.threadKey != null && input.threadKey in skipChats) return Verdict.Off

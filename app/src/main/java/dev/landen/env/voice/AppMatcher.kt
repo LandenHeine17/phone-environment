@@ -61,6 +61,9 @@ object AppMatcher {
         "com.bambulab.bambuhandy" to listOf("bambu", "bambu handy"),
     )
 
+    /** Of two apps with the same name, the one a plain name opens: "calendar" means Google Calendar. */
+    private val PREFERRED = setOf("com.google.android.calendar")
+
     /** Removes "open", "please", "the ... app" and the like, so only the app's name is left. */
     fun clean(heard: String): String {
         var s = AppSearch.normalize(heard)
@@ -131,6 +134,10 @@ object AppMatcher {
         val second = top.getOrNull(1)
         val sure = first.score >= SURE && (second == null || first.score - second.score >= MARGIN)
         if (sure) return Result.Open(first.app, first.score, first.heard)
+        // Two apps with the very same name: the one you use wins, as long as you didn't say the other's maker.
+        if (second != null && first.score >= SURE && AppSearch.normalize(first.app.label) == AppSearch.normalize(second.app.label)) {
+            listOf(first, second).firstOrNull { it.app.packageName in PREFERRED }?.let { return Result.Open(it.app, it.score, it.heard) }
+        }
         val hint = if (second != null && first.score >= SURE && second.score >= SURE) {
             "Say \"${spokenName(first.app)}\" or \"${spokenName(second.app)}\""
         } else null

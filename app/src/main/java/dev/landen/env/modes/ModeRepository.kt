@@ -18,6 +18,8 @@ class ModeRepository(
     /** One-time fix flags (a prefs file), so the Class change below runs once and never fights your edits. */
     private val classFixDone: () -> Boolean = { true },
     private val markClassFixDone: () -> Unit = {},
+    /** Runs once each time the app starts, when the modes are there. */
+    private val onReady: (List<Mode>) -> Unit = {},
 ) {
     private val seedLock = Mutex()
 
@@ -27,14 +29,24 @@ class ModeRepository(
     suspend fun modes(): List<Mode> { ensureSeeded(); return db().modes().modes().map { it.toMode() } }
     suspend fun rules(): List<Rule> { ensureSeeded(); return db().modes().rules().mapNotNull { it.toRule() } }
 
+    private var ready = false
+
     suspend fun ensureSeeded() = seedLock.withLock {
+        seed()
+        if (!ready) {
+            onReady(db().modes().modes().map { it.toMode() })
+            ready = true
+        }
+    }
+
+    private suspend fun seed() {
         val dao = db().modes()
         if (dao.count() > 0) {
             if (!classFixDone()) {
                 letClassThrough()
                 markClassFixDone()
             }
-            return@withLock
+            return
         }
         val ids = HashMap<String, Long>()
         StarterModes.all().forEach { m -> ids[m.name] = dao.insertMode(m.toEntity()) }
@@ -79,14 +91,14 @@ class ModeRepository(
 
     suspend fun deleteRule(id: Long) = db().modes().deleteRule(id)
 
-    /** Import: replaces every mode and rule. */
-    suspend fun replaceAll(modes: List<Mode>, rules: List<Rule>) {
+    /** Import: replaces every mode and rule. Returns each mode's new id by the id it had in [modes]. */
+    suspend fun replaceAll(modes: List<Mode>, rules: List<Rule>): Map<Long, Long> {
         val dao = db().modes()
         val database = db()
+        val idMap = HashMap<Long, Long>()
         database.runInTransactionSuspend {
             dao.deleteAllRules()
             dao.deleteAllModes()
-            val idMap = HashMap<Long, Long>()
             val list = if (modes.none { it.isDefault }) StarterModes.all().take(1) + modes else modes
             var defaultSeen = false
             list.forEach { m ->
@@ -96,6 +108,7 @@ class ModeRepository(
             }
             rules.forEach { r -> idMap[r.modeId]?.let { dao.insertRule(r.copy(id = 0, modeId = it).toEntity()) } }
         }
+        return idMap
     }
 }
 

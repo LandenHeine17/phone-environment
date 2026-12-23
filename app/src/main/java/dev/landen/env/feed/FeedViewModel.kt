@@ -95,7 +95,7 @@ data class FeedUiState(
     val expandedId: Long? = null,
     val noiseExpanded: Boolean = false,
     val replies: Map<Long, ReplyStatus> = emptyMap(),
-    /** M7: rows from sections the current mode holds back, shown collapsed at the bottom. */
+    /** Rows from sections the current mode holds back, shown collapsed at the bottom. */
     val held: List<FeedRow> = emptyList(),
     val heldExpanded: Boolean = false,
     val modeName: String? = null,
@@ -395,7 +395,7 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
         }
     }
 
-    /** M12: a chat switched off for calendar ideas never reaches the prefilter. Its waiting cards go too. */
+    /** A chat switched off for calendar ideas never reaches the prefilter. Its waiting cards go too. */
     fun toggleScan(row: FeedRow) {
         val key = row.item.threadKey
         val off = key in c.settings.current.ideasSkipChats

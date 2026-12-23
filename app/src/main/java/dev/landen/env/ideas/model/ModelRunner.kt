@@ -3,7 +3,6 @@ package dev.landen.env.ideas.model
 import android.content.Context
 import dev.landen.env.data.CalendarIdeaEntity
 import dev.landen.env.data.EnvDatabase
-import dev.landen.env.ideas.CalendarRules
 import dev.landen.env.ideas.IdeaInput
 import dev.landen.env.ideas.IdeaSettings
 import dev.landen.env.ideas.IdeasRepository
@@ -11,7 +10,6 @@ import dev.landen.env.ideas.RuleExtractor
 import dev.landen.env.notifications.model.Section
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.time.ZoneId
 
 /**
  * Reads ideas that are still on the rules' guess with the model, up to 20 at a time and 80 a day.
@@ -26,7 +24,6 @@ class ModelRunner(
     private val settings: () -> IdeaSettings,
 ) {
     private val mutex = Mutex()
-    private val zone = ZoneId.of(CalendarRules.ZONE)
 
     /** Something new arrived: wake the batch (no-op without a model). */
     fun wake(idea: CalendarIdeaEntity) {
@@ -49,7 +46,7 @@ class ModelRunner(
         if (pending.isEmpty()) return 0
         val inputs = pending.mapNotNull { idea -> inputFor(idea)?.let { idea to it } }
         if (inputs.isEmpty()) return 0
-        val batch = client.run(inputs.map { (_, input) -> ModelPrompt.full(input, zone) })
+        val batch = client.run(inputs.map { (_, input) -> ModelPrompt.full(input) })
         if (batch == null) {
             store.record(0, 0, "the model didn't start")
             return 0
@@ -62,7 +59,7 @@ class ModelRunner(
             if (ext != null) readable++
             ideas.refine(idea.id, input, ext)
         }
-        // Say so in Setup when the model ran but none of its answers were in the app's format
+        // Say so in Settings when the model ran but none of its answers were in the app's format
         // (a model file this LiteRT-LM can't fully read answers with chit-chat): the rules' guesses stand.
         val error = batch.error ?: if (readable == 0 && batch.outputs.isNotEmpty()) "the model answered, but not in the app's format, so the rules' guesses stand" else null
         store.record(inputs.size, batch.ms, error)

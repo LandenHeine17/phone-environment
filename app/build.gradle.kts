@@ -74,6 +74,8 @@ android {
         unitTests.isIncludeAndroidResources = true
         // Print why a test failed in the CI log (the report files can't always be downloaded).
         unitTests.all { test ->
+            // The pretend phone is in Lincoln, unless a test moves it.
+            test.systemProperty("user.timezone", "America/Chicago")
             test.testLogging {
                 events("failed")
                 exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

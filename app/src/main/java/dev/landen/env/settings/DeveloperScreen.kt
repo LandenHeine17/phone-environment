@@ -170,8 +170,7 @@ private fun ModelAccuracy(container: AppContainer) {
                         val rulesScore = dev.landen.env.ideas.model.Accuracy.score(graded, byRules, rules)
                         val lines = mutableListOf("Rules: ${rulesScore.right} of ${rulesScore.total} right (${rulesScore.percent}%)")
                         if (container.modelStore.isReady) {
-                            val zone = java.time.ZoneId.of(dev.landen.env.ideas.CalendarRules.ZONE)
-                            val batch = container.modelClient.run(graded.map { dev.landen.env.ideas.model.ModelPrompt.full(it.input, zone) })
+                            val batch = container.modelClient.run(graded.map { dev.landen.env.ideas.model.ModelPrompt.full(it.input) })
                             if (batch == null) {
                                 lines += "Model: didn't start."
                             } else {

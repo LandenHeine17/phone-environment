@@ -3,7 +3,9 @@ package dev.landen.env.ideas
 import dev.landen.env.notifications.model.Section
 import dev.landen.env.todo.DateParser
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 
 /** A calendar event already on the phone (any calendar, your main one included). */
@@ -21,10 +23,8 @@ data class ExistingEvent(
 data class Resolved(val start: Long, val end: Long?, val hasTime: Boolean)
 
 object Resolve {
-    private val zone: ZoneId = ZoneId.of(CalendarRules.ZONE)
-
     /** The model (or rules) copied [whenPhrase]; DateParser decides the time. Null = couldn't read it. */
-    fun resolve(ext: Extraction, postTime: Long, kind: IdeaKind): Resolved? {
+    fun resolve(ext: Extraction, postTime: Long, kind: IdeaKind, zone: ZoneId): Resolved? {
         val phrase = ext.whenPhrase?.takeIf { it.isNotBlank() } ?: return null
         val posted = ZonedDateTime.ofInstant(Instant.ofEpochMilli(postTime), zone)
         val p = DateParser.parse(phrase, posted) ?: return null
@@ -54,17 +54,16 @@ object Dedupe {
 
     fun sameEvent(title: String, org: String?, start: Long, hasTime: Boolean, e: ExistingEvent): Boolean {
         val near = if (hasTime && !e.allDay) kotlin.math.abs(e.begin - start) <= 30 * 60_000L
-        else sameDay(e.begin, start)
+        else dayOf(e) == IdeaTime.day(start, hasTime)
         if (!near) return false
         if (title.equals(e.title, ignoreCase = true)) return true
         if (org != null && e.title.contains(org, ignoreCase = true) && keyWords(title).intersect(keyWords(e.title)).isNotEmpty()) return true
         return keyWords(title).intersect(keyWords(e.title)).size >= 2
     }
 
-    private fun sameDay(a: Long, b: Long): Boolean {
-        val z = ZoneId.of(CalendarRules.ZONE)
-        return Instant.ofEpochMilli(a).atZone(z).toLocalDate() == Instant.ofEpochMilli(b).atZone(z).toLocalDate()
-    }
+    /** All-day events start at midnight UTC (Android's rule), everything else is on the phone's clock. */
+    private fun dayOf(e: ExistingEvent): LocalDate =
+        Instant.ofEpochMilli(e.begin).atZone(if (e.allDay) ZoneOffset.UTC else IdeaTime.phone()).toLocalDate()
 
     fun check(title: String, org: String?, r: Resolved, location: String?, existing: List<ExistingEvent>): Result {
         existing.firstOrNull { sameEvent(title, org, r.start, r.hasTime, it) }?.let { e ->
@@ -108,7 +107,7 @@ object Decide {
         if (ext.kind == IdeaKind.None) return null
         val text = Prefilter.combined(input) + " " + ext.what + " " + (ext.org ?: "")
         if (rules.mentionsAlreadyThere(text)) return Decision(IdeaStatus.ALREADY, "PROTO meetings already land on your calendar as invites")
-        val day = resolved?.let { Instant.ofEpochMilli(it.start).atZone(ZoneId.of(CalendarRules.ZONE)).dayOfWeek }
+        val day = resolved?.let { IdeaTime.day(it.start, it.hasTime).dayOfWeek }
         if (rules.skipped(text, day)) return Decision(IdeaStatus.SKIPPED, "On your skip list")
         if (resolved != null && ext.kind == IdeaKind.Event && (resolved.end ?: resolved.start) < now) return null
         if (dedupe is Dedupe.Result.Same) {

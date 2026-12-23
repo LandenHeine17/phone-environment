@@ -4,13 +4,13 @@ import dev.landen.env.ideas.CalendarRules
 import dev.landen.env.ideas.CalendarSamples
 import dev.landen.env.ideas.Extraction
 import dev.landen.env.ideas.IdeaKind
+import dev.landen.env.ideas.IdeaTime
 import dev.landen.env.ideas.Resolve
 import dev.landen.env.ideas.RuleExtractor
 import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.ZoneId
 
 /**
  * M13 accuracy check (Developer): runs the calendar samples through the rules and the model and
@@ -40,18 +40,19 @@ object Accuracy {
         val title = if (ext.kind == IdeaKind.Task) ext.what else rules.title(ext.org, ext.what, rules.pickCalendar(sample.input.text + " " + ext.org.orEmpty(), sample.input.isConversation))
         if (e.has("title") && !title.equals(e.getString("title"), ignoreCase = true)) return false
         if (e.has("titleStarts") && !title.startsWith(e.getString("titleStarts"), ignoreCase = true)) return false
-        val got = Resolve.resolve(ext, sample.input.postTime, ext.kind)
+        val zone = IdeaTime.zoneFor(sample.input)
+        val got = Resolve.resolve(ext, sample.input.postTime, ext.kind, zone)
         if (truthTimes && e.has("at")) {
             got ?: return false
             val at = e.getString("at")
-            val local = Instant.ofEpochMilli(got.start).atZone(ZoneId.of(CalendarRules.ZONE)).toLocalDateTime()
+            val local = Instant.ofEpochMilli(got.start).atZone(zone).toLocalDateTime()
             // A date alone ("2026-12-19") is a plan with no time given: only the day has to match.
             return if (at.length <= 10) local.toLocalDate() == LocalDate.parse(at)
             else got.hasTime && local == LocalDateTime.parse(at)
         }
         // The time must match what the rules' date parser reads from the message.
         val truth = RuleExtractor.extract(sample.input, rules)
-        val b = Resolve.resolve(truth, sample.input.postTime, truth.kind)?.start
+        val b = Resolve.resolve(truth, sample.input.postTime, truth.kind, zone)?.start
         return got?.start == b
     }
 

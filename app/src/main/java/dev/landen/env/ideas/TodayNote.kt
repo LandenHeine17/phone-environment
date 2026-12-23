@@ -22,7 +22,7 @@ object TodayNote {
     private const val ID = 4201
 
     fun maybePost(context: Context, idea: CalendarIdeaEntity, on: Boolean, now: Long = System.currentTimeMillis()) {
-        if (!on || idea.status != IdeaStatus.REVIEW || !ReviewText.isToday(idea.startAt, now)) return
+        if (!on || idea.status != IdeaStatus.REVIEW || !ReviewText.isToday(idea.startAt, idea.hasTime, now)) return
         if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         runCatching {

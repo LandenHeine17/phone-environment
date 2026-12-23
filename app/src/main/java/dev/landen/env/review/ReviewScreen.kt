@@ -61,7 +61,6 @@ import dev.landen.env.core.ui.rememberHaptics
 import dev.landen.env.data.CalendarIdeaEntity
 import dev.landen.env.data.FeedItemEntity
 import dev.landen.env.ideas.CalendarRules
-import dev.landen.env.ideas.IdeaStatus
 import dev.landen.env.ideas.IdeasRepository
 import dev.landen.env.ideas.ReviewText
 import kotlinx.coroutines.Dispatchers
@@ -148,7 +147,7 @@ fun ReviewScreen(container: AppContainer, onBack: () -> Unit) {
                         container = container,
                         onLongPress = { haptics.longPress(); menuFor = idea.id },
                         onEdit = { editing = idea },
-                        onCalendar = { cal -> scope.launch(Dispatchers.IO) { runCatching { container.ideas.save(idea.copy(calendar = cal)) } } },
+                        onCalendar = { cal -> scope.launch(Dispatchers.IO) { runCatching { container.ideas.edit(idea.id) { it.copy(calendar = cal) } } } },
                         onAdd = {
                             withCalendar {
                                 if (idea.reason?.startsWith("New place") == true) run("Updated ${idea.title}") { container.ideas.updateEvent(idea.id) }
@@ -156,8 +155,8 @@ fun ReviewScreen(container: AppContainer, onBack: () -> Unit) {
                             }
                         },
                         onTask = { run("Added as a task") { container.ideas.taskInstead(idea.id) } },
-                        onNotGoing = { run("Got it, not going") { container.ideas.notGoing(idea.id); null } },
-                        onAlready = { run("Okay, it's already there") { container.ideas.alreadyOnIt(idea.id); null } },
+                        onNotGoing = { run("Got it, not going") { container.ideas.notGoing(idea.id) } },
+                        onAlready = { run("Okay, it's already there") { container.ideas.alreadyOnIt(idea.id) } },
                     )
                     DropdownMenu(expanded = menuFor == idea.id, onDismissRequest = { menuFor = null }) {
                         DropdownMenuItem(
@@ -188,7 +187,7 @@ fun ReviewScreen(container: AppContainer, onBack: () -> Unit) {
                 if (showSkipped) {
                     items(skipped, key = { "s-${it.id}" }) { idea ->
                         SkippedRow(idea, now, is24h) {
-                            run("Moved to Review") { container.ideas.save(idea.copy(status = IdeaStatus.REVIEW, reason = "You asked to see it", decidedAt = null)); null }
+                            run("Moved to Review") { container.ideas.backToReview(idea.id) }
                         }
                     }
                 }
@@ -205,7 +204,7 @@ fun ReviewScreen(container: AppContainer, onBack: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     editing = null
-                    scope.launch(Dispatchers.IO) { runCatching { container.ideas.save(idea.copy(title = text.trim().ifEmpty { idea.title })) } }
+                    scope.launch(Dispatchers.IO) { runCatching { container.ideas.edit(idea.id) { it.copy(title = text.trim().ifEmpty { it.title }) } } }
                 }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },

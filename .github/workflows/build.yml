@@ -49,6 +49,12 @@ jobs:
             echo "SIGNED_WITH=temporary debug key (add the signing secrets to fix)" >> "$GITHUB_ENV"
           fi
 
+      # Robolectric's Android jar comes from Maven Central, which rate limits; keep it between builds.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+
       - name: Unit tests
         # One retry: Robolectric downloads an Android jar the first time and that download can flake.
         # A real test failure fails both times.

@@ -51,7 +51,7 @@ object RuleExtractor {
         "oct", "nov", "dec", "the", "least", "all", "once", "first", "last", "this", "next",
     )
 
-    fun extract(input: IdeaInput, rules: CalendarRules, zone: ZoneId = ZoneId.of(CalendarRules.ZONE)): Extraction {
+    fun extract(input: IdeaInput, rules: CalendarRules, zone: ZoneId = IdeaTime.zoneFor(input)): Extraction {
         val text = Prefilter.combined(input).replace('’', '\'')
         val posted = ZonedDateTime.ofInstant(Instant.ofEpochMilli(input.postTime), zone)
         val date = DateParser.parse(text, posted)

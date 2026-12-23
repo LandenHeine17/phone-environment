@@ -1,5 +1,7 @@
 package dev.landen.env.looks
 
+import android.graphics.PixelFormat
+import android.graphics.drawable.ColorDrawable
 import android.view.Window
 import android.view.WindowManager
 import androidx.compose.material3.LocalContentColor
@@ -164,15 +166,15 @@ fun DrawScope.drawPicture(p: ScreenPicture) {
 fun Modifier.throughToWallpaper(p: ScreenPicture?): Modifier =
     if (p?.isWallpaper != true) this else drawBehind { drawRect(Color.Transparent, blendMode = BlendMode.Clear) }
 
-/** Lets the phone's wallpaper show behind this window, or stops it. The theme can't, since it's up to you. */
-fun Window.showWallpaper(on: Boolean, otherwise: Int) {
-    if (on == (attributes.flags and WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER != 0)) return
-    if (on) {
-        setFormat(android.graphics.PixelFormat.TRANSLUCENT)
-        setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-        addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-    } else {
-        clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-        setBackgroundDrawableResource(otherwise)
-    }
+/**
+ * Makes a window the phone's wallpaper can show through. Android decides this when the window opens, so
+ * call it in onCreate; [showWallpaper] then turns the wallpaper itself on and off.
+ */
+fun Window.canShowWallpaper() {
+    setFormat(PixelFormat.TRANSLUCENT)
+    setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+}
+
+fun Window.showWallpaper(on: Boolean) {
+    if (on) addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER) else clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
 }

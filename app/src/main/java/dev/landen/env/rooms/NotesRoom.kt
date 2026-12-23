@@ -147,7 +147,7 @@ internal fun NotesPage(store: NotesStore, keep: Keep, active: Boolean = true, on
     var done by remember { mutableStateOf<Done?>(null) }
     val grid = rememberLazyStaggeredGridState()
 
-    LaunchedEffect(done) { if (done != null) { delay(6_000); done = null } }
+    LaunchedEffect(done) { if (done != null) { delay(8_000); done = null } }
     val act = remember(context, store, keep) {
         NoteActions(context, store, keep, onTodos) { n ->
             open = null

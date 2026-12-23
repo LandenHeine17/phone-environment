@@ -48,6 +48,7 @@ import dev.landen.env.core.ui.EmptyState
 import dev.landen.env.core.ui.EnvPanel
 import dev.landen.env.core.ui.SectionLabel
 import dev.landen.env.core.ui.WhileVisible
+import dev.landen.env.core.ui.overPicture
 import dev.landen.env.core.ui.rememberHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -99,6 +100,7 @@ internal fun SideSwitch(side: PlansSide, onSide: (PlansSide) -> Unit) {
                 selected = s == side,
                 onClick = { if (s != side) { haptics.tick(); onSide(s) } },
                 shape = SegmentedButtonDefaults.itemShape(i, PlansSide.entries.size),
+                colors = SegmentedButtonDefaults.colors(inactiveContainerColor = MaterialTheme.colorScheme.surface.overPicture()),
             ) { Text(s.title) }
         }
     }

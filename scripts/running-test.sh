@@ -65,7 +65,10 @@ pretend $SNAPS "--es do service --ez loose true --es title 'Updating messages...
 pretend $VPN "--es do service --es title VPN --es text Connected"
 sleep 2
 say "the old build made a card of it: $(card 'Updating messages...')"
-check "the VPN is in the phone's bar" 1 "$(bar $VPN)"
+# Builds from 102 on already keep the VPN out of the bar and fold Snapchat's note away.
+FROM=$(basename "$OLD" .apk); FROM=${FROM##*-}
+if [ "$FROM" -ge 102 ]; then WAS_IN_BAR=0; WAS_CARD=""; else WAS_IN_BAR=1; WAS_CARD="1|People"; fi
+check "the VPN's place in the phone's bar on build $FROM" $WAS_IN_BAR "$(bar $VPN)"
 
 say "--- update"
 adb install -r "$NEW" > "$OUT/install.txt" 2>&1; has "installs over the last release" "Success" "$(cat "$OUT/install.txt")"
@@ -73,7 +76,7 @@ home
 check "the VPN left the phone's bar by itself" 0 "$(until_is 25 0 bar $VPN)"
 check "and is still running" 1 "$(running $VPN)"
 has "what the Feed learned before is still there" "r82" "$(S cat $D/shared_prefs/env_settings.xml)"
-check "Snapchat's note left the cards" "1|People" "$(card 'Updating messages...')"
+check "Snapchat's note left the cards" "$WAS_CARD" "$(card 'Updating messages...')"
 feed; shot 01-running
 u=$(ui)
 has "it has its own row" 'text="Running"' "$u"

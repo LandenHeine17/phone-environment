@@ -14,10 +14,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,7 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.landen.env.EnvApp
 import dev.landen.env.MainActivity
-import dev.landen.env.R
 import dev.landen.env.backup.BackupScreen
 import dev.landen.env.core.theme.EnvTheme
 import dev.landen.env.core.ui.LocalHapticsOn
@@ -36,6 +37,7 @@ import dev.landen.env.debug.InjectorScreen
 import dev.landen.env.debug.RawLogScreen
 import dev.landen.env.home.LocalIconCache
 import dev.landen.env.looks.PictureScreen
+import dev.landen.env.looks.canShowWallpaper
 import dev.landen.env.looks.WithPicture
 import dev.landen.env.looks.picture
 import dev.landen.env.looks.rememberScreenPicture
@@ -79,6 +81,7 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.canShowWallpaper()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -97,10 +100,10 @@ class SettingsActivity : ComponentActivity() {
                     BackHandler(enabled = trail.canGoBack) { nav.back() }
                     val picture = rememberScreenPicture(container.looks, PictureScreen.Settings)
                     val wallpaper = picture?.isWallpaper == true
-                    LaunchedEffect(wallpaper) { window.showWallpaper(wallpaper, otherwise = R.color.settings_background) }
+                    LaunchedEffect(wallpaper) { window.showWallpaper(wallpaper) }
                     // Keeps each page's scroll position while you're a page further in.
                     val pages = rememberSaveableStateHolder()
-                    Box(Modifier.fillMaxSize().picture(picture)) { WithPicture(picture) { AnimatedContent(
+                    Box(Modifier.fillMaxSize().then(if (wallpaper) Modifier else Modifier.background(MaterialTheme.colorScheme.surface)).picture(picture)) { WithPicture(picture) { AnimatedContent(
                         targetState = trail,
                         transitionSpec = {
                             val from = if (forward) 1 else -1

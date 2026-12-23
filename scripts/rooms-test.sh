@@ -22,7 +22,8 @@ gray() { S settings get secure accessibility_display_daltonizer_enabled; }
 home() { S input keyevent KEYCODE_HOME > /dev/null; sleep 3; }
 texts() { S uiautomator dump /sdcard/ui.xml > /dev/null; S cat /sdcard/ui.xml; }
 # Where something with this text (or label) is on the screen; empty when it isn't there.
-at() { texts | python3 -c '
+at() { # text, and the page to look on if it was read already
+  if [ -n "${2:-}" ]; then echo "$2"; else texts; fi | python3 -c '
 import re, sys
 want, x = sys.argv[1], sys.stdin.read()
 def find(rest):
@@ -107,9 +108,9 @@ has "and the note stays" 'text="gate 4417"' "$(texts)"
 tap "gate 4417"; tap Keep; tap "Move to Keep"
 S input keyevent KEYCODE_BACK; sleep 3; shot 48-moved
 has "after Move it asks if it arrived" "Is it in Google Keep now?" "$(texts)"
-tap "Yes, remove it here"; sleep 1
-case "$(texts)" in *'text="gate 4417"'*) say "FAIL  the moved note is still on the page"; fails=$((fails + 1)) ;; *) say "ok    then it leaves the page" ;; esac
-tap Undo
+tap "Yes, remove it here"
+gone=$(texts); S input tap $(at Undo "$gone"); sleep 2
+case "$gone" in *'text="gate 4417"'*) say "FAIL  the moved note is still on the page"; fails=$((fails + 1)) ;; *) say "ok    then it leaves the page" ;; esac
 has "and Undo brings it back" 'text="gate 4417"' "$(texts)"
 tap "New note"; S input text "Shop"; S input keyevent KEYCODE_ENTER; sleep 1; tap List; S input text "tape"; S input keyevent KEYCODE_ENTER; S input text "glue"; sleep 1; shot 49-list
 has "a list carries on with boxes" "☐ glue" "$(texts)"
@@ -179,6 +180,7 @@ for r in feed review feedback learned; do
   S am start -n $P/.MainActivity --es $P.SCREEN $r > /dev/null; sleep 5; shot 65-$r-wallpaper; sees "$r does" pink 25
 done
 S am force-stop $P; page Main; shot 66-settings-wallpaper; sees "Settings still does after a restart" pink 25
+home; sleep 2; S input swipe $((W * 25 / 100)) $((H / 2)) $((W * 75 / 100)) $((H / 2)) 4000 & sleep 2.5; shot 66-between-rooms; wait; sleep 3
 page OtherScreens; S input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 45 / 100)) 400; sleep 1
 tap Settings; tap Black; sleep 2; shot 67-settings-black; black "Settings can be black on its own" pink
 

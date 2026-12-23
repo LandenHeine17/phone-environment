@@ -8,13 +8,16 @@ on:
       reuse:
         description: "Only the phone test, with the APKs of this earlier run (its id)"
         default: ""
+      tests:
+        description: 'Only these phone tests, like ["pictures-test"]'
+        default: ""
 
 permissions:
   contents: write
   actions: read
 
 concurrency:
-  group: build-${{ github.ref }}-${{ inputs.reuse && 'phone' || 'full' }}
+  group: build-${{ github.ref }}-${{ inputs.reuse && 'phone' || 'full' }}-${{ inputs.tests }}
   cancel-in-progress: false
 
 jobs:
@@ -138,11 +141,11 @@ jobs:
     if: ${{ !cancelled() && github.ref != 'refs/heads/main' && (inputs.reuse || needs.build.result == 'success') }}
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        test: [phone-test, running-test, rooms-test]
+        test: ${{ fromJSON(inputs.tests || '["phone-test","running-test","rooms-test","calendar-test","pictures-test"]') }}
     env:
       IMAGE: system-images;android-35;google_apis;x86_64
     steps:

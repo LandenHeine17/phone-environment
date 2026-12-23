@@ -203,6 +203,6 @@ data class AppGrid(val items: List<GridItem> = emptyList()) {
             return GridThing.Folder(id, cleanName(name), p.drop(2).filter { it.isNotBlank() && it.length <= 300 && it !in placed }.distinct())
         }
 
-        private fun cleanName(s: String) = s.replace('\n', ' ').trim().take(24).ifBlank { "Folder" }
+        private fun cleanName(s: String) = s.replace('\n', ' ').trim().take(24).trim().ifBlank { "Folder" }
     }
 }

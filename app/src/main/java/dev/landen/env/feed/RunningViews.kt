@@ -51,6 +51,7 @@ import dev.landen.env.core.ui.SwitchRow
 import dev.landen.env.home.AppIcon
 import dev.landen.env.notifications.model.Running
 import dev.landen.env.notifications.model.RunningKind
+import dev.landen.env.core.ui.overPicture
 
 /**
  * What's running right now, at the very top of the Feed: music with its buttons, directions with the
@@ -96,7 +97,7 @@ private fun SmallButton(row: RunningRow, onOpen: () -> Unit, onMenu: () -> Unit)
         Modifier
             .heightIn(min = 48.dp)
             .clip(CircleShape)
-            .background(scheme.surfaceContainerHigh)
+            .background(scheme.surfaceContainerHigh.overPicture())
             .combinedClickable(onClick = onOpen, onLongClick = onMenu, onLongClickLabel = "Options")
             .padding(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

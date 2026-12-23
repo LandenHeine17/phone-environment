@@ -9,11 +9,13 @@ sealed interface Command {
     data class Call(val who: String) : Command
     /** [say] is null when you only said who ("text Abby"); you get asked what to say. */
     data class Text(val who: String, val say: String?) : Command
+    /** [seconds] null when you didn't say how long; you get asked. */
+    data class Timer(val seconds: Int?, val label: String?) : Command
 }
 
 /**
  * Reads the plain ways of saying it: "add milk to my to-do list", "remind me to…", "call mom",
- * "text Abby I'm running late", "tell Abby…". Pure, tested. Anything looser is left to the
+ * "text Abby I'm running late", "tell Abby…", "set a timer for 5 minutes". Pure, tested. Anything looser is left to the
  * on-phone model ([CommandPrompt]).
  */
 object CommandRules {
@@ -96,6 +98,9 @@ object CommandRules {
     fun read(heard: String, now: ZonedDateTime, isPerson: (String) -> Float): Reading? {
         val s = tidy(heard)
         if (s.isEmpty()) return null
+
+        // Before the to-dos: "add a timer for 5 minutes" starts like one.
+        SpokenTimer.read(s)?.let { t -> return Reading(Command.Timer(t.seconds, t.label), sure = true) }
 
         DAY_THEN_TASK.find(s)?.let { m -> return todo("${m.groupValues[2]} ${m.groupValues[1]}", true) }
         LIST_THEN_DAY.find(s)?.let { m -> return todo("${m.groupValues[1]} ${m.groupValues[2]}", true) }

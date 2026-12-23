@@ -9,6 +9,8 @@ sealed interface Outcome {
     data class CallNumber(val number: String) : Outcome
     /** [say] null = ask what to say. */
     data class Text(val person: Person, val number: Int, val say: String?) : Outcome
+    /** [seconds] null = ask how long. */
+    data class Timer(val seconds: Int?, val label: String?) : Outcome
     /** Two or more people fit: you pick. */
     data class Pick(val people: List<Person>, val calling: Boolean, val say: String?, val wanted: PhoneNumber.Kind?) : Outcome
     /** Nobody in your contacts fits. [todo] is offered instead. */
@@ -57,6 +59,7 @@ object CommandBrain {
 
     private fun resolve(c: Command, heard: String, people: List<Person>): Outcome = when (c) {
         is Command.Todo -> Outcome.AddTodo(c.task)
+        is Command.Timer -> Outcome.Timer(c.seconds, c.label)
         is Command.Call -> CommandRules.number(c.who)?.let { Outcome.CallNumber(it) } ?: person(c.who, heard, people, calling = true, say = null)
         is Command.Text -> person(c.who, heard, people, calling = false, say = c.say)
     }

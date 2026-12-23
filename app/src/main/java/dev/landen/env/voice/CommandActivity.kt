@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.provider.AlarmClock
 import android.telecom.TelecomManager
 import android.telephony.SmsManager
 import androidx.activity.ComponentActivity
@@ -95,6 +96,7 @@ class CommandActivity : ComponentActivity() {
         data class Pick(val outcome: Outcome.Pick) : Ui
         data class NoPerson(val who: String, val todo: String) : Ui
         data class Added(val id: Long, val title: String, val due: String?) : Ui
+        data class TimerSet(val seconds: Int, val label: String?) : Ui
         data class Sending(val name: String) : Ui
         data class Done(val title: String, val body: String? = null) : Ui
         data class NotSent(val person: Person, val number: Int, val say: String) : Ui
@@ -113,6 +115,8 @@ class CommandActivity : ComponentActivity() {
     private var heardLast: String? = null
     /** Set while asking "What should it say?". */
     private var textTo: Ui.ConfirmText? = null
+    /** Set while asking "For how long?". */
+    private var timerFor: Outcome.Timer? = null
     private var job: Job? = null
     private var closeJob: Job? = null
     private var warming = false
@@ -144,8 +148,7 @@ class CommandActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
-        input = VoiceInput(this, sentences = true, events = object : VoiceInput.Events {
-            override fun onListening() {}
+        input = VoiceInput(this, VoiceInput.Kind.Command, object : VoiceInput.Events {
             override fun onLevel(level: Float) { this@CommandActivity.level = level }
             override fun onPartial(text: String) {
                 val u = ui
@@ -154,7 +157,11 @@ class CommandActivity : ComponentActivity() {
             }
             override fun onHeard(guesses: List<String>) = heard(guesses)
             override fun onNothing() = missed(null)
-            override fun onProblem(message: String) { level = 0f; ui = Ui.Problem(message) }
+            override fun onProblem(problem: SpeechProblem) { level = 0f; ui = Ui.Problem(problem.message) }
+            override fun onStartedOver() {
+                level = 0f
+                ui = Ui.Listening("Lost you for a second. Say it again.")
+            }
         })
         setContent {
             val settings by container.settings.state.collectAsStateWithLifecycle()
@@ -219,6 +226,7 @@ class CommandActivity : ComponentActivity() {
         input.cancel()
         tries = 0
         textTo = null
+        timerFor = null
         heardLast = null
         start()
     }
@@ -246,7 +254,11 @@ class CommandActivity : ComponentActivity() {
             ui = Ui.GaveUp(heard ?: heardLast)
             return
         }
-        val asking = if (textTo != null) SAY else "Didn't catch that. Say it again."
+        val asking = when {
+            textTo != null -> SAY
+            timerFor != null -> HOW_LONG
+            else -> "Didn't catch that. Say it again."
+        }
         val hint = heard?.let { "Heard \"$it\"" }
         ui = Ui.Listening("Didn't catch that", hint = hint)
         job?.cancel()
@@ -264,7 +276,7 @@ class CommandActivity : ComponentActivity() {
 
     /** Starts loading the model while you're still talking, but only when the rules look like they'll need help. */
     private fun maybeWarm(partial: String) {
-        if (warming || textTo != null || partial.count { it == ' ' } < 2 || !modelReady()) return
+        if (warming || textTo != null || timerFor != null || partial.count { it == ' ' } < 2 || !modelReady()) return
         lifecycleScope.launch {
             val people = container.people.load()
             val d = withContext(Dispatchers.Default) { CommandBrain.rules(listOf(partial), people, ZonedDateTime.now()) }
@@ -282,6 +294,13 @@ class CommandActivity : ComponentActivity() {
             textTo = null
             draft = say
             ui = t
+            return
+        }
+        timerFor?.let { t ->
+            val seconds = guesses.firstNotNullOfOrNull { SpokenTimer.read("set a timer for ${CommandRules.tidy(it).removePrefix("for ")}")?.seconds }
+            if (seconds == null) return missed(guesses.first())
+            timerFor = null
+            whenUnlocked { setTimer(seconds, t.label) }
             return
         }
         heardLast = guesses.first()
@@ -341,6 +360,11 @@ class CommandActivity : ComponentActivity() {
             is Outcome.CallNumber -> ui = Ui.ConfirmCall(null, o.number)
             is Outcome.Call -> ui = Ui.ConfirmCall(o.person, o.person.numbers[o.number].number)
             is Outcome.Text -> startText(o.person, o.number, o.say)
+            is Outcome.Timer -> if (o.seconds != null) setTimer(o.seconds, o.label) else {
+                timerFor = o
+                tries = 0
+                listen(HOW_LONG, "\"5 minutes\", \"an hour and a half\"")
+            }
             is Outcome.Pick -> ui = Ui.Pick(o)
             is Outcome.NoSuchPerson -> ui = Ui.NoPerson(o.who, o.todo)
             is Outcome.Unclear -> missed(o.heard)
@@ -361,6 +385,25 @@ class CommandActivity : ComponentActivity() {
         textTo = screen
         tries = 0
         listen(SAY, "To ${screen.person.name}")
+    }
+
+    /** The phone's Clock app runs the timer, so it rings and shows like any other. */
+    private fun setTimer(seconds: Int, label: String?) {
+        val intent = Intent(AlarmClock.ACTION_SET_TIMER)
+            .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+            .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+        if (label != null) intent.putExtra(AlarmClock.EXTRA_MESSAGE, label)
+        runCatching { startActivity(intent) }
+            .onSuccess {
+                ui = Ui.TimerSet(seconds, label)
+                closeSoon(4_000)
+            }
+            .onFailure { ui = Ui.Problem("Couldn't reach the Clock app to set the timer.") }
+    }
+
+    private fun showTimers() {
+        runCatching { startActivity(Intent(AlarmClock.ACTION_SHOW_TIMERS)) }
+        finish()
     }
 
     private fun addTodo(task: String) {
@@ -497,7 +540,7 @@ class CommandActivity : ComponentActivity() {
                     Buttons(
                         "Allow contacts" to {
                             withPermission(Manifest.permission.READ_CONTACTS) { ok ->
-                                if (ok) heard(u.guesses) else ui = Ui.Problem("Without contacts I can still add to-dos. You can allow them in Setup.")
+                                if (ok) heard(u.guesses) else ui = Ui.Problem("Without contacts I can still add to-dos. You can allow them in Settings → Voice.")
                             }
                         },
                         "Not now" to { close() },
@@ -544,6 +587,10 @@ class CommandActivity : ComponentActivity() {
                 is Ui.Added -> {
                     Words("Added to To-do", listOfNotNull(u.title, u.due).joinToString(" · "))
                     Buttons("Done" to { close() }, "Undo" to { undo(u.id) })
+                }
+                is Ui.TimerSet -> {
+                    Words("${SpokenTimer.say(u.seconds)} timer", listOfNotNull(u.label, "Running in your Clock app").joinToString(" · "))
+                    Buttons("Done" to { close() }, "Open Clock" to { showTimers() })
                 }
                 is Ui.Sending -> { CircularProgressIndicator(); Spacer(Modifier.height(16.dp)); Words("Sending to ${u.name}", null) }
                 is Ui.Done -> Words(u.title, u.body)
@@ -615,9 +662,10 @@ class CommandActivity : ComponentActivity() {
         /** How long the model gets before the rules' reading is used. */
         const val MODEL_WAIT_MS = 12_000L
         private const val PROMPT = "What do you need?"
-        private const val EXAMPLE = "\"Add milk to my list\", \"call mom\", \"text Sam I'm on my way\""
+        private const val EXAMPLE = "\"Add milk to my list\", \"set a timer for 5 minutes\", \"call mom\", \"text Sam I'm on my way\""
         private const val SAY = "What should it say?"
-        private val HINTS = listOf("to-do list", "remind me to", "add to my to-do list", "text", "call")
+        private const val HOW_LONG = "For how long?"
+        private val HINTS = listOf("set a timer for", "to-do list", "remind me to", "add to my to-do list", "text", "call")
 
         fun open(context: Context) {
             runCatching {

@@ -22,7 +22,7 @@ import kotlinx.coroutines.withContext
  * looks. [visits] goes up each time you float back to Home; an album set to "each visit" moves on then.
  */
 @Composable
-fun rememberHomePhoto(looks: ModeLooks, modeId: Long, look: ModeLook, visits: Int): ImageBitmap? {
+fun rememberHomePhoto(looks: ModeLooksStore, modeId: Long, look: ModeLook, visits: Int): ImageBitmap? {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val resources = LocalContext.current.resources
     val maxPx = remember { resources.displayMetrics.let { maxOf(it.widthPixels, it.heightPixels) } }

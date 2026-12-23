@@ -166,11 +166,7 @@ fun HomeScreen(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                // The weather drops under the clock when big text leaves no room next to it.
-                FlowRow(Modifier.fillMaxWidth().drift(1), horizontalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    Column { Clock() }
-                    weather()
-                }
+                Box(Modifier.drift(1)) { Column { Clock(weather) } }
                 AnimatedContent(
                     targetState = panel,
                     transitionSpec = { (fadeIn(tween(200)) + scaleIn(tween(220), initialScale = 0.94f)) togetherWith fadeOut(tween(120)) using null },
@@ -364,9 +360,9 @@ private fun SearchBarButton(onClick: () -> Unit) {
     }
 }
 
-/** Big clock + date, ticking on the minute. Follows your phone's 12/24-hour setting. */
+/** Big clock + date, ticking on the minute, with [beside] right next to the time. Follows your phone's 12/24-hour setting. */
 @Composable
-private fun Clock() {
+private fun Clock(beside: @Composable () -> Unit) {
     val context = LocalContext.current
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     // Starts over each time Home shows again: a wait set before the phone slept runs late.
@@ -381,16 +377,20 @@ private fun Clock() {
     val timeFormat = remember(is24h) { DateTimeFormatter.ofPattern(if (is24h) "HH:mm" else "h:mm", Locale.getDefault()) }
     val dateFormat = remember { DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.getDefault()) }
     // Large, light, fixed-width numerals in the display face.
-    Text(
-        now.format(timeFormat),
-        color = Color.White,
-        fontSize = 84.sp,
-        fontWeight = FontWeight.Light,
-        lineHeight = 88.sp,
-        fontFamily = dev.landen.env.core.theme.DisplayFamily,
-        letterSpacing = (-2).sp,
-        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = dev.landen.env.core.theme.TABULAR, shadow = HomeTextShadow),
-    )
+    // What's beside it drops under the time when big text leaves no room.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(
+            now.format(timeFormat),
+            color = Color.White,
+            fontSize = 84.sp,
+            fontWeight = FontWeight.Light,
+            lineHeight = 88.sp,
+            fontFamily = dev.landen.env.core.theme.DisplayFamily,
+            letterSpacing = (-2).sp,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = dev.landen.env.core.theme.TABULAR, shadow = HomeTextShadow),
+        )
+        beside()
+    }
     Text(
         now.format(dateFormat),
         color = Color.White.copy(alpha = 0.9f),

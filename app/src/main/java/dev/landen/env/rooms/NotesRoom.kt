@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -125,7 +124,8 @@ fun NotesRoom(container: AppContainer) {
             }
         },
     ) {
-        Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
+        // The widget gets what's left; without one, this has the whole room.
+        Column((if (alive) Modifier.heightIn(max = 340.dp) else Modifier.weight(1f)).fillMaxWidth().verticalScroll(rememberScrollState())) {
             if (!hasKeep) {
                 Notice(
                     "What you write here waits on this phone until Google Keep is installed.",
@@ -137,19 +137,18 @@ fun NotesRoom(container: AppContainer) {
             }
             NotesWaiting(out, hasKeep, onSend = { container.keep.send(it) }, onRemove = { container.notes.remove(it.id) })
             if (page.isNotBlank()) OldPage(page, hasKeep, onSend = { container.keep.share(it) }, onDelete = { container.notes.set("") })
-        }
-        if (alive) {
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                WidgetCell(container, widget, maxWidth, maxHeight)
-            }
-        } else if (hasKeep) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (hasKeep && !alive) {
                 EmptyState(
                     Icons.Filled.Edit,
                     "Your Keep notes can show here",
                     "This uses Keep's own widget. Android asks once if Phone Env may show it.",
                 )
-                FilledTonalButton(onClick = { picking = true }) { Text("Show my Keep notes") }
+                FilledTonalButton(onClick = { picking = true }, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 24.dp)) { Text("Show my Keep notes") }
+            }
+        }
+        if (alive) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                WidgetCell(container, widget, maxWidth, maxHeight)
             }
         }
     }
@@ -172,12 +171,11 @@ internal fun NotesWaiting(out: List<NoteOut>, hasKeep: Boolean, onSend: (NoteOut
     @Composable
     fun Line(n: NoteOut, send: String) {
         EnvCard(Modifier.padding(horizontal = 12.dp, vertical = 3.dp)) {
-            Text(n.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 4, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (hasKeep) TextButton(onClick = { onSend(n) }) { Text(send) }
-                Spacer(Modifier.weight(1f))
+                Text(n.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 IconButton(onClick = { onRemove(n) }) { Icon(Icons.Filled.Close, contentDescription = "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
+            if (hasKeep) OutlinedButton(onClick = { onSend(n) }) { Text(send) }
         }
     }
 

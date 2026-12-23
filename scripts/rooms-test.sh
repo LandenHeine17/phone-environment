@@ -25,10 +25,12 @@ texts() { S uiautomator dump /sdcard/ui.xml > /dev/null; S cat /sdcard/ui.xml; }
 at() { texts | python3 -c '
 import re, sys
 want, x = sys.argv[1], sys.stdin.read()
-for n in re.findall(r"<node [^>]*>", x):
-    if re.search(r" (?:text|content-desc)=\"" + re.escape(want) + r"[^\"]*\"", n):
-        a, b, c, d = map(int, re.search(r"bounds=\"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", n).groups())
-        print((a + c) // 2, (b + d) // 2); break
+def find(rest):
+    return next((n for n in re.findall(r"<node [^>]*>", x) if re.search(r" (?:text|content-desc)=\"" + re.escape(want) + rest + r"\"", n)), None)
+n = find("") or find(r"[^\"]*")  # those very words, else something that starts with them
+if n:
+    a, b, c, d = map(int, re.search(r"bounds=\"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", n).groups())
+    print((a + c) // 2, (b + d) // 2)
 ' "$1"; }
 tap() { # text
   local xy; xy=$(at "$1"); if [ -n "$xy" ]; then S input tap $xy; sleep 2; else say "FAIL  nothing called '$1' to tap"; fails=$((fails + 1)); fi
@@ -48,7 +50,10 @@ say "--- build $FROM, set up like the phone"
 adb install -g "$OLD" > /dev/null || { say "FAIL  the old build didn't install"; exit 1; }
 S pm grant $P android.permission.WRITE_SECURE_SETTINGS
 S appops set $P SYSTEM_ALERT_WINDOW allow
-S cmd role add-role-holder android.app.role.HOME $P > /dev/null
+for _ in 1 2 3 4 5; do # right after a start the phone can still be too busy for this
+  S cmd role add-role-holder android.app.role.HOME $P > /dev/null
+  case "$(S cmd role get-role-holders android.app.role.HOME)" in *$P*) break ;; esac; sleep 3
+done
 S cmd notification allow_listener $P/$P.notifications.EnvNotificationListener > /dev/null
 S dumpsys deviceidle whitelist +$P > /dev/null
 home; sleep 6; home

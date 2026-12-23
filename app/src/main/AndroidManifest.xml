@@ -40,6 +40,8 @@
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <!-- Optional, turned on by you in Android's settings: puts your most-used apps first in the Apps room. Read on the phone only. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <!-- A mode that starts at 11 PM starts at 11 PM, not up to an hour later. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <!-- "Set a timer for 5 minutes": asks the phone's Clock app to run it. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- M9 Private Space: lets the default Home app list Private Space apps while it's unlocked. -->

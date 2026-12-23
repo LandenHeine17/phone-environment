@@ -172,7 +172,7 @@ internal fun FeedPage(c: AppContainer, nav: SettingsNav) {
             GroupDivider()
             SettingRow("What I've learned", subtitle = if (s.learnedRules.isEmpty()) "Hold a card in the Feed to teach it" else "${s.learnedRules.size} things you taught it", icon = EnvIcons.Inbox, onClick = { nav.open(SettingsPage.Learned) })
             GroupDivider()
-            SettingRow("Quiet and skipped apps", subtitle = "${s.quietApps.size} quiet, ${s.denylist.size} never read", icon = Icons.Filled.Notifications, onClick = { nav.open(SettingsPage.QuietApps) })
+            SettingRow("Quiet and skipped apps", subtitle = "${s.quietApps.size} quiet. Banks and passwords are never read", icon = Icons.Filled.Notifications, onClick = { nav.open(SettingsPage.QuietApps) })
             GroupDivider()
             SettingRow(
                 "Hide from Samsung's panel",

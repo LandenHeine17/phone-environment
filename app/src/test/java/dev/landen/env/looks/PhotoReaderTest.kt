@@ -75,7 +75,7 @@ class PhotoReaderTest {
     fun aFaceAtTheSideIsInThePicture() {
         val eyes = RedSquares()
         val uri = save("side.jpg", photo(800, 600, 80, 300), note = 1)
-        val p = PhotoReader(app, eyes).read(uri, 108, 234)!!
+        val p = PhotoReader(app, eyes).open(uri, 108, 234)
         assertEquals("exactly the screen", 108 to 234, p.image.width to p.image.height)
         val (x, y) = red(p)!!
         assertTrue("the whole face is there, at $x, $y", x in 20..60 && y in 100..135)
@@ -90,7 +90,7 @@ class PhotoReaderTest {
     fun aPhotoHeldUprightStandsUp() {
         // The camera saves it lying on its side, with a note to turn it a quarter to the right.
         val upright = photo(600, 800, 150, 200)
-        val p = PhotoReader(app, RedSquares()).read(save("note.jpg", turn(upright, 270f), note = 6), 108, 234)!!
+        val p = PhotoReader(app, RedSquares()).open(save("note.jpg", turn(upright, 270f), note = 6), 108, 234)
         val (x, y) = red(p)!!
         assertTrue("a quarter of the way down, at $x, $y", x in 25..85 && y in 45..75)
     }
@@ -102,7 +102,7 @@ class PhotoReaderTest {
             val uri = save("lost$by.jpg", turn(upright, by))
             val reader = PhotoReader(app, RedSquares())
             assertEquals((360 - by.toInt()) % 360, reader.facesIn(uri)!!.turn)
-            val p = reader.read(uri, 108, 234)!!
+            val p = reader.open(uri, 108, 234)
             assertEquals(108 to 234, p.image.width to p.image.height)
             val (x, y) = red(p)!!
             assertTrue("turned $by: at $x, $y", x in 25..85 && y in 45..75)

@@ -8,6 +8,7 @@ import android.graphics.Matrix
 import android.graphics.Rect
 import android.media.ExifInterface
 import android.net.Uri
+import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.edit
@@ -29,7 +30,10 @@ class PhotoReader(private val context: Context, private val finder: FaceFinder) 
     private val found = context.getSharedPreferences("photo_faces", Context.MODE_PRIVATE)
 
     /** Everything off the main thread. Null when the photo can't be read. */
-    fun read(uri: Uri, screenW: Int, screenH: Int): Picture? = runCatching {
+    fun read(uri: Uri, screenW: Int, screenH: Int): Picture? = runCatching { open(uri, screenW, screenH) }
+        .onFailure { Log.w("EnvPhotos", "couldn't open a photo: ${it.javaClass.simpleName}") }.getOrNull()
+
+    internal fun open(uri: Uri, screenW: Int, screenH: Int): Picture {
         val known = facesIn(uri)
         val turn = known?.turn ?: 0
         val cut = decode(uri) { w, h ->
@@ -51,8 +55,8 @@ class PhotoReader(private val context: Context, private val finder: FaceFinder) 
         val brightness = brightness(upright)
         // On its way to the graphics chip here, not on the first frame that draws it.
         val quick = runCatching { upright.copy(Bitmap.Config.HARDWARE, false) }.getOrNull()
-        Picture((quick ?: upright).asImageBitmap(), brightness)
-    }.getOrNull()
+        return Picture((quick ?: upright).asImageBitmap(), brightness)
+    }
 
     /** True once [uri] has been looked at. */
     fun knows(uri: Uri): Boolean = found.contains(key(uri))

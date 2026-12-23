@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import dev.landen.env.cards.CalendarEvent
 import dev.landen.env.cards.CalendarView
@@ -88,7 +89,7 @@ class CalendarPageTest {
         rule.onNodeWithContentDescription("Wednesday, December 23, 3 events").assertExists()
         rule.onNodeWithContentDescription("Thursday, December 31, 1 event").performClick()
         rule.onNodeWithText("Thu, Dec 31").assertExists()
-        rule.onNodeWithContentDescription("Party, 8:00 PM – 10:00 PM").performClick()
+        rule.onNodeWithContentDescription("Party, 8:00 PM – 10:00 PM").performScrollTo().performClick()
         assertEquals(listOf(4L), opened)
         rule.onNodeWithText("Month").performClick()
         rule.onNodeWithContentDescription("Next month").performClick()

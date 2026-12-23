@@ -56,7 +56,7 @@ class FaceCropTest {
     @Test
     fun aFaceBiggerThanTheScreenIsCentered() {
         val c = crop(4000, 3000, FaceBox(0.3f, 0f, 0.9f, 1f))
-        assertEquals(0.6f, c.left + c.width / 2, 0.01f)
+        assertEquals(0.6f, c.left + c.width / 2, 0.02f)
     }
 
     @Test

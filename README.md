@@ -75,12 +75,16 @@ If Home is broken or crashing:
   (the next hours and days, or the whole player with what's next when the music app shares it).
   Home is the middle of a map of rooms: drag any way to glide to Search, the Feed, Plans, Feedback and
   Review, plus the optional Notes and Apps rooms. Pinch to see them all; hold one to move it.
-- **Plans:** your to-dos and your calendar, with a switch between them.
+- **Plans:** your to-dos and your calendar, with a switch between them. The calendar shows a day, a week, a month
+  or a list of what's coming, from every calendar on the phone. The arrows move it (a sideways swipe goes to the
+  next room, like everywhere), a tap on a day opens it and a tap on an event opens Google Calendar.
 - **Notes:** what you type there, say after a shake or start with "note" in search. Pin them, search them,
   make lists you can tick, turn one into to-dos. **Keep** on a note adds or moves it to Google Keep. Google
   only gives company administrators an API for Keep, so Keep opens with the note written, and a moved note
   stays here until you say it arrived. Deleted notes wait 30 days.
 - **Background:** your wallpaper, one photo, or an album whose photos take turns. The same in every mode.
+  Photos are cut to the screen around the faces in them. Google's ML Kit finds those on the phone, once per photo,
+  with its model inside the app; the parts of it that report usage to Google are taken out in the manifest.
   Settings → Home → Pictures on other screens puts one behind every other screen too: Home's or another,
   with a photo of its own or plain black for any of them. Each picture is shaded as much as its light parts
   need, so text stays readable.

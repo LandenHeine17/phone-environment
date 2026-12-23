@@ -81,7 +81,7 @@ internal fun LearnAction.detail(): String = when (this) {
     LearnAction.Hide -> "Never in the Feed. Samsung's bar still shows them"
     LearnAction.Quiet -> "Folded into Noise at the bottom"
     LearnAction.Important -> "In People, at the top"
-    LearnAction.Persistent -> "In the Running row while it's up, not with your cards"
+    LearnAction.Persistent -> "In Running, not with your cards. Leaves Samsung's bar too, except maps and music"
 }
 
 @Composable

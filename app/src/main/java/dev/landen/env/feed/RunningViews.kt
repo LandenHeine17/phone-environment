@@ -194,7 +194,7 @@ internal fun RunningSheet(
             Column(Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)) {
                 SheetLine("Open ${n.appLabel}", onOpen)
                 if (row.markedBy != null) SheetLine("Not persistent, show it as a card", onNotPersistent)
-                else SheetLine("Don't show it in Running", onHideHere)
+                else if (!n.fixed) SheetLine("Don't show it in Running", onHideHere)
             }
         }
     }

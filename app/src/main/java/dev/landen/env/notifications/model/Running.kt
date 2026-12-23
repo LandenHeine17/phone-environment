@@ -22,6 +22,8 @@ data class RunningNote(
     val shown: Boolean = true,
     /** Why it can't leave Samsung's bar (null = it can). */
     val stuck: String? = null,
+    /** An alarm, a sign-in code or Lock Party: no rule can move or hide it. */
+    val fixed: Boolean = false,
 ) {
     /** What to call it in a sentence: "Updating messages…", or just the app. */
     val status: String? get() = StatusNote.find(title, text, appLabel)
@@ -85,6 +87,7 @@ object Running {
             ruleId = rule?.id,
             shown = marked || (rule?.action != LearnAction.Hide && !chatter),
             stuck = stuck(c, hadCode, lockParty),
+            fixed = protected,
         )
     }
 

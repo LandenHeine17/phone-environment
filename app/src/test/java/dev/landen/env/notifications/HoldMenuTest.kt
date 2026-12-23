@@ -257,6 +257,7 @@ class RunningTest {
             val note = p.note(c)!!
             assertTrue(c.label, note.shown)
             assertNotNull("never leaves Samsung's bar", note.stuck)
+            assertTrue("and the menu doesn't offer to hide it", note.fixed)
         }
         assertNotNull(p.note(n("com.sec.android.app.clockpackage", "Clock", "Timer", "4:59", ONGOING))!!.stuck)
     }

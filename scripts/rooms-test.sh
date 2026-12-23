@@ -50,7 +50,10 @@ say "--- build $FROM, set up like the phone"
 adb install -g "$OLD" > /dev/null || { say "FAIL  the old build didn't install"; exit 1; }
 S pm grant $P android.permission.WRITE_SECURE_SETTINGS
 S appops set $P SYSTEM_ALERT_WINDOW allow
-S cmd role add-role-holder android.app.role.HOME $P > /dev/null
+for _ in 1 2 3 4 5; do # right after a start the phone can still be too busy for this
+  S cmd role add-role-holder android.app.role.HOME $P > /dev/null
+  case "$(S cmd role get-role-holders android.app.role.HOME)" in *$P*) break ;; esac; sleep 3
+done
 S cmd notification allow_listener $P/$P.notifications.EnvNotificationListener > /dev/null
 S dumpsys deviceidle whitelist +$P > /dev/null
 home; sleep 6; home

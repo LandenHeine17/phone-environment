@@ -124,7 +124,8 @@ fun NotesRoom(container: AppContainer) {
             }
         },
     ) {
-        Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
+        // The widget gets what's left; without one, this has the whole room.
+        Column((if (alive) Modifier.heightIn(max = 340.dp) else Modifier.weight(1f)).fillMaxWidth().verticalScroll(rememberScrollState())) {
             if (!hasKeep) {
                 Notice(
                     "What you write here waits on this phone until Google Keep is installed.",
@@ -136,19 +137,18 @@ fun NotesRoom(container: AppContainer) {
             }
             NotesWaiting(out, hasKeep, onSend = { container.keep.send(it) }, onRemove = { container.notes.remove(it.id) })
             if (page.isNotBlank()) OldPage(page, hasKeep, onSend = { container.keep.share(it) }, onDelete = { container.notes.set("") })
-        }
-        if (alive) {
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                WidgetCell(container, widget, maxWidth, maxHeight)
-            }
-        } else if (hasKeep) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (hasKeep && !alive) {
                 EmptyState(
                     Icons.Filled.Edit,
                     "Your Keep notes can show here",
                     "This uses Keep's own widget. Android asks once if Phone Env may show it.",
                 )
-                FilledTonalButton(onClick = { picking = true }) { Text("Show my Keep notes") }
+                FilledTonalButton(onClick = { picking = true }, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 24.dp)) { Text("Show my Keep notes") }
+            }
+        }
+        if (alive) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                WidgetCell(container, widget, maxWidth, maxHeight)
             }
         }
     }

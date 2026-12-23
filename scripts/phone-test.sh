@@ -62,7 +62,10 @@ adb install -r "$NEW" > "$OUT/install.txt" 2>&1; has "installs over v0.1.56" "Su
 has "the laptop permission survived the update" "android.permission.WRITE_SECURE_SETTINGS: granted=true" "$(S dumpsys package $P)"
 home; sleep 6; home
 shot 02-new-home
-check "modes, pins and rules are the same" "$modes_before" "$(S "sqlite3 $D/databases/*.db 'select id,name,priority,pinnedApps from modes; select * from mode_rules'")"
+names() { S "sqlite3 $D/databases/*.db 'select name from modes order by name'" | tr '\n' ' '; }
+check "only the three modes are left" "Morning Normal Wind-down " "$(names)"
+S am force-stop $P; home; sleep 4
+check "still three after another start" "Morning Normal Wind-down " "$(names)"
 has "notes are kept" "milk" "$(S cat $D/shared_prefs/env_notes.xml)"
 has "the weather city is kept" "Lincoln" "$(S cat $D/shared_prefs/env_settings.xml)"
 has "Wind-down is gray now, the rest of its look unchanged" "Gradient|0.60|true|false|15" "$(S cat $D/shared_prefs/mode_looks.xml)"
@@ -98,7 +101,7 @@ has "holding it doesn't make it go away" "ty=APPLICATION_OVERLAY" "$(S dumpsys w
 
 say "--- Settings, its own app"
 n=10
-for page in Main Setup Home Modes Weather Rooms PhoneLook Feed PullDown QuietApps HidePanel Learned Calendar Plans PlanRules Tasks Voice VoiceLaunch ShakeCommands Accounts Gmail AiModel PrivateSpace About Backup Developer; do
+for page in Main Setup Home Background Modes Weather Rooms PhoneLook Feed PullDown QuietApps HidePanel Learned Calendar Plans PlanRules Tasks Voice VoiceLaunch ShakeCommands Accounts Gmail AiModel PrivateSpace About Backup Developer; do
   S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE $page > /dev/null; sleep 2
   shot "$n-settings-$page"; n=$((n + 1))
   has "$page opens" "SettingsActivity" "$(S dumpsys activity activities | grep -m1 topResumedActivity)"
@@ -106,6 +109,20 @@ done
 has "it has its own place in Recents" "$P.settings" "$(S dumpsys activity recents | grep -E "affinity|Recent #")"
 S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE PhoneLook > /dev/null; sleep 2
 has "it knows the command has been run" "Your laptop" "$(texts)"
+
+say "--- the Apps room"
+S am force-stop $P; sleep 1
+S "sed -i 's#</map>#<string name=\"room_layout\">Home:0,0;Feed:0,-1;Search:0,1;Todo:-1,0;Feedback:1,0;Review:-1,-1;Apps:1,1</string></map>#' $D/shared_prefs/env_settings.xml"
+home; sleep 4
+S input swipe $((W * 8 / 10)) $((H * 8 / 10)) $((W * 2 / 10)) $((H * 3 / 10)) 250; sleep 5
+shot 40-apps-room
+has "the empty Apps room fills itself" "f|" "$(S cat $D/shared_prefs/env_settings.xml)"
+S appops set $P GET_USAGE_STATS allow
+home; sleep 3
+S input swipe $((W * 8 / 10)) $((H * 8 / 10)) $((W * 2 / 10)) $((H * 3 / 10)) 250; sleep 4
+shot 41-apps-room-by-use
+has "and sorts itself once usage access is on" 'by_use" value="true"' "$(S cat $D/shared_prefs/apps_room.xml)"
+home
 
 say "--- Wind-down, while you're in another app"
 S am start -a android.settings.SETTINGS > /dev/null; sleep 2

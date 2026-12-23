@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
@@ -130,12 +130,13 @@ class PhotoReaderTest {
         val dir = looks.albumDir(ModeLooksStore.BACKGROUND).apply { mkdirs() }
         repeat(3) { i -> File(dir, "%03d.jpg".format(i)).outputStream().use { photo(400, 300, 60 + 100 * i, 150).compress(Bitmap.CompressFormat.JPEG, 90, it) } }
         looks.setBackground(ModeLook(Backdrop.Album, albumEvery = 0))
+        assertEquals(3, looks.albumPhotos(ModeLooksStore.BACKGROUND).size)
         val shown = looks.shown.of(ModeLooksStore.BACKGROUND)
         assertSame(shown, looks.shown.of(ModeLooksStore.BACKGROUND))
-        val one = withTimeout(20_000) { shown.first { it != null } }
-        assertSame("another screen gets that very one", one, withTimeout(20_000) { shown.first { it != null } })
+        val one = withTimeoutOrNull(15_000) { shown.first { it != null } }
+        assertNotNull("the first one", one)
+        assertSame("another screen gets that very one", one, shown.value)
         looks.shown.next()
-        withTimeout(20_000) { shown.first { it != null && it !== one } }
-        Unit
+        assertNotNull("the next one", withTimeoutOrNull(15_000) { shown.first { it != null && it !== one } })
     }
 }

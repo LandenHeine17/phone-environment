@@ -91,6 +91,14 @@ jobs:
           name: test-reports
           path: app/build/reports/tests/
 
+      - name: Keep the APKs for the phone test
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: out/
+          retention-days: 7
+
       - name: Publish GitHub release
         if: github.ref == 'refs/heads/main'
         env:
@@ -109,3 +117,46 @@ jobs:
             echo "Certificate SHA-256: ${CERT_SHA256}"
           } > notes.md
           gh release create "$TAG" out/*.apk --title "Build ${CI_VERSION_CODE}" --notes-file notes.md --target "$GITHUB_SHA"
+
+  # Branch builds only: updates the last release to this build on an emulator and tries what unit
+  # tests can't reach (the update, the laptop permission, the strip, Settings, gray at 11 PM).
+  phone:
+    if: github.ref != 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      IMAGE: system-images;android-35;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks
+          path: out
+      - name: The version to update from
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --pattern 'phone-env-[0-9]*.apk' --dir old && ls old out
+      - name: Start a phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$SDK/sdkmanager" "$IMAGE" "emulator" "platform-tools" > /dev/null
+          echo no | "$SDK/avdmanager" create avd -n s24 -k "$IMAGE" -d pixel_7 --force
+          "$ANDROID_HOME/emulator/emulator" -avd s24 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+          "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 10
+      - name: Update it and try things
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          scripts/phone-test.sh "$(ls old/phone-env-[0-9]*.apk | head -1)" "$(ls out/phone-env-[0-9]*.apk | head -1)" shots
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-shots
+          path: |
+            shots/
+            emulator.log
+          retention-days: 7

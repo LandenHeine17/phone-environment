@@ -99,10 +99,15 @@ S input swipe $X $Y $X $((H * 9 / 10)) 500; sleep 3
 shot 06-full
 S input keyevent KEYCODE_BACK; sleep 2
 # The same swipe with Phone Env stopped says what this phone does by itself; the strip mustn't change that.
-panel() {
-  S input swipe $1 5 $1 $((H * 2 / 3)) 400; sleep 2
-  case "$(S dumpsys window | grep mCurrentFocus)" in *NotificationShade*) echo opens ;; *) echo "stays shut" ;; esac
-  S cmd statusbar collapse; sleep 1
+panel() { # x: how many of 5 pulls from there open the phone's own panel
+  local n=0
+  for _ in 1 2 3 4 5; do
+    S input swipe $1 5 $1 $((H * 2 / 3)) 400; sleep 2
+    case "$(S dumpsys window | grep mCurrentFocus)" in *NotificationShade*) n=$((n + 1)) ;; esac
+    # Let it close all the way first: a pull while it's still closing does nothing on any phone.
+    S cmd statusbar collapse; sleep 3
+  done
+  echo "$n of 5"
 }
 say "set up: $(S settings get global device_provisioned) $(S settings get secure user_setup_complete), $(S dumpsys statusbar | grep -m1 -i "mDisabled1")"
 S input swipe $X 5 $X $((H * 2 / 3)) 400; sleep 2; shot 07-very-top; S cmd statusbar collapse; sleep 1

@@ -183,7 +183,7 @@ sleep 1; for i in 1 2 3 4; do shot 51-moving-$i; done; wait
 for i in 1 2; do shot 52-let-go-$i; done
 sleep 2; shot 53-moved
 say "rooms were $was"; say "rooms are  $(layout)"
-case "$(layout)" in *Music*|*Weather*|*Calendar*) say "FAIL  a room that's gone is still on the map"; fails=$((fails + 1)) ;; *) say "ok    rooms that are gone left the map" ;; esac
+case "$(layout)" in ""|*Music*|*Weather*|*Calendar*) say "FAIL  a room that's gone is still on the map"; fails=$((fails + 1)) ;; *) say "ok    rooms that are gone left the map" ;; esac
 case "$(layout)" in *Todo:1,0*) say "ok    a room can be moved while zoomed out" ;; *) say "FAIL  the room didn't move"; fails=$((fails + 1)) ;; esac
 home; sleep 2
 

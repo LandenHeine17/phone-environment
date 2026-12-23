@@ -130,7 +130,11 @@ jobs:
     if: ${{ !cancelled() && github.ref != 'refs/heads/main' && (inputs.reuse || needs.build.result == 'success') }}
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [phone-test, rooms-test]
     env:
       IMAGE: system-images;android-35;google_apis;x86_64
     steps:
@@ -167,8 +171,7 @@ jobs:
       - name: Update it and try things
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          scripts/stand-in/build.sh stand-in.apk
-          scripts/phone-test.sh "$(ls old/phone-env-[0-9]*.apk | head -1)" "$(ls out/phone-env-[0-9]*.apk | head -1)" shots stand-in.apk
+          scripts/${{ matrix.test }}.sh "$(ls old/phone-env-[0-9]*.apk | head -1)" "$(ls out/phone-env-[0-9]*.apk | head -1)" shots
       # Small copies in the log too, for reading them where artifacts can't be downloaded.
       - name: Screenshots in the log
         if: always()
@@ -181,7 +184,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: phone-shots
+          name: shots-${{ matrix.test }}
           path: |
             shots/
             emulator.log

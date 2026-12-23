@@ -2,9 +2,9 @@
 # Installs the last release on an emulator, sets it up the way it is on the phone, updates to this
 # build and tries the parts a unit test can't reach: the update itself, the laptop permission, the
 # strip, the Settings app, and Wind-down turning the screen gray at 11 PM and back at 6 AM.
-# Usage: phone-test.sh old.apk new.apk out-folder stand-in.apk
+# Usage: phone-test.sh old.apk new.apk out-folder
 set -u
-OLD=$1; NEW=$2; OUT=$3; STANDIN=$4; P=dev.landen.env
+OLD=$1; NEW=$2; OUT=$3; P=dev.landen.env
 mkdir -p "$OUT"
 fails=0
 say() { echo "$*" | tee -a "$OUT/result.txt"; }
@@ -21,19 +21,6 @@ shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 gray() { S settings get secure accessibility_display_daltonizer_enabled; }
 home() { S input keyevent KEYCODE_HOME > /dev/null; sleep 3; }
 texts() { S uiautomator dump /sdcard/ui.xml > /dev/null; S cat /sdcard/ui.xml; }
-# Where something with this text (or label) is on the screen; empty when it isn't there.
-at() { texts | python3 -c '
-import re, sys
-want, x = sys.argv[1], sys.stdin.read()
-for n in re.findall(r"<node [^>]*>", x):
-    if re.search(r" (?:text|content-desc)=\"" + re.escape(want) + r"[^\"]*\"", n):
-        a, b, c, d = map(int, re.search(r"bounds=\"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", n).groups())
-        print((a + c) // 2, (b + d) // 2); break
-' "$1"; }
-tap() { # text
-  local xy; xy=$(at "$1"); if [ -n "$xy" ]; then S input tap $xy; sleep 2; else say "FAIL  nothing called '$1' to tap"; fails=$((fails + 1)); fi
-}
-log_has() { adb logcat -d -s StandIn | tr -d '\r' | grep -qF "$1" && echo yes || echo no; }
 until_is() { # seconds, expected, command...
   local n=$1 want=$2 got=""; shift 2
   for _ in $(seq "$n"); do got=$("$@"); [ "$got" = "$want" ] && break; sleep 1; done; echo "$got"
@@ -149,77 +136,6 @@ has "it has its own place in Recents" "$P.settings" "$(S dumpsys activity recent
 S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE PhoneLook > /dev/null; sleep 2
 has "it knows the command has been run" "Your laptop" "$(texts)"
 
-say "--- Plans, notes, and what opens up on Home"
-S pm grant $P android.permission.READ_CALENDAR
-S logcat -c
-home; sleep 3; shot 42-home
-S input swipe $((W * 25 / 100)) $((H / 2)) $((W * 85 / 100)) $((H / 2)) 250; sleep 4
-shot 43-plans-todo
-plans=$(texts)
-has "Plans is left of Home, on To-do" "Add a to-do" "$plans"
-has "with a switch to the calendar" 'text="Calendar"' "$plans"
-tap Calendar; shot 44-plans-calendar
-has "the switch shows the calendar" "from Google Calendar" "$(texts)"
-S input keyevent KEYCODE_BACK; sleep 3
-has "Back goes Home from there" "Search apps" "$(texts)"
-to_notes() { home; sleep 2; S input swipe $((W * 25 / 100)) $((H * 75 / 100)) $((W * 85 / 100)) $((H * 30 / 100)) 250; sleep 4; }
-to_notes
-notes=$(texts)
-has "Notes says Keep isn't here" "Google Keep isn" "$notes"
-has "and still has the old page" 'text="milk"' "$notes"
-tap "Write a note"; S input text "gate%s4417"; sleep 1; tap Add
-S input keyevent KEYCODE_BACK; sleep 2; shot 45-notes-without-keep
-has "a note waits without Keep" "Not in Keep yet" "$(texts)"
-adb install -r "$STANDIN" > /dev/null 2>&1 || say "FAIL  the stand-in didn't install"
-to_notes
-tap "Send to Keep"; shot 46-share
-check "sending hands it to Keep" yes "$(log_has "note: gate 4417")"
-to_notes
-has "and it's no longer waiting" "Opened in Keep lately" "$(texts)"
-tap "Send to Keep"
-check "the old page can go too" yes "$(log_has "note: milk")"
-to_notes
-has "and stays until you delete it" 'text="milk"' "$(texts)"
-tap "Add a note to Keep"; S input text "robot%sparts"; sleep 1; tap Add
-check "a new note opens Keep with the words in" yes "$(log_has "note: robot parts")"
-to_notes
-tap "Show my Keep notes"; shot 47-pick-widget; tap "Note list"; sleep 2; shot 48-allow
-case "$(at Create)" in "") ;; *) tap Create ;; esac
-sleep 3; shot 49-keep-widget
-has "Keep's widget shows in the room" "Stand-in note list" "$(texts)"
-S am force-stop $P; to_notes
-has "and is still there after a restart" "Stand-in note list" "$(texts)"
-
-home; sleep 2
-S am start -n com.google.android.keep/standin.Player > /dev/null; sleep 3; home; sleep 3
-shot 54-home-music
-S input tap $(at Pause); sleep 3
-has "what's playing shows on Home" "Paper Lanterns" "$(texts)"
-tap Expand; shot 55-music-open
-music=$(texts)
-has "it opens up" "Collapse" "$music"
-has "with what's next" "Slow Morning" "$music"
-has "and the player's own button" 'content-desc="Like"' "$music"
-tap Like; check "which works" yes "$(log_has "player: pressed like")"
-tap "Prairie Lights"; check "a song in the list can be picked" yes "$(log_has "player: jump 3")"
-S input keyevent KEYCODE_BACK; sleep 2
-has "Back folds it up again" "Expand" "$(texts)"
-S am start -n com.google.android.keep/standin.Player --ez queue false > /dev/null; sleep 3; home; sleep 3
-S input tap $(at Pause); sleep 3
-tap Expand; shot 56-music-no-queue
-case "$(texts)" in *"UP NEXT"*) say "FAIL  an empty list of what's next shows"; fails=$((fails + 1)) ;; *) say "ok    without a queue that part is left out" ;; esac
-home; sleep 2
-has "Home folds it up too" "Expand" "$(texts)"
-wx=$(texts | grep -oE 'text="-?[0-9]+°"' | head -1 | sed 's/text="//; s/"//')
-if [ -n "$wx" ]; then
-  tap "$wx"; sleep 2; shot 57-weather-open
-  has "the weather opens from next to the clock" "Updated" "$(texts)"
-  tap Collapse
-  has "and folds up" "Expand" "$(texts)"
-else say "FAIL  no weather next to the clock"; fails=$((fails + 1)); fi
-S am force-stop com.google.android.keep
-
-alive
 say "--- the Apps room"
 home; sleep 3
 S input swipe $((W * 8 / 10)) $((H * 8 / 10)) $((W * 2 / 10)) $((H * 3 / 10)) 250; sleep 5

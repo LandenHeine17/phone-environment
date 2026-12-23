@@ -83,6 +83,10 @@ class NotificationExtractor(private val pm: PackageManager) {
             isOngoing = sbn.isOngoing,
             hasFullScreenIntent = n.fullScreenIntent != null,
             hasContentIntent = n.contentIntent != null,
+            hasProgress = runCatching {
+                (extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0) ?: 0) > 0 && extras?.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE) != true
+            }.getOrDefault(false),
+            isMedia = runCatching { extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true }.getOrDefault(false),
         )
     }
 }

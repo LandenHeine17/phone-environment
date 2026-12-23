@@ -31,12 +31,13 @@ import dev.landen.env.core.ui.EnvPanel
 import dev.landen.env.core.ui.Notice
 import dev.landen.env.core.ui.SectionLabel
 import dev.landen.env.core.ui.Tone
+import dev.landen.env.core.ui.WhileVisible
 import dev.landen.env.core.ui.rememberHaptics
 import dev.landen.env.data.FeedMessageEntity
 import dev.landen.env.gmail.GmailState
 import dev.landen.env.notifications.CodeStore
 import dev.landen.env.notifications.model.LearnAction
-import dev.landen.env.notifications.model.LearnScope
+import dev.landen.env.notifications.model.LearnChoice
 import dev.landen.env.notifications.model.Section
 
 /** Everything you can do from the Feed. Plain lambdas so the Feed can be drawn without a ViewModel. */
@@ -63,7 +64,17 @@ class FeedActions(
     val onOpenCode: (CodeStore.ActiveCode) -> Unit = {},
     val onOpenGmail: () -> Unit = {},
     val onFixGmail: () -> Unit = {},
-    val onLearn: (FeedRow, LearnAction, LearnScope, List<String>) -> Unit = { _, _, _, _ -> },
+    val onLearn: (FeedRow, LearnAction, LearnChoice) -> Unit = { _, _, _ -> },
+    // --- The Running row ---
+    val onOpenRunning: (RunningRow) -> Unit = {},
+    val onRunningAction: (RunningRow, Int) -> Unit = { _, _ -> },
+    val onSetPanelHidden: (RunningRow, Boolean) -> Unit = { _, _ -> },
+    val onHideRunning: (RunningRow) -> Unit = {},
+    val onNotPersistent: (RunningRow) -> Unit = {},
+    val onOpenMusic: () -> Unit = {},
+    val onPlayPause: () -> Unit = {},
+    val onNextSong: () -> Unit = {},
+    val onPreviousSong: () -> Unit = {},
     val onUndoLearn: () -> Unit = {},
     val onDismissUndo: () -> Unit = {},
     val onForgetRule: (String) -> Unit = {},
@@ -76,7 +87,8 @@ class FeedActions(
 /**
  * The Feed (swipe down on Home, or pull the edge handle over any app). Tap a card to open it:
  * the conversation, the app's buttons and a reply bar. Swipe a card sideways to dismiss it.
- * Long-press to teach it ("don't show ones like this", always quiet, always important), move it or keep an app quiet.
+ * Hold it for what to do with ones like it (hide, persistent, quiet, important). Things that are still running have
+ * their own row at the top ([RunningSection]).
  *
  * [onAfterOpen] runs after something opens an app (used by the edge handle's Feed to close itself).
  */
@@ -95,6 +107,7 @@ fun FeedScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.refreshAccess() }
+    WhileVisible { viewModel.watchRunning() }
     val actions = remember(viewModel, onClose, onOpenDismissed, onOpenAccessSettings, onOpenGmail, onFixGmail, onAfterOpen, onOpenLearned) {
         FeedActions(
             onClose = onClose,
@@ -119,7 +132,16 @@ fun FeedScreen(
             onOpenCode = { viewModel.openCode(it); onAfterOpen() },
             onOpenGmail = { onOpenGmail(); onAfterOpen() },
             onFixGmail = onFixGmail,
-            onLearn = { row, action, scope, words -> viewModel.learn(row, action, scope, words) },
+            onLearn = viewModel::learn,
+            onOpenRunning = { viewModel.openRunning(it); onAfterOpen() },
+            onRunningAction = viewModel::runRunning,
+            onSetPanelHidden = { row, hide -> viewModel.setPanelHidden(row.note.packageName, hide) },
+            onHideRunning = viewModel::hideRunning,
+            onNotPersistent = viewModel::notPersistent,
+            onOpenMusic = { viewModel.openMusic(); onAfterOpen() },
+            onPlayPause = viewModel::playPause,
+            onNextSong = viewModel::nextSong,
+            onPreviousSong = viewModel::previousSong,
             onUndoLearn = viewModel::undoLearn,
             onDismissUndo = viewModel::dismissUndo,
             onForgetRule = viewModel::forgetRule,
@@ -134,6 +156,7 @@ fun FeedScreen(
 @Composable
 fun FeedContent(state: FeedUiState, messages: List<FeedMessageEntity>, gmail: GmailState?, actions: FeedActions) {
     var menuFor by remember { mutableStateOf<FeedRow?>(null) }
+    var runningMenuFor by remember { mutableStateOf<String?>(null) }
     var overflow by remember { mutableStateOf(false) }
     val haptics = rememberHaptics()
     val unread = state.sections.filter { it.section != Section.Noise }.sumOf { it.unread }
@@ -199,6 +222,11 @@ fun FeedContent(state: FeedUiState, messages: List<FeedMessageEntity>, gmail: Gm
             items(state.codes, key = { "code-${it.id}" }) { code ->
                 CodeCard(code, onCopy = { haptics.confirm(); actions.onCopyCode(code) }, onOpen = { actions.onOpenCode(code) })
             }
+            if (state.running.isNotEmpty() || state.music != null) {
+                item("running") {
+                    RunningSection(state.running, state.music, actions, onMenu = { haptics.longPress(); runningMenuFor = it.note.key })
+                }
+            }
             if (gmail != null && gmail.on) {
                 item("gmail") { GmailCard(gmail, actions.onOpenGmail, actions.onFixGmail) }
             }
@@ -251,12 +279,25 @@ fun FeedContent(state: FeedUiState, messages: List<FeedMessageEntity>, gmail: Gm
         )
     }
 
+    // Looked up each time, so the switch shows what it's set to (and the menu goes when the thing stops).
+    state.running.firstOrNull { it.note.key == runningMenuFor }?.let { row ->
+        RunningSheet(
+            row = row,
+            onClose = { runningMenuFor = null },
+            onOpen = { runningMenuFor = null; actions.onOpenRunning(row) },
+            onAction = { i -> actions.onRunningAction(row, i); runningMenuFor = null },
+            onSetHidden = { hide -> haptics.tick(); actions.onSetPanelHidden(row, hide) },
+            onHideHere = { haptics.confirm(); actions.onHideRunning(row); runningMenuFor = null },
+            onNotPersistent = { haptics.confirm(); actions.onNotPersistent(row); runningMenuFor = null },
+        )
+    }
+
     menuFor?.let { row ->
         LearnSheet(
             row = row,
             learned = state.learned,
             onClose = { menuFor = null },
-            onLearn = { action, scope, words -> haptics.confirm(); actions.onLearn(row, action, scope, words); menuFor = null },
+            onLearn = { action, choice -> haptics.confirm(); actions.onLearn(row, action, choice); menuFor = null },
             onForget = { id -> actions.onForgetRule(id); menuFor = null },
             onOpenLearned = { menuFor = null; actions.onOpenLearned() },
             onMove = { section, wholeApp -> actions.onMove(row, section, wholeApp); menuFor = null },

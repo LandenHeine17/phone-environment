@@ -81,7 +81,7 @@ fun LearnedScreen(container: AppContainer, onBack: () -> Unit) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
                 item("intro") {
                     Text(
-                        "Hold any card in the Feed to teach it. Each pick shows up here. Calls, alarms, sign-in codes and Lock Party are never affected.",
+                        "Hold anything in the Feed to teach it. Each pick shows up here. Calls, alarms, sign-in codes and Lock Party are never affected.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp),
@@ -92,7 +92,7 @@ fun LearnedScreen(container: AppContainer, onBack: () -> Unit) {
                         EmptyState(
                             icon = EnvIcons.Inbox,
                             title = "Nothing learned yet",
-                            body = "Long-press a notification in the Feed and pick \u201CDon't show ones like this\u201D, \u201CAlways quiet\u201D or \u201CAlways important\u201D.",
+                            body = "Hold a notification in the Feed and pick Hide, Persistent, Quiet or Important.",
                         )
                     }
                 }
@@ -154,6 +154,9 @@ private fun RuleCard(r: LearnedRule, hit: LearnedStats.Hit?, onChange: () -> Uni
                 Text(r.action.title(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = r.action.tint())
                 Text(LearnedRules.describeTarget(r), style = MaterialTheme.typography.bodyLarge, color = scheme.onSurface)
                 val caught = when {
+                    // Things that are still running post all the time, so a count would say nothing.
+                    r.action == LearnAction.Persistent || r.scope == LearnScope.Ongoing -> "On whenever it's running"
+                    r.catchesMessages -> "Every message has these words, so this hides real messages too. Forget it if you miss some."
                     hit == null || hit.count == 0 -> "Hasn't caught anything new yet"
                     hit.count == 1 -> "Caught 1 · ${shortTime(hit.lastAt)}"
                     else -> "Caught ${hit.count} · last ${shortTime(hit.lastAt)}"
@@ -183,7 +186,8 @@ private fun EditRuleSheet(rule: LearnedRule, onClose: () -> Unit, onSave: (Learn
             Spacer(Modifier.height(16.dp))
             Text("What to do", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LearnAction.entries.forEach { a -> FilterChip(selected = action == a, onClick = { action = a }, label = { Text(a.title()) }) }
+                val fits = if (rule.notMessages || rule.scope == LearnScope.Status || rule.scope == LearnScope.Ongoing) listOf(LearnAction.Hide, LearnAction.Persistent) else LearnAction.entries
+                fits.forEach { a -> FilterChip(selected = action == a, onClick = { action = a }, label = { Text(a.title()) }) }
             }
             Text(action.detail(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(16.dp))
@@ -202,7 +206,7 @@ private fun EditRuleSheet(rule: LearnedRule, onClose: () -> Unit, onSave: (Learn
             }
             Spacer(Modifier.height(16.dp))
             Text(
-                if (ok) LearnedRules.describeTarget(rule.appLabel, scope, rule.sender, kept) + " " + LearnedRules.describeAction(action) + "."
+                if (ok) LearnedRules.describeTarget(rule.appLabel, scope, rule.sender, kept, rule.notMessages) + " " + LearnedRules.describeAction(action) + "."
                 else "Keep at least one word, or pick another option.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,

@@ -83,12 +83,14 @@ class FeedOverlayActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         container.edgeHandle.screenVisible("overlay", true)
+        runCatching { container.music.start("overlay") }
         feedViewModel.refreshAccess()
     }
 
     override fun onStop() {
         super.onStop()
         container.edgeHandle.screenVisible("overlay", false)
+        runCatching { container.music.stop("overlay") }
         // One-shot: leaving it (Home, another app) closes it.
         if (!isChangingConfigurations) finish()
     }

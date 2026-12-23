@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * What's playing, from the system's media sessions. Works because the app has notification
- * access (getActiveSessions needs the listener's component). Only runs while Home is on screen.
+ * access (getActiveSessions needs the listener's component). Only runs while Home or the Feed is on screen.
  */
 class MusicController(
     private val context: Context,
@@ -40,7 +40,7 @@ class MusicController(
     private val msm = context.getSystemService(MediaSessionManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private var controller: MediaController? = null
-    private var started = false
+    private val watching = HashSet<String>()
     /** When playback last stopped being "playing"; paused strips hide after 15 minutes. */
     private var pausedSince = 0L
 
@@ -56,17 +56,16 @@ class MusicController(
         }
     }
 
-    fun start() {
-        if (started) return
-        started = true
+    /** [who]: the screen that shows it, so one closing doesn't stop it for the other. */
+    fun start(who: String = "home") {
+        if (!watching.add(who) || watching.size > 1) return
         runCatching { msm?.addOnActiveSessionsChangedListener(sessionsListener, listenerComponent, handler) }
             .onFailure { Log.i(TAG, "no media access yet (${it.javaClass.simpleName})") }
         refreshSessions()
     }
 
-    fun stop() {
-        if (!started) return
-        started = false
+    fun stop(who: String = "home") {
+        if (!watching.remove(who) || watching.isNotEmpty()) return
         runCatching { msm?.removeOnActiveSessionsChangedListener(sessionsListener) }
         controller?.unregisterCallback(callback)
         controller = null

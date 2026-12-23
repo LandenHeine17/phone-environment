@@ -30,6 +30,10 @@ data class Captured(
     val isOngoing: Boolean = false,
     val hasFullScreenIntent: Boolean = false,
     val hasContentIntent: Boolean = false,
+    /** A progress bar that's actually counting (not the endless kind). */
+    val hasProgress: Boolean = false,
+    /** A music or video player's notification. */
+    val isMedia: Boolean = false,
 ) {
     val label: String get() = appLabel?.takeIf { it.isNotBlank() } ?: packageName.substringAfterLast('.')
 

@@ -57,6 +57,8 @@ object CapturedJson {
         put("isOngoing", c.isOngoing)
         put("hasFullScreenIntent", c.hasFullScreenIntent)
         put("hasContentIntent", c.hasContentIntent)
+        if (c.hasProgress) put("hasProgress", true)
+        if (c.isMedia) put("isMedia", true)
     }
 
     fun decode(json: String, fallbackTime: Long = 0L): Captured = decode(JSONObject(json), fallbackTime)
@@ -105,6 +107,8 @@ object CapturedJson {
             isOngoing = o.optBoolean("isOngoing", false),
             hasFullScreenIntent = o.optBoolean("hasFullScreenIntent", false),
             hasContentIntent = o.optBoolean("hasContentIntent", false),
+            hasProgress = o.optBoolean("hasProgress", false),
+            isMedia = o.optBoolean("isMedia", false),
         )
     }
 

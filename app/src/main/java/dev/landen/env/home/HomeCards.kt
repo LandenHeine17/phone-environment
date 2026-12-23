@@ -188,7 +188,7 @@ private fun TodayCard(lines: List<CalendarDays.Line>, onOpen: (CalendarEvent?) -
             if (lines.isEmpty()) Text("Nothing on your calendar.", color = Color.White, fontSize = 17.sp, modifier = Modifier.padding(top = 4.dp))
             lines.take(TODAY_LINES).forEach { l ->
                 Row(Modifier.fillMaxWidth().clickable { onOpen(l.event) }.padding(vertical = 5.dp)) {
-                    Text(l.time, color = Color.White.copy(alpha = 0.7f), fontSize = 15.sp, maxLines = 1, modifier = Modifier.width(96.dp))
+                    Text(l.time, color = Color.White.copy(alpha = 0.7f), fontSize = 15.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(120.dp))
                     Text(l.title, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 }
             }

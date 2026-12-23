@@ -83,7 +83,11 @@ round() { # old or new
 }
 faces() { # old or new
   for one in left turned group lost; do
-    album "$one" 15; home; sleep 6; shot "$1-face-$one"
+    album "$one" 15; home; sleep 6
+    # The first look at a photo takes a while here: the emulator translates the face finder's ARM code.
+    [ "$1" = new ] && for _ in $(seq 30); do S cat $D/shared_prefs/photo_faces.xml | grep -q album-0 && break; sleep 1; done
+    [ "$1" = new ] && say "found in $one after $SECONDS s: $(S cat $D/shared_prefs/photo_faces.xml | grep -o '>[0-9]*,[^<]*' | tail -3 | tr '\n' ' ')"
+    sleep 3; shot "$1-face-$one"
   done
 }
 faces old
@@ -98,7 +102,7 @@ cmp -s "$OUT/new-visit-1.png" "$OUT/new-visit-2.png" && fail "the album doesn't 
 alive
 say "--- problems"
 adb logcat -d -b crash > "$OUT/crash.txt"
-adb logcat -d | grep -iE "$P|AndroidRuntime|Env[A-Z]" | tail -400 > "$OUT/log.txt"
+adb logcat -d | grep -iE "$P|AndroidRuntime|Env[A-Z]|mlkit|TransportRuntime" | tail -400 > "$OUT/log.txt"
 case "$(cat "$OUT/crash.txt")" in *"$P"*) fail "something crashed (crash.txt)" ;; *) say "ok    nothing crashed" ;; esac
 say "$fails failed"
 exit $((fails > 0))

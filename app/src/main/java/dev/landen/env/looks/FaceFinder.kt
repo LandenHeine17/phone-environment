@@ -2,6 +2,7 @@ package dev.landen.env.looks
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.Process
 import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.common.MlKit
@@ -9,6 +10,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
@@ -30,6 +32,11 @@ interface FaceFinder {
  */
 class MlKitFaceFinder(private val context: Context) : FaceFinder {
     private var detector: FaceDetector? = null
+
+    /** Behind whatever you're doing: an album of 60 takes a while the first time, and swipes shouldn't feel it. */
+    private val quiet = Executors.newSingleThreadExecutor { r ->
+        Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "face finder").apply { isDaemon = true }
+    }
 
     @Synchronized
     override fun find(picture: Bitmap): List<FoundFace>? = try {
@@ -54,6 +61,7 @@ class MlKitFaceFinder(private val context: Context) : FaceFinder {
             FaceDetectorOptions.Builder()
                 .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
                 .setMinFaceSize(0.05f)
+                .setExecutor(quiet)
                 .build(),
         )
     }

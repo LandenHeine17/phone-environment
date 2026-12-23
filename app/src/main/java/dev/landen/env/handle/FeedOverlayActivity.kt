@@ -7,29 +7,14 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.landen.env.EnvApp
 import dev.landen.env.MainActivity
@@ -39,18 +24,25 @@ import dev.landen.env.feed.FeedScreen
 import dev.landen.env.feed.FeedViewModel
 import dev.landen.env.gmail.GmailClient
 import dev.landen.env.home.LocalIconCache
+import dev.landen.env.settings.SettingsActivity
+import dev.landen.env.settings.SettingsPage
 
 /**
- * The Feed on top of whatever app you're in, opened by pulling the edge handle. Tap outside it
- * or press Back to close. Opening something from here goes through the same path as Home, so
+ * The Feed on top of whatever app you're in, pulled down by the strip under the status bar (or
+ * opened by the Feed tile). Tap outside it or press Back to close. Opening something from here goes through the same path as Home, so
  * Lock Party still sees it, and then this closes.
  */
 class FeedOverlayActivity : ComponentActivity() {
     private val container get() = (application as EnvApp).container
     private val feedViewModel: FeedViewModel by viewModels { FeedViewModel.factory(container, applicationContext) }
 
+    /** The strip is still being dragged, so the Feed follows it down. */
+    private var following by mutableStateOf(false)
+    private var opening by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        following = savedInstanceState == null && intent.getBooleanExtra(EXTRA_FOLLOW, false)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -59,47 +51,33 @@ class FeedOverlayActivity : ComponentActivity() {
             val settings by container.settings.state.collectAsStateWithLifecycle()
             val active by container.modes.active.collectAsStateWithLifecycle()
             val gmail by container.gmail.state.collectAsStateWithLifecycle()
-            var shown by remember { mutableStateOf(false) }
-            LaunchedEffect(Unit) {
-                shown = true
-                container.gmail.refresh()
-            }
+            LaunchedEffect(Unit) { container.gmail.refresh() }
             EnvTheme(accent = if (settings.modeTint) Color(active.mode.accent) else null) {
                 CompositionLocalProvider(LocalIconCache provides container.icons, LocalHapticsOn provides settings.haptics) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.45f))
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { finish() },
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        AnimatedVisibility(
-                            visible = shown,
-                            enter = slideInVertically(tween(260)) { -it } + fadeIn(tween(200)),
-                        ) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .fillMaxHeight(0.88f)
-                                    .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
-                                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
-                            ) {
-                                FeedScreen(
-                                    viewModel = feedViewModel,
-                                    onClose = { finish() },
-                                    onOpenDismissed = { openMain(MainActivity.SCREEN_DISMISSED) },
-                                    onOpenAccessSettings = { openMain(MainActivity.SCREEN_SETUP) },
-                                    gmail = gmail,
-                                    onOpenGmail = { container.launchPackage(GmailClient.GMAIL_PACKAGE) },
-                                    onFixGmail = { openMain(MainActivity.SCREEN_SETUP) },
-                                    onAfterOpen = { finish() },
-                                )
-                            }
+                    key(opening) {
+                        PullPane(container.edgeHandle.pull.state, following = following, onClosed = { finish() }) {
+                            FeedScreen(
+                                viewModel = feedViewModel,
+                                onClose = { finish() },
+                                onOpenDismissed = { openMain(MainActivity.SCREEN_DISMISSED) },
+                                onOpenLearned = { openMain(MainActivity.SCREEN_LEARNED) },
+                                onOpenAccessSettings = { openSettings(SettingsPage.Setup) },
+                                gmail = gmail,
+                                onOpenGmail = { container.launchPackage(GmailClient.GMAIL_PACKAGE) },
+                                onFixGmail = { openSettings(SettingsPage.Gmail) },
+                                onAfterOpen = { finish() },
+                            )
                         }
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        following = intent.getBooleanExtra(EXTRA_FOLLOW, false)
+        opening++
     }
 
     override fun onStart() {
@@ -115,6 +93,11 @@ class FeedOverlayActivity : ComponentActivity() {
         if (!isChangingConfigurations) finish()
     }
 
+    private fun openSettings(page: SettingsPage) {
+        SettingsActivity.open(this, page)
+        finish()
+    }
+
     private fun openMain(screen: String) {
         runCatching {
             startActivity(
@@ -124,5 +107,9 @@ class FeedOverlayActivity : ComponentActivity() {
             )
         }
         finish()
+    }
+
+    companion object {
+        const val EXTRA_FOLLOW = "follow"
     }
 }

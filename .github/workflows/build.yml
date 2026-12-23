@@ -130,7 +130,7 @@ jobs:
     if: ${{ !cancelled() && github.ref != 'refs/heads/main' && (inputs.reuse || needs.build.result == 'success') }}
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       IMAGE: system-images;android-35;google_apis;x86_64
     steps:
@@ -167,7 +167,8 @@ jobs:
       - name: Update it and try things
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          scripts/phone-test.sh "$(ls old/phone-env-[0-9]*.apk | head -1)" "$(ls out/phone-env-[0-9]*.apk | head -1)" shots
+          scripts/stand-in/build.sh stand-in.apk
+          scripts/phone-test.sh "$(ls old/phone-env-[0-9]*.apk | head -1)" "$(ls out/phone-env-[0-9]*.apk | head -1)" shots stand-in.apk
       # Small copies in the log too, for reading them where artifacts can't be downloaded.
       - name: Screenshots in the log
         if: always()

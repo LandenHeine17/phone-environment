@@ -47,7 +47,7 @@ class VoiceInputTest {
     }
 
     private fun words(vararg s: String) = Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(*s)) }
-    private fun wait() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+    private fun letTimePass() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
     private fun input(ears: Ears, heard: Heard) = VoiceInput(ApplicationProvider.getApplicationContext(), VoiceInput.Kind.Command, heard, ears)
 
     @Test fun droppingOutMidSentenceListensAgain() {
@@ -57,7 +57,7 @@ class VoiceInputTest {
         input.start()
         ears.listener.onPartialResults(words("add a timer"))
         ears.listener.onError(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
-        wait()
+        letTimePass()
         assertEquals(1, heard.startedOver)
         assertEquals(null, heard.problem)
         assertEquals(2, ears.opened.size)
@@ -74,7 +74,7 @@ class VoiceInputTest {
         repeat(SpeechRetry.MAX + 1) {
             assertEquals(null, heard.problem)
             ears.listener.onError(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
-            wait()
+            letTimePass()
         }
         assertEquals(SpeechProblem.Dropped, heard.problem)
         assertFalse(SpeechProblem.Dropped.message.contains("11"))
@@ -107,7 +107,7 @@ class VoiceInputTest {
         val input = input(ears, heard)
         input.start()
         ears.listener.onError(SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)
-        wait()
+        letTimePass()
         input.start()
         assertEquals(listOf(true, false, false), ears.opened)
     }
@@ -119,7 +119,7 @@ class VoiceInputTest {
         input.start()
         ears.listener.onError(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
         input.cancel()
-        wait()
+        letTimePass()
         assertEquals(1, ears.opened.size)
         assertFalse(input.listening)
     }

@@ -98,4 +98,29 @@ class ModeEngineTest {
         assertEquals(list, HomeCard.parseList(HomeCard.encode(list)))
         assertEquals(listOf(HomeCard.Todo), HomeCard.parseList("todo, nonsense ,TODO"))
     }
+
+    @Test fun inTheBackgroundWifiAndPlaceKeepTheirLastAnswer() {
+        // Android hides the Wi-Fi name from an app you're not looking at, so "no Wi-Fi" isn't an answer.
+        val rules = listOf(
+            Rule(10, build.id, RuleType.Wifi, text = "Workshop"),
+            Rule(11, wind.id, RuleType.Time, startMinute = 23 * 60, endMinute = 6 * 60),
+        )
+        val ctx = ModeContext(now("2026-12-16T23:30"))
+        assertEquals("Build", ModeEngine.pick(modes, rules, ctx, carried = setOf(10L))!!.mode.name)
+        assertEquals("Wind-down", ModeEngine.pick(modes, rules, ctx, carried = emptySet())!!.mode.name)
+        assertEquals("on screen everything is checked again", "Wind-down", ModeEngine.pick(modes, rules, ctx)!!.mode.name)
+    }
+
+    @Test fun theNextTimeAModeStartsOrEnds() {
+        val rules = listOf(
+            Rule(1, wind.id, RuleType.Time, startMinute = 23 * 60, endMinute = 6 * 60),
+            Rule(2, build.id, RuleType.Time, startMinute = 9 * 60, endMinute = 9 * 60), // all day, never changes
+            Rule(3, classMode.id, RuleType.Calendar, text = "CSCE"),
+        )
+        assertEquals(now("2026-12-16T23:00"), ModeEngine.nextTimeChange(rules, now("2026-12-16T22:59")))
+        assertEquals("not the same minute again", now("2026-12-17T06:00"), ModeEngine.nextTimeChange(rules, now("2026-12-16T23:00")))
+        assertEquals(now("2026-12-16T06:00"), ModeEngine.nextTimeChange(rules, now("2026-12-16T01:00")))
+        assertEquals(null, ModeEngine.nextTimeChange(rules.drop(1), now("2026-12-16T01:00")))
+        assertEquals("no alarm for a rule that's off", null, ModeEngine.nextTimeChange(rules.map { it.copy(enabled = false) }, now("2026-12-16T01:00")))
+    }
 }

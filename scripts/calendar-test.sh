@@ -41,6 +41,7 @@ S settings put global window_animation_scale 1.0 > /dev/null
 S settings put system screen_off_timeout 1800000 > /dev/null
 S svc power stayon true > /dev/null
 S settings put global auto_time 0 > /dev/null
+S cmd alarm set-timezone America/Chicago > /dev/null # tells every app, which setprop alone doesn't
 S setprop persist.sys.timezone America/Chicago
 S date 121512002026.00 > /dev/null   # Tuesday noon
 
@@ -74,6 +75,7 @@ event 72 "Bot night" "2026-12-18 18:00" "2026-12-18 21:00"
 event 72 "Lunch" "2026-12-22 12:00" "2026-12-22 13:00"
 allday 71 "Finals week" 2026-12-14 2026-12-19
 S "content insert --uri '$C/events?$SYNC' --bind calendar_id:i:71 --bind title:s:'Lecture' --bind dtstart:l:$(ms "2026-12-02 09:00") --bind duration:s:P3000S --bind rrule:s:'FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=30' --bind eventTimezone:s:America/Chicago"
+say "the phone's time: $(S date)"
 say "events saved: $(S "content query --uri $C/events --projection title" | grep -c Row)"
 
 read -r W H < <(S wm size | tail -1 | sed 's/.*: //; s/x/ /')

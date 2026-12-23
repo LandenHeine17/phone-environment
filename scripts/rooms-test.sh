@@ -71,6 +71,7 @@ S am force-stop $P; home; sleep 4
 say "--- Plans, notes, and what opens up on Home"
 "$(dirname "$0")/stand-in/build.sh" "$STANDIN" || { say "FAIL  the stand-in did not build"; exit 1; }
 S pm grant $P android.permission.READ_CALENDAR
+read -r W H < <(S wm size | tail -1 | sed 's/.*: //; s/x/ /')
 S logcat -c
 home; sleep 3; shot 42-home
 S input swipe $((W * 25 / 100)) $((H / 2)) $((W * 85 / 100)) $((H / 2)) 250; sleep 4

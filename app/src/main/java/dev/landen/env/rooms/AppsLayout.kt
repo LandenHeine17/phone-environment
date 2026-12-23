@@ -25,16 +25,16 @@ object AppsLayout {
 
     enum class Kind(val title: String) {
         Chat("Chat"),
-        School("School & work"),
-        Photos("Photos & video"),
+        School("School"),
+        Photos("Photos"),
         Music("Music"),
         Google("Google"),
         Games("Games"),
         Money("Money"),
-        Shopping("Shopping & food"),
-        Travel("Maps & travel"),
-        Reading("News & reading"),
-        Health("Health & sports"),
+        Shopping("Shopping"),
+        Travel("Travel"),
+        Reading("Reading"),
+        Health("Health"),
         Samsung("Samsung"),
         Tools("Tools"),
     }

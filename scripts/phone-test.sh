@@ -183,6 +183,8 @@ check "gray at 11 PM" "1" "$(until_is 90 1 gray)"
 check "with no color" "0" "$(S settings get secure accessibility_display_daltonizer)"
 S date 121605592026.55 > /dev/null; S am broadcast -a android.intent.action.TIME_SET > /dev/null
 check "back in color at 6 AM" "null" "$(until_is 90 null gray)"
+home; sleep 5; shot 60-morning
+has "Morning is on" "Morning" "$(texts)"
 
 say "--- problems"
 adb logcat -d -b crash > "$OUT/crash.txt"

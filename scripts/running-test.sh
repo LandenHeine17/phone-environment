@@ -25,6 +25,9 @@ running() { S dumpsys activity services "$1" | grep -c "isForeground=true"; }
 D=/data/data/$P
 db() { S "sqlite3 $D/databases/*.db \"$1\""; }
 card() { db "select isDismissed||'|'||section from feed_items where title='$1'"; }
+note() { db "select isDismissed||'|'||section from feed_items where threadKey='$SNAPS|b:status'"; }
+# Like a crash: Android starts the app again and reconnects it by itself.
+crash() { S kill -9 $(S pidof $P); sleep 3; home; }
 later() { S "date @$(($(S date +%s) + $1 * 60))" > /dev/null; S am broadcast -a android.intent.action.TIME_SET > /dev/null; }
 # The middle of the first thing on screen with this text.
 where() { ui | python3 -c "
@@ -82,6 +85,8 @@ pretend $MAPS "--es do directions --es title '400 ft' --es text 'Turn right onto
 pretend $TUNES "--es do music --es title 'First song' --es text 'Pretend band'"
 sleep 2; shot 02-all-three
 u=$(ui)
+say "players: $(S dumpsys media_session | grep -E "Sessions Stack|active=|state=|metadata=|listeners?:" | head -12 | tr '\n' ';')"
+say "log: $(S logcat -d -s EnvMusic:V MediaSessionService:V | tail -8 | tr '\n' ';')"
 has "the next turn" "Turn right onto 27th St" "$u"
 has "the song" "First song" "$u"
 check "directions stay in the phone's bar" 1 "$(bar $MAPS)"
@@ -125,17 +130,17 @@ pretend $SNAPS "--es do stop"
 pretend $SNAPS "--es do post --es title 'Updating messages...'"
 pretend $SNAPS "--es do post --ei id 6 --es title Alex --es text 'sent you a chat'"
 sleep 2
-check "it's folded into Noise" "0|Noise" "$(card 'Updating messages...')"
+check "it's folded into Noise" "0|Noise" "$(note)"
 feed; tap Noise; shot 06-noise
 hold "Updating messages..."; shot 07-hold-note
 tap Hide; shot 08-hide-choices
 has "says what else it would catch" "Messages from people aren" "$(ui)"
 tap "Just *"; shot 09-undo
-check "it's gone" "1" "$(card 'Updating messages...' | cut -d'|' -f1)"
+check "it's gone" "1" "$(note | cut -d'|' -f1)"
 pretend $SNAPS "--es do post --es title 'Updating messages...'"
 pretend $SNAPS "--es do post --ei id 7 --es title Sam --es text 'sent you a chat'"
 sleep 2
-check "and stays gone" "1" "$(card 'Updating messages...' | cut -d'|' -f1)"
+check "and stays gone" "1" "$(note | cut -d'|' -f1)"
 check "Alex's chat is untouched" "0|People" "$(card Alex)"
 check "and new ones still arrive" "0|People" "$(card Sam)"
 feed; hold Alex; tap Hide; shot 10-hold-chat
@@ -164,11 +169,10 @@ has "and what it learned, in plain words" "status notes" "$(ui)"
 
 say "--- getting them back without Phone Env"
 home
-S am force-stop $P; sleep 1
 S "echo '<?xml version=\"1.0\" encoding=\"utf-8\"?><map><boolean name=\"on\" value=\"true\" /></map>' > $D/shared_prefs/safe_mode.xml; chown $owner:$owner $D/shared_prefs/safe_mode.xml; chmod 660 $D/shared_prefs/safe_mode.xml; restorecon $D/shared_prefs/safe_mode.xml"
-home
+crash
 check "safe mode brings the VPN back" 1 "$(until_is 25 1 bar $VPN)"
-S am force-stop $P; S rm $D/shared_prefs/safe_mode.xml; home
+S rm $D/shared_prefs/safe_mode.xml; crash
 check "out of safe mode it's hidden again" 0 "$(until_is 25 0 bar $VPN)"
 adb uninstall $P > /dev/null; sleep 2
 later 61

@@ -90,10 +90,11 @@ object Running {
 
     /** The same never-list as clearing cards from the panel, for the same reasons. */
     private fun stuck(c: Captured, hadCode: Boolean, lockParty: String?): String? = when {
-        hadCode -> "Sign-in codes always show"
-        c.category == Categories.ALARM || c.category == Categories.STOPWATCH -> "Alarms and timers always show"
-        c.hasFullScreenIntent -> "Alarms and timers always show"
-        else -> TakeoverPolicy.blockedReason(c.packageName, lockParty, "dev.landen.env")
+        hadCode -> "Sign-in codes always stay in Samsung's bar"
+        c.category == Categories.ALARM || c.category == Categories.STOPWATCH || c.hasFullScreenIntent -> "Alarms and timers always stay in Samsung's bar"
+        c.packageName == lockParty -> "Lock Party is never touched"
+        TakeoverPolicy.blockedReason(c.packageName, lockParty, "dev.landen.env") != null -> "Android's and Samsung's own always stay in Samsung's bar"
+        else -> null
     }
 
     /** Music and directions stay in Samsung's bar until you say so: hiding them takes them off the lock screen too. */

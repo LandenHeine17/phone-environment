@@ -187,7 +187,7 @@ internal fun RunningSheet(
                     "Hide from Samsung's bar",
                     checked = row.hidden,
                     onCheckedChange = onSetHidden,
-                    subtitle = n.stuck?.let { "$it in Samsung's bar" } ?: Running.hideCost(n.kind),
+                    subtitle = n.stuck ?: Running.hideCost(n.kind),
                     enabled = n.stuck == null,
                 )
             }

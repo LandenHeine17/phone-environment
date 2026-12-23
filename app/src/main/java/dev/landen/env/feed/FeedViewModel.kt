@@ -372,14 +372,14 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
         val targets = visible.filter { it.id != item.id && isTeachable(it, lockParty) && rule.matches(LearnChoices.subject(it.toLearnCard())) } + item
         val takesOver = action == LearnAction.Persistent && TakeoverPolicy.blockedReason(item.packageName, lockParty, context.packageName) == null &&
             Running.hideWhenMarked(c.live.forRow(item.lastKey, item.threadKey)?.prepared?.captured, item.packageName)
-        teach(rule, targets, takeFromPanel = item.packageName.takeIf { takesOver })
+        teach(rule, targets, takeFromPanel = item.packageName.takeIf { takesOver }, what = choice.title)
     }
 
     /** "Don't show it here" in the Running menu. */
     fun hideRunning(row: RunningRow) {
         val n = row.note
         val card = LearnCard(n.packageName, n.appLabel, "", n.title, n.text, null, isConversation = false, isGroup = false)
-        teach(LearnChoices.rule(card, LearnAction.Hide, LearnChoices.forRunning(n), System.currentTimeMillis(), newRuleId()), emptyList(), null)
+        teach(LearnChoices.rule(card, LearnAction.Hide, LearnChoices.forRunning(n), System.currentTimeMillis(), newRuleId()), emptyList(), null, "${n.appLabel} in Running")
     }
 
     /** "Not persistent" in the Running menu: its rule goes, and the card it was comes back. */
@@ -391,7 +391,7 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
 
     private fun newRuleId() = "r" + System.currentTimeMillis().toString(36) + (100..999).random()
 
-    private fun teach(rule: LearnedRule, targets: List<FeedItemEntity>, takeFromPanel: String?) {
+    private fun teach(rule: LearnedRule, targets: List<FeedItemEntity>, takeFromPanel: String?, what: String) {
         var replaced: LearnedRule? = null
         var taken: String? = null
         c.settings.update { s ->
@@ -410,8 +410,10 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
                 val dao = c.database().feed()
                 targets.forEach { t -> if (leaves) dao.dismiss(t.id, rule.createdAt) else if (section != null) dao.setSection(t.id, section.name) }
             }
-            val more = if (changes.size > 1) " ${changes.size} cards changed." else ""
-            val undo = LearnUndo(rule, replaced, LearnedRules.describe(rule) + more, changes, taken)
+            // "Hidden: everything from Alex (3 cards)"
+            val done = if (rule.action == LearnAction.Hide) "Hidden" else rule.action.title()
+            val more = if (changes.size > 1) " (${changes.size} cards)" else ""
+            val undo = LearnUndo(rule, replaced, "$done: ${what.replaceFirstChar { it.lowercase() }}$more", changes, taken)
             local.update { l -> l.copy(undo = undo, expandedId = l.expandedId?.takeUnless { id -> leaves && targets.any { it.id == id } }) }
             kotlinx.coroutines.delay(7_000)
             local.update { if (it.undo?.rule?.id == rule.id) it.copy(undo = null) else it }

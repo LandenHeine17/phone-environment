@@ -49,17 +49,15 @@ object Restore {
         }
         // Older backups have no looks in them, so a mode with the same name keeps the look it has now.
         val sameName = before.associateBy { it.name.trim().lowercase() }
-        val used = HashSet<Long>()
         b.modes.forEach { m ->
             val id = newIds[m.id] ?: return@forEach
             val old = sameName[m.name.trim().lowercase()]?.id
             val look = b.looks[m.id] ?: old?.let { looks.looks.value[it] }
-            runCatching {
-                if (old != null && used.add(old)) looks.movePictures(old, id)
-                look?.let { looks.set(id, looks.withoutMissingPicture(id, it)) }
-            }
+            runCatching { look?.let { looks.set(id, it) } }
         }
         before.forEach { m -> if (m.id !in newIds.values) runCatching { looks.forget(m.id, resolver) } }
+        // Photos stay on the phone, so a photo background from another phone falls back to the wallpaper.
+        b.background?.let { runCatching { looks.setBackground(looks.withoutMissingPicture(ModeLooksStore.BACKGROUND, it)) } }
         return added
     }
 

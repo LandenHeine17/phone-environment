@@ -18,21 +18,21 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * The picture behind Home for this mode: your photo, or the album's current one. Null for the other
+ * The picture behind Home: your photo, or the album's current one. Null for the other
  * looks. [visits] goes up each time you float back to Home; an album set to "each visit" moves on then.
  */
 @Composable
-fun rememberHomePhoto(looks: ModeLooksStore, modeId: Long, look: ModeLook, visits: Int): ImageBitmap? {
+fun rememberHomePhoto(looks: ModeLooksStore, look: ModeLook, visits: Int): ImageBitmap? {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val resources = LocalContext.current.resources
     val maxPx = remember { resources.displayMetrics.let { maxOf(it.widthPixels, it.heightPixels) } }
     val version by looks.photoVersion.collectAsStateWithLifecycle()
     val visit by rememberUpdatedState(visits)
-    val photo by produceState<ImageBitmap?>(null, modeId, version, look.backdrop, look.albumEvery) {
+    val photo by produceState<ImageBitmap?>(null, version, look.backdrop, look.albumEvery) {
         when (look.backdrop) {
-            Backdrop.Photo -> value = withContext(Dispatchers.IO) { looks.loadPhoto(modeId, maxPx)?.asImageBitmap() }
+            Backdrop.Photo -> value = withContext(Dispatchers.IO) { looks.loadPhoto(ModeLooksStore.BACKGROUND, maxPx)?.asImageBitmap() }
             Backdrop.Album -> {
-                val photos = withContext(Dispatchers.IO) { looks.albumPhotos(modeId) }
+                val photos = withContext(Dispatchers.IO) { looks.albumPhotos(ModeLooksStore.BACKGROUND) }
                 if (photos.isEmpty()) {
                     value = null
                     return@produceState

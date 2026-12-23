@@ -71,4 +71,46 @@ class AppGridTest {
         val g = AppGrid().add(app(0)).add(GridThing.Widget(2)).keepOnly(app = { false }, widget = { it == 2 })
         assertEquals(listOf("w:2"), g.items.map { it.id })
     }
+
+    // --- Folders ---
+
+    private fun g3() = AppGrid().add(app(0)).add(app(1)).addFolder("Chat", listOf("pkg5/.Main#0"))
+
+    @Test
+    fun anAppLetGoOnAFolderGoesInAndCanComeOut() {
+        val folder = g3().items.last()
+        val g = g3().move("a:pkg0/.Main#0", folder.col, folder.row)
+        assertEquals(listOf("pkg5/.Main#0", "pkg0/.Main#0"), g.folder("1")!!.apps)
+        assertFalse(g.has(app(0)))
+        assertEquals("one place each", 3, g.appKeys.size)
+        val out = g.takeOut("1", "pkg5/.Main#0")
+        assertTrue(out.has(GridThing.App("pkg5/.Main#0")))
+        assertEquals(listOf("pkg0/.Main#0"), out.folder("1")!!.apps)
+        // A folder on a folder swaps, it never swallows it.
+        val two = g3().addFolder("Games")
+        val b = two.items.last()
+        assertEquals(b.col to b.row, two.move("f:1", b.col, b.row).item("f:1")!!.let { it.col to it.row })
+    }
+
+    @Test
+    fun foldersSurviveSavingWhateverTheyAreCalled() {
+        val g = g3().rename("1", "Group | chats, 100% & \n more").add(app(7))
+        val back = AppGrid.decode(g.encode())
+        assertEquals(g, back)
+        assertTrue(back.folder("1")!!.name.startsWith("Group | chats, 100% &"))
+    }
+
+    @Test
+    fun gridsSavedBeforeFoldersLoadTheSame() {
+        val old = "a|com.a/.Main#0|0,0,1,1\nw|12|0,1,4,2\na|com.b/.Main#0|1,0,1,1"
+        assertEquals(old, AppGrid.decode(old).encode())
+    }
+
+    @Test
+    fun anUninstalledAppLeavesItsFolder() {
+        val g = AppGrid().addFolder("Chat", listOf("a/.M#0", "b/.M#0")).addFolder("Games", listOf("c/.M#0")).addFolder("New")
+        val left = g.keepOnly(app = { it == "a/.M#0" }, widget = { true })
+        assertEquals(listOf("Chat", "New"), left.items.map { (it.thing as GridThing.Folder).name })
+        assertEquals(listOf("a/.M#0"), left.folder("1")!!.apps)
+    }
 }

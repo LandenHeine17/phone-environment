@@ -53,7 +53,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.landen.env.core.AppContainer
 import dev.landen.env.core.SubScreen
 import dev.landen.env.home.AppEntry
-import dev.landen.env.looks.Backdrop
 import dev.landen.env.looks.ModeLook
 import dev.landen.env.notifications.model.Section
 import kotlinx.coroutines.flow.first
@@ -89,38 +88,8 @@ fun ModeEditScreen(container: AppContainer, modeId: Long?, onBack: () -> Unit) {
     var addRuleMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var tempId by remember { mutableStateOf(-1L) }
-    var look by remember { mutableStateOf(ModeLook()) }
-    var photoUri by remember { mutableStateOf<android.net.Uri?>(null) }
-    var removePhoto by remember { mutableStateOf(false) }
-    // Album: a folder (Samsung Gallery albums are folders) or photos picked one by one.
-    var albumTree by remember { mutableStateOf<android.net.Uri?>(null) }
-    var albumPicks by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
-    var removeAlbum by remember { mutableStateOf(false) }
-    var albumChoice by remember { mutableStateOf(false) }
     val resolver = LocalContext.current.contentResolver
-    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            albumTree = uri
-            albumPicks = emptyList()
-            removeAlbum = false
-            look = look.copy(backdrop = Backdrop.Album)
-        }
-    }
-    val photosPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(dev.landen.env.looks.ModeLooksStore.MAX_ALBUM)) { uris ->
-        if (uris.isNotEmpty()) {
-            albumPicks = uris
-            albumTree = null
-            removeAlbum = false
-            look = look.copy(backdrop = Backdrop.Album)
-        }
-    }
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            photoUri = uri
-            removePhoto = false
-            look = look.copy(backdrop = Backdrop.Photo)
-        }
-    }
+    var look by remember { mutableStateOf(ModeLook()) }
 
     // Lives here (not in the rule dialog) so the answer still lands after the dialog closes.
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -169,7 +138,7 @@ fun ModeEditScreen(container: AppContainer, modeId: Long?, onBack: () -> Unit) {
                     sortOrder = base?.sortOrder ?: 0,
                 )
                 val id = container.modeRepository.saveMode(mode)
-                // From here on it's the saved mode, so saving again after a bad picture can't make a second one.
+                // From here on it's the saved mode, so saving again after a problem can't make a second one.
                 original = mode.copy(id = id)
                 deletedRules.forEach { container.modeRepository.deleteRule(it) }
                 deletedRules.clear()
@@ -177,31 +146,9 @@ fun ModeEditScreen(container: AppContainer, modeId: Long?, onBack: () -> Unit) {
                     val rule = r.copy(id = if (r.id < 0) 0 else r.id, modeId = id)
                     rules[i] = rule.copy(id = container.modeRepository.saveRule(rule))
                 }
-                var problem: String? = null
-                val pickedPhoto = photoUri
-                if (pickedPhoto != null) {
-                    if (!container.looks.savePhoto(id, pickedPhoto, resolver)) problem = "Couldn't use that picture."
-                    photoUri = null
-                } else if (removePhoto) {
-                    container.looks.deletePhoto(id)
-                }
-                val tree = albumTree
-                when {
-                    tree != null -> container.looks.setAlbumFolder(id, tree, resolver)
-                    albumPicks.isNotEmpty() -> if (container.looks.saveAlbumPhotos(id, albumPicks, resolver) == 0) {
-                        problem = "Couldn't use those photos."
-                        albumPicks = emptyList()
-                    }
-                    removeAlbum -> container.looks.deleteAlbum(id, resolver)
-                }
-                look = container.looks.withoutMissingPicture(id, look)
                 container.looks.set(id, look)
                 container.modes.refreshSoon()
-                problem
-            }.onSuccess { problem ->
-                // Stay here when the picture didn't work, so the message can be read.
-                if (problem == null) onBack() else error = "$problem Everything else is saved."
-            }.onFailure { error = "Couldn't save (storage problem)." }
+            }.onSuccess { onBack() }.onFailure { error = "Couldn't save (storage problem)." }
         }
     }
 
@@ -226,49 +173,7 @@ fun ModeEditScreen(container: AppContainer, modeId: Long?, onBack: () -> Unit) {
                 }
             }
 
-            LookSection(
-                look = look,
-                accent = Color(accent),
-                hasPhoto = photoUri != null || (!removePhoto && original?.let { container.looks.photoFile(it.id).exists() } == true),
-                container = container,
-                onLook = { look = it },
-                onPickPhoto = { runCatching { photoPicker.launch("image/*") } },
-                onRemovePhoto = {
-                    photoUri = null
-                    removePhoto = true
-                    if (look.backdrop == Backdrop.Photo) look = look.copy(backdrop = Backdrop.Tinted)
-                },
-                hasAlbum = albumTree != null || albumPicks.isNotEmpty() || (!removeAlbum && original?.let { container.looks.hasAlbum(it.id) } == true),
-                albumNote = when {
-                    albumTree != null -> "Album folder picked. New photos you add to it show up too."
-                    albumPicks.isNotEmpty() -> "${albumPicks.size} photos picked."
-                    else -> null
-                },
-                onPickAlbum = { albumChoice = true },
-                onRemoveAlbum = {
-                    albumTree = null
-                    albumPicks = emptyList()
-                    removeAlbum = true
-                    if (look.backdrop == Backdrop.Album) look = look.copy(backdrop = Backdrop.Tinted)
-                },
-            )
-            if (albumChoice) {
-                AlertDialog(
-                    onDismissRequest = { albumChoice = false },
-                    title = { Text("Pick an album") },
-                    text = { Text("Pick a folder to use a whole album (in Samsung Gallery each album is a folder, like Pictures or DCIM/Camera), or pick up to ${dev.landen.env.looks.ModeLooksStore.MAX_ALBUM} photos one by one.") },
-                    confirmButton = {
-                        TextButton(onClick = { albumChoice = false; runCatching { folderPicker.launch(null) } }) { Text("Pick a folder") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = {
-                            albumChoice = false
-                            runCatching { photosPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                        }) { Text("Pick photos") }
-                    },
-                )
-            }
-
+            PhoneSwitches(look, container, onLook = { look = it })
             if (!isDefault) {
                 Heading("Priority: $priority")
                 Text("When two modes match, the higher number wins.", style = MaterialTheme.typography.bodySmall)

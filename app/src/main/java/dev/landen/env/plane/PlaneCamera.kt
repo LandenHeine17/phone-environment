@@ -86,9 +86,46 @@ class PlaneCamera(
     var moved by mutableStateOf<Room?>(null)
         private set
 
-    /** Where the room you're moving is on screen (its center, in px). Read it only in the draw phase. */
-    var movedAt by mutableStateOf(Offset.Zero)
+    /** The room on top of the others: the one you're moving, and for a moment after you let go. */
+    var onTop by mutableStateOf<Room?>(null)
         private set
+
+    /** 0..1: how far [onTop] is lifted off the map. */
+    var lift by mutableFloatStateOf(0f)
+        private set
+
+    /** Your finger while you move a room, and where on the bubble it grabbed (from its center, in bubble sizes). */
+    private var finger by mutableStateOf(Offset.Zero)
+    private var grab = Offset.Zero
+
+    /** Center of the room you're moving, on screen in px. Read it only in the draw phase. */
+    val movedAt: Offset
+        get() = view.zoom.let { z -> finger - Offset(grab.x * z, grab.y * z) }
+
+    // Bubbles never jump to a new spot: each glides from where it was when the map changed.
+    /** The map as shown: while you hold a room over a taken spot, that spot's room already makes way. */
+    private var showing by mutableStateOf(layout)
+    private var from: Map<Room, Offset> = emptyMap()
+    private var fromFrame: Bubbles.Frame? = null
+    /** 0..1: how far the bubbles are from where they were to where they belong. */
+    private var arrange by mutableFloatStateOf(1f)
+    private var arrangeJob: Job? = null
+    private var liftJob: Job? = null
+
+    /** Where a room is on the map right now, in rooms. Read it only in the draw phase. */
+    fun spot(room: Room): Offset {
+        val to = Offset(showing.col(room).toFloat(), showing.row(room).toFloat())
+        val t = arrange
+        val was = from[room] ?: return to
+        return if (t == 1f) to else was + (to - was) * t
+    }
+
+    /** Where a room's center is on screen, from the middle of the screen in px. Read it only in the draw phase. */
+    fun center(room: Room, v: Bubbles.View): Offset {
+        if (room == moved) return movedAt - Offset(width / 2f, height / 2f)
+        val s = spot(room)
+        return Bubbles.offset(s.x, s.y, v, width, height).let { (ox, oy) -> Offset(ox, oy) }
+    }
 
     /** 0..1: how far the zoomed-out view has widened to show empty spots while you move a room. */
     var edit by mutableFloatStateOf(0f)
@@ -101,7 +138,14 @@ class PlaneCamera(
 
     /** This frame's camera for the bubbles. Read it only in the draw phase. */
     val view: Bubbles.View
-        get() = Bubbles.view(x, y, travel, overview, layout, edit)
+        get() = Bubbles.view(x, y, travel, overview, frame())
+
+    /** What the zoomed-out view frames, gliding along when the map grows or shrinks. */
+    private fun frame(): Bubbles.Frame {
+        val to = Bubbles.frame(layout, edit)
+        val t = arrange
+        return if (t == 1f) to else fromFrame?.toward(to, t) ?: to
+    }
 
     var width = 1f
     var height = 1f
@@ -136,7 +180,14 @@ class PlaneCamera(
     /** A new map from Settings (an added or removed room). The camera stays where it is if its room is still there. */
     fun useLayout(next: RoomLayout) {
         if (next == layout) return
-        layout = next
+        if (overview > 0f) rearrange(next) { layout = next }
+        else {
+            // Nobody sees the map: the rooms are simply in their new places.
+            arrangeJob?.cancel()
+            arrange = 1f
+            layout = next
+            showing = next
+        }
         if (!next.has(settled)) flyTo(Room.Home) else if (atRest) {
             x = next.col(settled).toFloat()
             y = next.row(settled).toFloat()
@@ -239,40 +290,90 @@ class PlaneCamera(
     /** Closes the zoomed-out view, floating into [room] (the room you were in, unless you tapped another). */
     fun closeOverview(room: Room = settled) {
         overviewOn = false
-        moved = null
-        animateEdit(0f)
+        if (moved != null) drop() else animateEdit(0f)
         if (room != settled || !atRest) glideTo(room, 0f, 0f)
         animateOverview(0f)
     }
 
     // --- Moving rooms in the zoomed-out view ---
 
-    /** A long-press on a bubble in the zoomed-out view picks it up (Home stays where it is). */
+    /** A long-press on a bubble in the zoomed-out view picks it up, right where you hold it (Home stays where it is). */
     fun pickUp(room: Room, at: Offset): Boolean {
         if (!overviewOn || room == Room.Home || !layout.has(room)) return false
+        val v = view
+        val center = center(room, v) + Offset(width / 2f, height / 2f)
+        grab = (at - center) / v.zoom
+        finger = at
         moved = room
-        movedAt = at
+        onTop = room
         onHalfway()
         animateEdit(1f)
+        animateLift(1f)
         return true
     }
 
     fun moveTo(at: Offset) {
-        if (moved != null) movedAt = at
+        val room = moved ?: return
+        finger = at
+        // The room on the spot you're over makes way before you let go.
+        val next = layout.move(room, hovered()) ?: layout
+        if (next != showing) {
+            rearrange(next)
+            onHalfway()
+        }
     }
 
-    /** Let go of the room you're moving: it lands on the spot under your finger (swapping with what's there). */
+    /** The spot under the bubble you're holding. */
+    fun hovered(): Cell = movedAt.let { Bubbles.cellAt(it.x, it.y, view, width, height) }
+
+    /** Let go of the room you're moving: it glides onto the spot it's over (and swaps with what was there). */
     fun drop() {
         val room = moved ?: return
-        val cell = Bubbles.cellAt(movedAt.x, movedAt.y, view, width, height)
-        val next = layout.move(room, cell)
-        moved = null
-        if (next != null && next != layout) {
+        val next = layout.move(room, hovered()) ?: layout
+        val v = view
+        val held = movedAt.let { Bubbles.spotAt(it.x, it.y, v, width, height) }
+        val changed = next != layout
+        rearrange(next, held = room to Offset(held.first, held.second)) {
+            moved = null
             layout = next
+        }
+        if (changed) {
             onLayoutChange(next)
             onHalfway()
         }
         animateEdit(0f)
+        animateLift(0f)
+    }
+
+    /** Sends every bubble from where it is now to its spot on [next]. */
+    private fun rearrange(next: RoomLayout, held: Pair<Room, Offset>? = null, change: () -> Unit = {}) {
+        val now = layout.rooms.associateWith { spot(it) }
+        val frameNow = frame()
+        arrangeJob?.cancel()
+        change()
+        from = if (held != null) now + held else now
+        fromFrame = frameNow
+        showing = next
+        if (animationsOff) {
+            arrange = 1f
+            return
+        }
+        arrange = 0f
+        val spec = spring<Float>(dampingRatio = 0.82f, stiffness = 320f)
+        arrangeJob = scope.launch { animate(0f, 1f, 0f, spec) { v, _ -> arrange = v } }
+    }
+
+    private fun animateLift(target: Float) {
+        liftJob?.cancel()
+        if (animationsOff) {
+            lift = target
+            if (target == 0f) onTop = null
+            return
+        }
+        liftJob = scope.launch {
+            animate(lift, target, 0f, spring(dampingRatio = 0.75f, stiffness = 420f)) { v, _ -> lift = v }
+            if (target == 0f) onTop = null
+        }
     }
 
     private fun animateEdit(target: Float) {

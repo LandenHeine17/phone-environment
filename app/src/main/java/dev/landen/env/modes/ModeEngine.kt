@@ -221,26 +221,23 @@ object ModeOverride {
  * Class lets every Feed section through like normal (your call, Dec 18): it changes Home, not the Feed.
  */
 object StarterModes {
-    const val FREE_COLOR = 0xFF8AB4F8
-    fun all(): List<Mode> {
-        val allSections = Section.entries.toSet()
-        val cards = HomeCard.DEFAULT_ORDER
-        return listOf(
-            Mode(0, "Free", FREE_COLOR, 0, null, emptySet(), allSections, cards, isDefault = true, sortOrder = 0),
-            Mode(0, "Class", 0xFF81C995, 40, null, emptySet(), allSections, listOf(HomeCard.Now, HomeCard.Todo, HomeCard.Weather), false, 1),
-            Mode(0, "Build", 0xFFFDD663, 30, null, emptySet(), setOf(Section.People, Section.Clubs, Section.School), listOf(HomeCard.Now, HomeCard.Todo, HomeCard.Music), false, 2),
-            Mode(0, "Work", 0xFFF28B82, 30, null, emptySet(), setOf(Section.People, Section.Clubs, Section.School), listOf(HomeCard.Now, HomeCard.Todo), false, 3),
-            Mode(0, "Wind-down", 0xFFC58AF9, 20, null, emptySet(), setOf(Section.People), listOf(HomeCard.Todo, HomeCard.Music, HomeCard.Weather), false, 4),
-        )
-    }
+    const val MAIN_COLOR = 0xFF8AB4F8
+    const val MAIN = "Normal"
+    const val MORNING = "Morning"
+    const val WIND_DOWN = "Wind-down"
 
-    /**
-     * Starting rules, all editable. Class: a calendar event whose title has one of these words.
-     * Wind-down: 11 PM to 6 AM every night. Build and Work start with no rules (pick them by hand,
-     * or add your Wi-Fi, a place or a Bluetooth device).
-     */
+    val normal = Mode(0, MAIN, MAIN_COLOR, 0, null, emptySet(), Section.entries.toSet(), HomeCard.DEFAULT_ORDER, isDefault = true, sortOrder = 0)
+    val morning = Mode(0, MORNING, 0xFFFCAD70, 20, null, emptySet(), Section.entries.toSet(), listOf(HomeCard.Weather, HomeCard.Now, HomeCard.Todo), false, 1)
+    private val windDown = Mode(0, WIND_DOWN, 0xFFC58AF9, 20, null, emptySet(), setOf(Section.People), listOf(HomeCard.Todo, HomeCard.Music, HomeCard.Weather), false, 2)
+
+    fun all(): List<Mode> = listOf(normal, morning, windDown)
+
+    /** 6 to 10 every morning, until you change it. */
+    fun morningRule(modeId: Long) = Rule(0, modeId, RuleType.Time, days = emptySet(), startMinute = 6 * 60, endMinute = 10 * 60)
+
+    /** Starting rules, all editable. Wind-down is 11 PM to 6 AM every night. */
     fun rules(idByName: Map<String, Long>): List<Rule> = buildList {
-        idByName["Class"]?.let { add(Rule(0, it, RuleType.Calendar, text = "CSCE, RAIK, MATH, PHYS, UHON, lecture, lab, class")) }
-        idByName["Wind-down"]?.let { add(Rule(0, it, RuleType.Time, days = emptySet(), startMinute = 23 * 60, endMinute = 6 * 60)) }
+        idByName[MORNING]?.let { add(morningRule(it)) }
+        idByName[WIND_DOWN]?.let { add(Rule(0, it, RuleType.Time, days = emptySet(), startMinute = 23 * 60, endMinute = 6 * 60)) }
     }
 }

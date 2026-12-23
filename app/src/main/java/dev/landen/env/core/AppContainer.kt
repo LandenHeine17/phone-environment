@@ -237,19 +237,9 @@ class AppContainer(context: Context) {
 
     // --- Modes ---
     private val oneTime by lazy { appContext.getSharedPreferences("env_one_time", android.content.Context.MODE_PRIVATE) }
+    private val modeSteps by lazy { dev.landen.env.modes.StartupSteps(oneTime, looks) }
     val modeRepository: ModeRepository by lazy {
-        ModeRepository(
-            ::database,
-            classFixDone = { oneTime.getBoolean("class_all_sections", false) },
-            markClassFixDone = { oneTime.edit().putBoolean("class_all_sections", true).apply() },
-            // Wind-down goes gray (Dec 23). Once, so switching it off in the mode sticks.
-            onReady = { modes ->
-                if (!oneTime.getBoolean("winddown_gray", false)) {
-                    looks.grayWindDown(modes)
-                    oneTime.edit().putBoolean("winddown_gray", true).apply()
-                }
-            },
-        )
+        ModeRepository(::database, onReady = modeSteps::run)
     }
     val modeSensors: ModeSensors by lazy { ModeSensors(appContext, calendar) { settings.state.value.calendarIds } }
     val modes: ModeController by lazy { ModeController(appContext, modeRepository, modeSensors, safeMode, problems, appScope) { at -> ModeAlarm.set(appContext, at) } }

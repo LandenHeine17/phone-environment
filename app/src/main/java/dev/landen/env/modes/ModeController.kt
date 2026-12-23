@@ -43,13 +43,13 @@ class ModeController(
     private val mutex = Mutex()
     private var nextWake: java.time.ZonedDateTime? = null
 
-    private val _active = MutableStateFlow(if (safeMode.isOn) plainFree() else readCache() ?: plainFree())
+    private val _active = MutableStateFlow(if (safeMode.isOn) plainNormal() else readCache() ?: plainNormal())
     val active: StateFlow<ActiveMode> = _active.asStateFlow()
 
     /** @param inBackground the app isn't on screen, so Wi-Fi and place rules keep their last answer. */
     suspend fun evaluate(inBackground: Boolean = false) = mutex.withLock {
         if (safeMode.isOn) {
-            _active.value = plainFree()
+            _active.value = plainNormal()
             return@withLock
         }
         runCatching {
@@ -163,8 +163,8 @@ class ModeController(
     }.getOrNull()
 
     companion object {
-        fun plainFree() = ActiveMode(
-            Mode(-1, "Free", StarterModes.FREE_COLOR, 0, null, emptySet(), Section.entries.toSet(), HomeCard.DEFAULT_ORDER, true),
+        fun plainNormal() = ActiveMode(
+            StarterModes.normal.copy(id = -1),
             manual = false,
             reason = "default",
         )

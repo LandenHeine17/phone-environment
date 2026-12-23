@@ -74,6 +74,9 @@ If Home is broken or crashing:
   card and music. Home is the middle of a map of rooms: drag any way to glide to Search, the Feed,
   To-do, Feedback and Review, plus the optional Calendar, Notes, Music, Weather and Apps rooms.
   Pinch to see them all; hold one to move it.
+- **Background:** your wallpaper, one photo, or an album whose photos take turns. The same in every mode.
+- **Apps room:** fills itself with the apps you use most (with Android's usage access) and folders for the
+  rest. Move things around, make folders, add widgets.
 - **Feed:** your notifications, one row per conversation, sorted into People, School, Clubs & work,
   Updates and Noise. Reply, use the app's own buttons, or open it. Hold a card to teach it ("Don't
   show ones like this", "Always quiet", "Always important"). Ads stay out. Sign-in codes show for
@@ -81,8 +84,9 @@ If Home is broken or crashing:
 - **Pulling the Feed down:** a small strip just under the status bar in every app. Drag it to peek,
   keep going for the whole Feed. Dragging from the very top still opens Samsung's panel.
 - **To-do:** typed, spoken or suggested from messages. Can sync with one Google Tasks list.
-- **Modes:** Free, Class, Build, Work and Wind-down to start with. A mode turns on by time, a calendar
-  event, Wi-Fi, a place or a Bluetooth device, and changes your pins, cards, Feed sections and look.
+- **Modes:** Normal, Morning (6 to 10 AM, weather first) and Wind-down (11 PM to 6 AM). Make your own
+  too. A mode turns on by time, a calendar event, Wi-Fi, a place or a Bluetooth device, and changes your
+  pins, cards and Feed sections.
   It can also turn the whole phone gray (Wind-down does), which needs the laptop command below.
 - **Plans from messages:** texts, GroupMe, Outlook, Slack and Gmail notifications are read on the
   phone, and anything that looks like a plan becomes a question in Review. Your answer puts it in
@@ -101,7 +105,7 @@ The gear at the top right of Home, a long press on empty space there, "settings"
 
 | Page | What's there |
 | --- | --- |
-| Home | Modes, weather, rooms, gray screen and animations, colors, vibration |
+| Home | Background, modes, weather, rooms, gray screen and animations, colors, vibration |
 | Feed | The pull-down strip, what it learned, quiet and skipped apps, hiding from Samsung's panel |
 | Calendar and to-dos | Which calendars show, plans from messages, which calendar gets what, Google Tasks |
 | Voice | Opening apps by voice, shake commands |

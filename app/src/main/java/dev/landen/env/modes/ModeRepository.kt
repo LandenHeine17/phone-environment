@@ -15,11 +15,8 @@ import kotlinx.coroutines.sync.withLock
 /** Modes and their rules in Room. The first time, the starter modes are added. */
 class ModeRepository(
     private val db: suspend () -> EnvDatabase,
-    /** One-time fix flags (a prefs file), so the Class change below runs once and never fights your edits. */
-    private val classFixDone: () -> Boolean = { true },
-    private val markClassFixDone: () -> Unit = {},
-    /** Runs once each time the app starts, when the modes are there. */
-    private val onReady: (List<Mode>) -> Unit = {},
+    /** Runs once each time the app starts, before anyone sees the modes ([StartupSteps]). */
+    private val onReady: suspend (EnvDatabase) -> Unit = {},
 ) {
     private val seedLock = Mutex()
 
@@ -34,35 +31,17 @@ class ModeRepository(
     suspend fun ensureSeeded() = seedLock.withLock {
         seed()
         if (!ready) {
-            onReady(db().modes().modes().map { it.toMode() })
+            onReady(db())
             ready = true
         }
     }
 
     private suspend fun seed() {
         val dao = db().modes()
-        if (dao.count() > 0) {
-            if (!classFixDone()) {
-                letClassThrough()
-                markClassFixDone()
-            }
-            return
-        }
+        if (dao.count() > 0) return
         val ids = HashMap<String, Long>()
         StarterModes.all().forEach { m -> ids[m.name] = dao.insertMode(m.toEntity()) }
         StarterModes.rules(ids).forEach { dao.insertRule(it.toEntity()) }
-    }
-
-    /**
-     * One-time (Dec 18): the old starter Class mode held everything but People and School.
-     * You asked for Class to let everything through like normal, so any mode named Class gets every section.
-     */
-    private suspend fun letClassThrough() {
-        val dao = db().modes()
-        val all = Section.entries.toSet()
-        dao.modes().map { it.toMode() }
-            .filter { it.name.trim().equals("Class", ignoreCase = true) && it.breakthrough != all }
-            .forEach { dao.updateMode(it.copy(breakthrough = all).toEntity()) }
     }
 
     suspend fun saveMode(mode: Mode): Long {

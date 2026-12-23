@@ -61,6 +61,7 @@ import dev.landen.env.home.SearchScreen
 import dev.landen.env.home.SearchShortcut
 import dev.landen.env.looks.FieldStyle
 import dev.landen.env.looks.ModeLook
+import dev.landen.env.looks.ModeLooksStore
 import dev.landen.env.looks.rememberHomePhoto
 import dev.landen.env.modes.ActiveMode
 import dev.landen.env.modes.ModePickerSheet
@@ -171,7 +172,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Rooms(settings: EnvSettings, active: ActiveMode) {
         val looks by container.looks.looks.collectAsStateWithLifecycle()
-        val look = looks[active.mode.id] ?: ModeLook()
+        val look = looks[ModeLooksStore.BACKGROUND] ?: ModeLook()
         // Goes up each time you float back to Home: its bubbles drift into place, and an album moves on.
         var arrivals by remember { mutableIntStateOf(0) }
 
@@ -287,7 +288,7 @@ class MainActivity : ComponentActivity() {
             mode = active,
             onOpenModePicker = { modePickerOpen = true },
             look = look,
-            photo = rememberHomePhoto(container.looks, active.mode.id, look, visits = arrivals),
+            photo = rememberHomePhoto(container.looks, look, visits = arrivals),
             arrivals = arrivals,
             reviewCount = reviewCount,
             onOpenReview = { screen = Screen.Review },

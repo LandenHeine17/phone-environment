@@ -54,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +66,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -76,9 +76,12 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.landen.env.core.AppContainer
 import dev.landen.env.core.ui.EnvPanel
+import dev.landen.env.core.ui.Notice
 import dev.landen.env.home.AppEntry
 import dev.landen.env.home.AppIcon
+import dev.landen.env.settings.rememberReturns
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -108,12 +111,39 @@ fun AppsRoom(container: AppContainer) {
 
     // Things that are gone (an uninstalled app, a widget Android forgot) leave the grid.
     val appKeys = remember(apps) { apps.map { it.key }.toSet() }
+    val labels = remember(apps) { apps.associate { it.key to it.label } }
+    val fill = remember { AppsFill(context) }
+    val returns = rememberReturns()
+    val usage = remember(returns) { AppUsage.allowed(context) }
+    var showTip by remember { mutableStateOf(!fill.hideUsageTip) }
+    var openFolder by remember { mutableStateOf<String?>(null) }
+    var addTo by remember { mutableStateOf<String?>(null) }
+    var filling by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val grid = remember(saved, appKeys) {
         if (appKeys.isEmpty()) saved else saved.keepOnly(app = { it in appKeys }, widget = { container.widgets.info(it) != null })
     }
     LaunchedEffect(grid) {
         if (grid != saved) save(grid)
         container.widgets.cleanup(grid.widgetIds)
+    }
+
+    fun now() = AppGrid.decode(container.settings.current.appGrid)
+    suspend fun fillWith(base: AppGrid): String = AppsLayout.fill(base, AppUsage.facts(context, container)).encode()
+    // An empty room fills itself once. A room you've arranged is never touched.
+    LaunchedEffect(appKeys.isEmpty(), usage) {
+        if (appKeys.isEmpty()) return@LaunchedEffect
+        val todo = fill.next(container.settings.current.appGrid, usage)
+        if (todo == AppsFill.Todo.Nothing) return@LaunchedEffect
+        val before = container.settings.current.appGrid
+        filling = true
+        val next = fillWith(AppGrid())
+        // You may have put something there while it was looking.
+        if (container.settings.current.appGrid == before) {
+            container.settings.update { it.copy(appGrid = next) }
+            fill.filled(next, byUse = usage)
+        }
+        filling = false
     }
 
     // Android's "Allow Phone Env to create widgets?" dialog.
@@ -135,7 +165,7 @@ fun AppsRoom(container: AppContainer) {
 
     EnvPanel(
         title = "Apps",
-        subtitle = if (editing) "Drag to move · corner to resize" else null,
+        subtitle = if (editing) "Drag to move, or onto a folder. Corners resize widgets" else null,
         onBack = null,
         actions = {
             if (editing) {
@@ -144,6 +174,16 @@ fun AppsRoom(container: AppContainer) {
                     DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
                         DropdownMenuItem(text = { Text("Add an app") }, onClick = { addMenu = false; pickApp = true })
                         DropdownMenuItem(text = { Text("Add a widget") }, onClick = { addMenu = false; pickWidget = true })
+                        DropdownMenuItem(text = { Text("New folder") }, onClick = {
+                            addMenu = false
+                            val next = now().addFolder("Folder")
+                            save(next)
+                            openFolder = next.items.mapNotNull { (it.thing as? GridThing.Folder)?.id }.maxByOrNull { it.toInt() }
+                        })
+                        DropdownMenuItem(text = { Text("Add the rest of my apps") }, onClick = {
+                            addMenu = false
+                            scope.launch { save(AppGrid.decode(fillWith(now()))) }
+                        })
                     }
                 }
                 IconButton(onClick = { editing = false }) { Icon(Icons.Filled.Check, contentDescription = "Done") }
@@ -152,7 +192,18 @@ fun AppsRoom(container: AppContainer) {
             }
         },
     ) {
-        if (grid.items.isEmpty()) {
+        if (!usage && showTip && grid.items.isNotEmpty() && fill.next(container.settings.current.appGrid, usageAllowed = true) == AppsFill.Todo.SortByUse) {
+            Notice(
+                "Turn on usage access for Phone Env and the apps you use most go on top. It only looks here, on the phone.",
+                title = "Most used first?",
+                action = "Turn it on",
+                onAction = { AppUsage.ask(context) },
+                onDismiss = { fill.hideUsageTip = true; showTip = false },
+            )
+        }
+        if (grid.items.isEmpty() && filling) {
+            Text("Setting up your apps…", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(24.dp))
+        } else if (grid.items.isEmpty()) {
             Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("A home screen of your own.", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -161,7 +212,8 @@ fun AppsRoom(container: AppContainer) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { pickApp = true }) { Text("Add apps") }
+                    Button(onClick = { scope.launch { save(AppGrid.decode(fillWith(now()))) } }) { Text("Fill it for me") }
+                    OutlinedButton(onClick = { pickApp = true }) { Text("Add apps") }
                     OutlinedButton(onClick = { pickWidget = true }) { Text("Add a widget") }
                 }
             }
@@ -170,7 +222,8 @@ fun AppsRoom(container: AppContainer) {
                 container = container,
                 grid = grid,
                 editing = editing,
-                apps = apps,
+                labels = labels,
+                onFolder = { openFolder = it },
                 onCellSize = { cell = it },
                 onOpen = { key -> container.apps.launch(key) },
                 onEdit = { editing = true },
@@ -183,12 +236,27 @@ fun AppsRoom(container: AppContainer) {
         }
     }
 
-    if (pickApp) {
+    openFolder?.let { id -> grid.folder(id) }?.let { folder ->
+        FolderDialog(
+            folder = folder,
+            labels = labels,
+            editing = editing,
+            onOpen = { key -> openFolder = null; container.apps.launch(key) },
+            onEdit = { editing = true },
+            onRename = { save(now().rename(folder.id, it)) },
+            onTakeOut = { key -> save(now().takeOut(folder.id, key)) },
+            onAddApps = { addTo = folder.id },
+            onClose = { openFolder = null },
+        )
+    }
+    if (pickApp || addTo != null) {
+        val folder = addTo
         AppPicker(
             apps = apps.filter { !it.isPrivate },
-            onPlaced = { grid.has(GridThing.App(it.key)) },
-            onPick = { app -> save(AppGrid.decode(container.settings.current.appGrid).add(GridThing.App(app.key))) },
-            onDone = { pickApp = false },
+            // In a folder's list, an app that sits elsewhere can still be picked: it moves.
+            onPlaced = { app -> if (folder != null) grid.folder(folder)?.apps?.contains(app.key) == true else app.key in grid.appKeys },
+            onPick = { app -> save(if (folder != null) now().putIn(folder, app.key) else now().add(GridThing.App(app.key))) },
+            onDone = { pickApp = false; addTo = null },
         )
     }
     if (pickWidget) {
@@ -205,14 +273,14 @@ private fun GridView(
     container: AppContainer,
     grid: AppGrid,
     editing: Boolean,
-    apps: List<AppEntry>,
+    labels: Map<String, String>,
+    onFolder: (String) -> Unit,
     onCellSize: (Pair<Float, Float>) -> Unit,
     onOpen: (String) -> Unit,
     onEdit: () -> Unit,
     onChange: (AppGrid) -> Unit,
     onRemove: (GridItem) -> Unit,
 ) {
-    val labels = remember(apps) { apps.associate { it.key to it.label } }
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         val cellW = maxWidth / AppGrid.COLUMNS
@@ -268,6 +336,7 @@ private fun GridView(
                                 onLongClick = onEdit,
                             ),
                         )
+                        is GridThing.Folder -> FolderCell(t, Modifier.fillMaxSize().combinedClickable(onClick = { onFolder(t.id) }, onLongClick = onEdit))
                         is GridThing.Widget -> WidgetCell(container, t.id, cellW * w - 8.dp, cellH * h - 8.dp)
                     }
                     if (editing) {
@@ -276,6 +345,7 @@ private fun GridView(
                             Modifier
                                 .fillMaxSize()
                                 .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                                .then((item.thing as? GridThing.Folder)?.let { f -> Modifier.clickable(onClickLabel = "Edit the folder") { onFolder(f.id) } } ?: Modifier)
                                 .pointerInput(item.id, grid) {
                                     detectDragGestures(
                                         onDragStart = { dragId = item.id; drag = Offset.Zero },
@@ -329,18 +399,11 @@ private fun GridView(
 }
 
 @Composable
-private fun AppCell(key: String, label: String, modifier: Modifier) {
+internal fun AppCell(key: String, label: String, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         AppIcon(key, 52.dp)
         Spacer(Modifier.height(6.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
+        CellLabel(label)
     }
 }
 

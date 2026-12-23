@@ -69,6 +69,9 @@ class ModeLooksStore(private val context: Context) {
     companion object {
         /** Photos copied in for one album at most (a picked folder can hold any number). */
         const val MAX_ALBUM = 60
+
+        /** Home has one background for every mode. It's kept under this id, which no mode ever has. */
+        const val BACKGROUND = 0L
     }
 
     private val prefs = context.getSharedPreferences("mode_looks", Context.MODE_PRIVATE)
@@ -80,6 +83,10 @@ class ModeLooksStore(private val context: Context) {
     val photoVersion: StateFlow<Int> = _photoVersion.asStateFlow()
 
     fun get(modeId: Long): ModeLook = _looks.value[modeId] ?: ModeLook()
+
+    /** The background behind Home, whatever mode is on. */
+    val background: ModeLook get() = get(BACKGROUND)
+    fun setBackground(look: ModeLook) = set(BACKGROUND, look.copy(grayscale = false, quietStatusBar = false))
 
     fun set(modeId: Long, look: ModeLook) {
         prefs.edit { putString("look_$modeId", ModeLookCodec.encode(look)) }
@@ -94,7 +101,23 @@ class ModeLooksStore(private val context: Context) {
         deleteAlbum(modeId, resolver)
     }
 
-    /** A restored mode has a new id: its photo and album follow it. */
+    /**
+     * Up to v0.1.5x every mode had a background of its own. This makes one of them everyone's: the
+     * main mode's if it shows a picture, else the first mode's that does, else the main mode's color look.
+     * The caller makes sure it happens once.
+     */
+    fun shareBackground(modes: List<Mode>) {
+        val order = modes.sortedWith(compareByDescending<Mode> { it.isDefault }.thenBy { it.sortOrder })
+        val saved = order.filter { it.id in _looks.value }
+        val source = saved.firstOrNull { get(it.id).showsPicture && withoutMissingPicture(it.id, get(it.id)).showsPicture }
+            ?: saved.firstOrNull { it.isDefault && !get(it.id).showsPicture }
+            ?: return
+        val look = get(source.id)
+        movePictures(source.id, BACKGROUND)
+        setBackground(look)
+    }
+
+    /** Hands a mode's photo and album over to another id. */
     fun movePictures(from: Long, to: Long) {
         if (from == to) return
         photoFile(from).takeIf { it.exists() }?.renameTo(photoFile(to))

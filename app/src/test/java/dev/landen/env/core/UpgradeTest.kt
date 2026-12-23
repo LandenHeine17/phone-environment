@@ -12,6 +12,8 @@ import dev.landen.env.modes.Mode
 import dev.landen.env.modes.ModeRepository
 import dev.landen.env.modes.Rule
 import dev.landen.env.modes.RuleType
+import dev.landen.env.modes.StartupSteps
+import dev.landen.env.modes.toEntity
 import dev.landen.env.notifications.model.Denylist
 import dev.landen.env.notifications.model.Section
 import dev.landen.env.rooms.NotesStore
@@ -102,52 +104,120 @@ class UpgradeTest {
         assertEquals("milk\neggs", NotesStore(app).text.value)
     }
 
-    private fun repository(looks: ModeLooksStore): ModeRepository {
-        val db = open ?: EnvDatabase.build(app).also { open = it }
-        val oneTime = prefs("env_one_time")
-        // The same one-time step as in AppContainer.
-        return ModeRepository({ db }, onReady = { modes ->
-            if (!oneTime.getBoolean("winddown_gray", false)) {
-                looks.grayWindDown(modes)
-                oneTime.edit().putBoolean("winddown_gray", true).commit()
-            }
-        })
+    // --- Modes: one background, three modes, a gray Wind-down ---
+
+    private val steps get() = StartupSteps(prefs("env_one_time"), ModeLooksStore(app))
+    private fun db() = open ?: EnvDatabase.build(app).also { open = it }
+    private fun allSections() = Section.entries.toSet()
+
+    /** The modes and rules v0.1.56 (and the update after it) made, with their ids. */
+    private suspend fun oldModes(mine: Mode? = null): Map<String, Long> {
+        val dao = db().modes()
+        val people = setOf(Section.People, Section.Clubs, Section.School)
+        val old = listOfNotNull(
+            Mode(0, "Free", 0xFF8AB4F8, 0, listOf("com.pin/.Main#0"), emptySet(), allSections(), HomeCard.DEFAULT_ORDER, true, 0),
+            Mode(0, "Class", 0xFF81C995, 40, null, emptySet(), allSections(), listOf(HomeCard.Now), false, 1),
+            Mode(0, "Build", 0xFFFDD663, 30, null, emptySet(), people, listOf(HomeCard.Now), false, 2),
+            Mode(0, "Work", 0xFFF28B82, 30, null, emptySet(), people, listOf(HomeCard.Now), false, 3),
+            Mode(0, "Wind-down", 0xFFC58AF9, 20, listOf("com.book/.Main#0"), emptySet(), setOf(Section.People), listOf(HomeCard.Todo), false, 4),
+            mine,
+        )
+        val ids = old.associate { it.name to dao.insertMode(it.toEntity()) }
+        dao.insertRule(Rule(0, ids.getValue("Class"), RuleType.Calendar, text = "CSCE, lecture").toEntity())
+        dao.insertRule(Rule(0, ids.getValue("Wind-down"), RuleType.Time, startMinute = 22 * 60, endMinute = 6 * 60).toEntity())
+        mine?.let { dao.insertRule(Rule(0, ids.getValue(it.name), RuleType.Wifi, text = "Gym").toEntity()) }
+        return ids
     }
 
     @Test
-    fun windDownGoesGrayOnceAndNothingElseInItChanges() = runBlocking {
-        // Modes as they are on the phone: Wind-down has its own pins, time and look.
-        val before = repository(ModeLooksStore(app))
-        val db = open!!
-        prefs("env_one_time").edit().putBoolean("winddown_gray", true).commit()
-        before.ensureSeeded()
-        val seeded = before.modes().first { it.name == "Wind-down" }
-        val mine = seeded.copy(pinnedApps = listOf("com.book/.Main#0"), accent = 0xFFFCAD70, breakthrough = setOf(Section.People), cards = listOf(HomeCard.Todo))
-        before.saveMode(mine)
-        prefs("mode_looks").edit().clear().putString("look_${mine.id}", "Gradient|0.60|false|true|15").commit()
+    fun onlyNormalMorningAndWindDownAreLeft() = runBlocking {
+        val ids = oldModes()
+        steps.run(db())
+        val repo = ModeRepository({ db() })
+        val modes = repo.modes()
+        assertEquals(setOf("Normal", "Morning", "Wind-down"), modes.map { it.name }.toSet())
+        val normal = modes.first { it.name == "Normal" }
+        assertTrue(normal.isDefault)
+        assertEquals("Free with a new name, pins and all", ids["Free"], normal.id)
+        assertEquals(listOf("com.pin/.Main#0"), normal.pinnedApps)
+        val wind = modes.first { it.name == "Wind-down" }
+        assertEquals(ids["Wind-down"], wind.id)
+        assertEquals(listOf("com.book/.Main#0"), wind.pinnedApps)
+        val morning = modes.first { it.name == "Morning" }
+        assertEquals(listOf(HomeCard.Weather, HomeCard.Now, HomeCard.Todo), morning.cards)
+        assertEquals("everything comes through", allSections(), morning.breakthrough)
+        val rules = repo.rules()
+        assertEquals("the old rules went with their modes, Wind-down kept its own times", setOf(wind.id to 22 * 60, morning.id to 6 * 60), rules.map { it.modeId to it.startMinute }.toSet())
+        assertEquals(10 * 60, rules.first { it.modeId == morning.id }.endMinute)
+    }
+
+    @Test
+    fun aModeYouMadeStaysAndRunningItTwiceChangesNothing() = runBlocking {
+        val gym = Mode(0, "Climbing", 0xFF78D9EC, 35, listOf("com.climb/.Main#0"), emptySet(), allSections(), listOf(HomeCard.Music), false, 5)
+        val ids = oldModes(gym)
+        steps.run(db())
+        val once = db().modes().modes() to db().modes().rules()
+        assertTrue(once.first.any { it.id == ids["Climbing"] && it.name == "Climbing" })
+        assertTrue(once.second.any { it.modeId == ids["Climbing"] })
+        steps.run(db())
+        assertEquals(once, db().modes().modes() to db().modes().rules())
+        // Even if Android lost the note that it had been done.
         prefs("env_one_time").edit().clear().commit()
-        val rules = db.modes().rules()
-
-        // The update starts for the first time.
-        val looks = ModeLooksStore(app)
-        repository(looks).ensureSeeded()
-        assertEquals(ModeLook(Backdrop.Gradient, 0.6f, grayscale = true, quietStatusBar = true), looks.get(mine.id))
-        assertEquals("only Wind-down", listOf(mine.id), looks.looks.value.filterValues { it.grayscale }.keys.toList())
-        assertEquals(mine, repository(looks).modes().first { it.id == mine.id })
-        assertEquals("when it turns on is the same", rules, db.modes().rules())
-
-        // Switched off by hand: the next start leaves it off.
-        looks.set(mine.id, looks.get(mine.id).copy(grayscale = false))
-        repository(looks).ensureSeeded()
-        assertFalse(ModeLooksStore(app).get(mine.id).grayscale)
+        steps.run(db())
+        assertEquals(once, db().modes().modes() to db().modes().rules())
+        // A mode called Class that you make later is yours.
+        db().modes().insertMode(gym.copy(name = "Class").toEntity())
+        steps.run(db())
+        assertTrue(db().modes().modes().any { it.name == "Class" })
     }
 
     @Test
-    fun aFreshInstallGetsAGrayWindDownToo() = runBlocking {
+    fun windDownGoesGrayOnceWhateverElseItLooksLike() = runBlocking {
+        val ids = oldModes()
+        val wind = ids.getValue("Wind-down")
+        prefs("mode_looks").edit().putString("look_$wind", "Gradient|0.60|false|true|15").commit()
+        steps.run(db())
+        assertEquals(ModeLook(Backdrop.Gradient, 0.6f, grayscale = true, quietStatusBar = true), ModeLooksStore(app).get(wind))
+        assertEquals("only Wind-down", listOf(wind), ModeLooksStore(app).looks.value.filterValues { it.grayscale }.keys.toList())
+        // Switched off by hand: the next start leaves it off.
+        ModeLooksStore(app).apply { set(wind, get(wind).copy(grayscale = false)) }
+        steps.run(db())
+        assertFalse(ModeLooksStore(app).get(wind).grayscale)
+    }
+
+    @Test
+    fun theBackgroundYouHadBecomesEveryModes() = runBlocking {
+        val ids = oldModes()
+        val build = ids.getValue("Build")
+        prefs("mode_looks").edit()
+            .putString("look_${ids["Free"]}", "Tinted|0.30|false|false|15")
+            .putString("look_$build", "Album|0.25|false|false|5")
+            .putString("album_$build", "content://photos/tree/Trips")
+            .commit()
+        steps.run(db())
         val looks = ModeLooksStore(app)
-        val repo = repository(looks)
-        repo.ensureSeeded()
-        val wind = repo.modes().first { it.name == "Wind-down" }
-        assertTrue(looks.get(wind.id).grayscale)
+        assertEquals("the album was on a mode that's gone now", ModeLook(Backdrop.Album, 0.25f, albumEvery = 5), looks.background)
+        assertEquals("content://photos/tree/Trips", looks.albumFolder(ModeLooksStore.BACKGROUND).toString())
+    }
+
+    @Test
+    fun aPhotoOnTheMainModeWinsAndItsFileComesAlong() = runBlocking {
+        val ids = oldModes()
+        val free = ids.getValue("Free")
+        prefs("mode_looks").edit().putString("look_$free", "Photo|0.40|false|false|15").putString("look_${ids["Class"]}", "Gradient|0.10|false|false|15").commit()
+        ModeLooksStore(app).photoFile(free).apply { parentFile!!.mkdirs(); writeText("beach") }
+        steps.run(db())
+        val looks = ModeLooksStore(app)
+        assertEquals(ModeLook(Backdrop.Photo, 0.4f), looks.background)
+        assertEquals("beach", looks.photoFile(ModeLooksStore.BACKGROUND).readText())
+    }
+
+    @Test
+    fun aFreshInstallStartsWithTheThree() = runBlocking {
+        val looks = ModeLooksStore(app)
+        val repo = ModeRepository({ db() }, onReady = StartupSteps(prefs("env_one_time"), looks)::run)
+        assertEquals(listOf("Morning", "Normal", "Wind-down"), repo.modes().map { it.name }.sorted())
+        assertEquals(2, repo.rules().size)
+        assertTrue(looks.get(repo.modes().first { it.name == "Wind-down" }.id).grayscale)
     }
 }

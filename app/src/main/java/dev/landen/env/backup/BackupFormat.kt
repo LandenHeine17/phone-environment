@@ -41,6 +41,8 @@ data class Backup(
     val appGrid: String? = null,
     /** How each mode looks, by the mode's id in this file (version 6; empty in older files). Photos stay on the phone. */
     val looks: Map<Long, ModeLook> = emptyMap(),
+    /** Home's background, one for every mode (version 7; null in older files). Photos stay on the phone. */
+    val background: ModeLook? = null,
 )
 
 /**
@@ -49,7 +51,7 @@ data class Backup(
  * is something you can move off the phone.
  */
 object BackupFormat {
-    const val VERSION = 6
+    const val VERSION = 7
 
     fun encode(b: Backup, now: Long): String {
         val o = JSONObject()
@@ -120,6 +122,7 @@ object BackupFormat {
         b.roomLayout?.let { o.put("roomLayout", it) }
         b.notes?.takeIf { it.isNotBlank() }?.let { o.put("notes", it) }
         b.appGrid?.takeIf { it.isNotBlank() }?.let { o.put("appGrid", it) }
+        b.background?.let { o.put("background", ModeLookCodec.encode(it)) }
         return o.toString(2)
     }
 
@@ -211,7 +214,8 @@ object BackupFormat {
         val appGrid = if (o.has("appGrid") && !o.isNull("appGrid")) {
             dev.landen.env.rooms.AppGrid.decode(o.optString("appGrid").take(40_000)).encode().ifBlank { null }
         } else null
-        return Backup(modes, rules, todos, feedback, learned, roomLayout, notes, appGrid, looks)
+        val background = if (o.isNull("background")) null else ModeLookCodec.decode(o.optString("background"))
+        return Backup(modes, rules, todos, feedback, learned, roomLayout, notes, appGrid, looks, background)
     }
 
     private fun JSONArray?.objects(): List<JSONObject> =

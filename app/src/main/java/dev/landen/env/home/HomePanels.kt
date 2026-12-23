@@ -61,6 +61,7 @@ import dev.landen.env.cards.PlayPosition
 import dev.landen.env.cards.Weather
 import dev.landen.env.cards.WeatherParse
 import dev.landen.env.core.AppContainer
+import dev.landen.env.core.theme.TextFamily
 import dev.landen.env.core.ui.WhileVisible
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -109,15 +110,15 @@ fun TinyWeather(container: AppContainer, askForCity: Boolean, onOpen: () -> Unit
     when {
         w != null -> TinyWeather(w, onOpen)
         askForCity && settings.weatherLat == null -> TinyShell("Pick your city for the weather", onSetUp) {
-            Text("Set a city for weather", color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 16.sp, style = TextStyle(shadow = HomeTextShadow))
+            Text("Set a city for weather", color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 16.sp, fontFamily = TextFamily, style = TextStyle(shadow = HomeTextShadow))
         }
     }
 }
 
 @Composable
 internal fun TinyWeather(w: Weather, onOpen: () -> Unit) = TinyShell("Open the weather", onOpen) {
-    Text(w.temp(w.temperature), color = Color.White, fontSize = 24.sp, lineHeight = 27.sp, maxLines = 1, style = TextStyle(shadow = HomeTextShadow))
-    Text(w.condition, color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TextStyle(shadow = HomeTextShadow))
+    Text(w.temp(w.temperature), color = Color.White, fontSize = 24.sp, lineHeight = 27.sp, maxLines = 1, fontFamily = TextFamily, style = TextStyle(shadow = HomeTextShadow))
+    Text(w.condition, color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, fontFamily = TextFamily, style = TextStyle(shadow = HomeTextShadow))
 }
 
 @Composable

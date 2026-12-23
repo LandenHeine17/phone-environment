@@ -55,6 +55,24 @@ object NoteText {
         return if (lostItsSpace) Edit(new.text.removeRange(line, line + 1), line) else new
     }
 
+    /**
+     * When you type fast, the keyboard's next change can come before it has seen what [typed] made of the last
+     * one. [raw] is what it thinks is there, [shown] what really is: this puts [next] on top of [shown].
+     */
+    fun catchUp(raw: Edit, shown: Edit, next: Edit): Edit {
+        if (raw.text == shown.text) return next
+        val from = minOf(raw.text.commonPrefixWith(next.text).length, raw.start, next.start)
+        val same = raw.text.substring(from).commonSuffixWith(next.text.substring(from)).length
+        val added = next.text.substring(from, next.text.length - same)
+        // From the cursor on, everything moved by as much as was put in or taken out there.
+        fun there(p: Int) = (if (p < raw.start) p else p + shown.text.length - raw.text.length).coerceIn(0, shown.text.length)
+        val a = there(from)
+        val b = maxOf(a, there(raw.text.length - same))
+        val text = shown.text.replaceRange(a, b, added)
+        fun cursor(p: Int) = (if (p <= from + added.length) a + (p - from) else p + text.length - next.text.length).coerceIn(0, text.length)
+        return Edit(text, cursor(next.start), cursor(next.end))
+    }
+
     /** The list button: the lines you're on get boxes, or lose them if they all have one. */
     fun toggleList(e: Edit): Edit {
         val from = lineStart(e.text, minOf(e.start, e.end))

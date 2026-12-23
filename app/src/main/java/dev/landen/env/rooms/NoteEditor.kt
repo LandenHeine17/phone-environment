@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,12 +68,18 @@ internal fun NoteEditor(store: NotesStore, id: Long, hasKeep: Boolean, act: Note
         else if (text.isNotBlank()) noteId = store.start(text).id
     }
 
+    // What the keyboard thinks is in the note, until it has been shown what really is.
+    val behind = remember { arrayOfNulls<NoteText.Edit>(1) }
+    SideEffect { behind[0] = null }
+
     fun change(next: TextFieldValue) {
         val old = NoteText.Edit(field.text, field.selection.start, field.selection.end)
-        val typed = NoteText.Edit(next.text, next.selection.start, next.selection.end)
+        val raw = NoteText.Edit(next.text, next.selection.start, next.selection.end)
+        val typed = behind[0]?.let { NoteText.catchUp(it, old, raw) } ?: raw
         val out = NoteText.typed(old, typed)
-        if (next.text == field.text && out.text != next.text) haptics.tick() // a box was ticked
-        field = if (out == typed) next else TextFieldValue(out.text, TextRange(out.start, out.end))
+        if (typed.text == old.text && out.text != old.text) haptics.tick() // a box was ticked
+        behind[0] = if (out == raw) null else raw
+        field = if (out == raw) next else TextFieldValue(out.text, TextRange(out.start, out.end))
         if (field.text != old.text) save(field.text)
     }
 

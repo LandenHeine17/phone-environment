@@ -158,6 +158,26 @@ class NotesTest {
     }
 
     @Test
+    fun fastTypingKeepsTheBox() {
+        fun next(raw: String, shown: String, then: String) = NoteText.catchUp(e(raw), e(shown), e(then)).marked()
+        // The keyboard sends "g" before it knows the new line got a box.
+        assertEquals("☐ tape\n☐ g|", next("☐ tape\n|", "☐ tape\n☐ |", "☐ tape\ng|"))
+        assertEquals("☐ tape\n☐ glue|", next("☐ tape\ng|", "☐ tape\n☐ g|", "☐ tape\nglue|"))
+        assertEquals("in the middle", "☐ ta\n☐ x|pe\n☐ b", next("☐ ta\n|pe\n☐ b", "☐ ta\n☐ |pe\n☐ b", "☐ ta\nx|pe\n☐ b"))
+        assertEquals("the list had ended", "☐ tape\ng|", next("☐ tape\n☐ \n|", "☐ tape\n|", "☐ tape\n☐ \ng|"))
+        assertEquals("nothing to catch up on", "ab|", next("a|", "a|", "ab|"))
+        // A whole list, with the keyboard always one step behind.
+        var raw = e("☐ a|")
+        var shown = raw
+        for (c in "\nbc\nd") {
+            val sent = NoteText.Edit(raw.text.replaceRange(raw.start, raw.start, c.toString()), raw.start + 1)
+            shown = NoteText.typed(shown, NoteText.catchUp(raw, shown, sent))
+            raw = sent
+        }
+        assertEquals("☐ a\n☐ bc\n☐ d|", shown.marked())
+    }
+
+    @Test
     fun aNoteTurnsIntoToDos() {
         assertEquals(listOf("eggs"), NoteText.todos("Shop\n☑ milk\n☐ eggs\n☐ "))
         assertEquals(emptyList<String>(), NoteText.todos("☑ milk"))

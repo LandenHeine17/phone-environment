@@ -156,7 +156,7 @@ internal fun PhoneLookPage(c: AppContainer, onBack: () -> Unit) {
                 enabled = allowed,
             )
         }
-        PageText("Each mode's Look can also hide most status bar icons. Everything goes back the way it was when the mode ends.")
+        PageText("A mode can also hide most status bar icons: open it under Modes. Everything goes back the way it was when the mode ends.")
         PageText("If you ever uninstall Phone Env, turn these off first so the phone isn't left gray.")
     }
 }

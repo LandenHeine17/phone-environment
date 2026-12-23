@@ -44,7 +44,7 @@ data class Mode(
     /** Feed sections shown normally. The rest are tucked into "Held for later" while this mode is on. */
     val breakthrough: Set<Section>,
     val cards: List<HomeCard>,
-    /** The fallback mode (Free). Can't be deleted, has no rules. */
+    /** The fallback mode (Normal). Can't be deleted, has no rules. */
     val isDefault: Boolean,
     val sortOrder: Int = 0,
 )
@@ -217,7 +217,7 @@ object ModeOverride {
 }
 
 /**
- * Starter modes (rename/cut freely). Only Free has no rules; the others wait for your details.
+ * Starter modes (rename/cut freely). Only Normal has no rules: it's on when no other mode is.
  * Class lets every Feed section through like normal (your call, Dec 18): it changes Home, not the Feed.
  */
 object StarterModes {

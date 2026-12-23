@@ -27,7 +27,7 @@ data class ActiveMode(
  * Decides the active mode: on Home's resume, once a minute while the app is open, and when a time
  * rule starts or ends ([ModeAlarm]).
  * The result is cached in a small prefs file, so Home shows the right pins and color the moment it
- * opens, without touching the database. In safe mode it always uses plain Free.
+ * opens, without touching the database. In safe mode it always uses plain Normal.
  */
 class ModeController(
     context: Context,

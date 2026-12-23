@@ -50,7 +50,7 @@ owner=$(S stat -c %u $D)
 put() { # file, xml body
   S "echo '<?xml version=\"1.0\" encoding=\"utf-8\"?><map>$2</map>' > $D/shared_prefs/$1.xml; chown $owner:$owner $D/shared_prefs/$1.xml; chmod 660 $D/shared_prefs/$1.xml; restorecon $D/shared_prefs/$1.xml"
 }
-put env_settings '<boolean name="feed_handle" value="true" /><boolean name="feed_handle_top" value="true" /><float name="feed_handle_x" value="0.5" /><string name="weather_city">Lincoln</string><boolean name="haptics" value="false" />'
+put env_settings '<boolean name="feed_handle" value="true" /><boolean name="feed_handle_top" value="true" /><float name="feed_handle_x" value="0.5" /><string name="weather_city">Lincoln</string><string name="room_layout">Feed:0,-1;Search:0,1;Todo:-1,0;Feedback:1,0;Review:-1,-1;Calendar:1,-1;Notes:-1,1;Apps:1,1</string><boolean name="haptics" value="false" />'
 put mode_looks "<string name=\"look_$wind\">Gradient|0.60|false|false|15</string>"
 put edge_handle '<long name="snoozed_until" value="9999999999999" />'
 put env_notes '<string name="notes">milk</string>'
@@ -114,9 +114,7 @@ S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE PhoneLook > /d
 has "it knows the command has been run" "Your laptop" "$(texts)"
 
 say "--- the Apps room"
-S am force-stop $P; sleep 1
-S "sed -i 's#</map>#<string name=\"room_layout\">Home:0,0;Feed:0,-1;Search:0,1;Todo:-1,0;Feedback:1,0;Review:-1,-1;Apps:1,1</string></map>#' $D/shared_prefs/env_settings.xml"
-home; sleep 4
+home; sleep 3
 S input swipe $((W * 8 / 10)) $((H * 8 / 10)) $((W * 2 / 10)) $((H * 3 / 10)) 250; sleep 5
 shot 40-apps-room
 has "the empty Apps room fills itself" "f|" "$(S cat $D/shared_prefs/env_settings.xml)"

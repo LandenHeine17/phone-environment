@@ -15,6 +15,8 @@ has() { # what, needle, haystack
   case "$3" in *"$2"*) say "ok    $1" ;; *) say "FAIL  $1 (no '$2')"; fails=$((fails + 1)) ;; esac
 }
 S() { adb shell "$@" 2>/dev/null | tr -d '\r'; }
+# The emulator itself can quit. Then nothing below means anything, so say so and stop.
+alive() { [ "$(timeout 10 adb shell echo yes 2>/dev/null | tr -d '\r')" = yes ] || { say "FAIL  the emulator quit"; tail -20 emulator.log; exit 1; }; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 gray() { S settings get secure accessibility_display_daltonizer_enabled; }
 home() { S input keyevent KEYCODE_HOME > /dev/null; sleep 3; }
@@ -115,6 +117,7 @@ S input keyevent KEYCODE_BACK; sleep 1
 other
 has "holding it doesn't make it go away" "ty=APPLICATION_OVERLAY" "$(S dumpsys window windows | grep -A12 "$P")"
 
+alive
 say "--- Settings, its own app"
 n=10
 for page in Main Setup Home Background Modes Weather Rooms PhoneLook Feed PullDown QuietApps HidePanel Learned Calendar Plans PlanRules Tasks Voice VoiceLaunch ShakeCommands Accounts Gmail AiModel PrivateSpace About Backup Developer; do
@@ -138,6 +141,7 @@ shot 41-apps-room-by-use
 has "and sorts itself once usage access is on" 'by_use" value="true"' "$(S cat $D/shared_prefs/apps_room.xml)"
 home
 
+alive
 say "--- zoomed out, moving a room"
 # Two fingers need the touchscreen itself: each line is "slot x y" in 1/1000 of the screen, "slot up" or "wait seconds".
 cat > "$OUT/touch.sh" <<'T'
@@ -175,6 +179,7 @@ say "rooms were $was"; say "rooms are  $(layout)"
 case "$(layout)" in *Todo:1,0*) say "ok    a room can be moved while zoomed out" ;; *) say "FAIL  the room didn't move"; fails=$((fails + 1)) ;; esac
 home; sleep 2
 
+alive
 say "--- Wind-down, while you're in another app"
 other
 check "not gray at noon" "null" "$(gray)"
@@ -198,6 +203,7 @@ has "Morning is on" "Morning" "$morning"
 has "with today's calendar" "Physics lecture" "$morning"
 has "and the weather" "°" "$morning"
 
+alive
 say "--- problems"
 adb logcat -d -b crash > "$OUT/crash.txt"
 adb logcat -d | grep -iE "$P|AndroidRuntime|Env[A-Z]" | tail -400 > "$OUT/log.txt"

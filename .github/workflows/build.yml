@@ -142,10 +142,17 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
-          yes | "$SDK/sdkmanager" "$IMAGE" "emulator" "platform-tools" > /dev/null
+          (yes || true) | "$SDK/sdkmanager" "$IMAGE" "emulator" "platform-tools" | tail -1
           echo no | "$SDK/avdmanager" create avd -n s24 -k "$IMAGE" -d pixel_7 --force
-          "$ANDROID_HOME/emulator/emulator" -avd s24 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
-          "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          "$ANDROID_HOME/emulator/emulator" -accel-check || true
+          nohup "$ANDROID_HOME/emulator/emulator" -avd s24 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 -partition-size 4096 > emulator.log 2>&1 < /dev/null &
+          for i in $(seq 90); do
+            sleep 3
+            [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+            [ $((i % 10)) = 0 ] && { echo "waiting, $((i * 3)) s"; tail -2 emulator.log; adb devices; }
+          done
+          [ "$(timeout 5 adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { cat emulator.log; exit 1; }
           sleep 10
       - name: Update it and try things
         run: |

@@ -47,7 +47,7 @@
     <!-- M9 Private Space: lets the default Home app list Private Space apps while it's unlocked. -->
     <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES" />
     <!-- Optional: only granted by one command from a computer (Settings shows it), and kept through updates.
-         Used for a mode's gray screen, a quieter status bar and animation speed; everything is put back afterwards.
+         Used to keep the phone dark, and for a mode's gray screen, a quieter status bar and animation speed (put back afterwards).
          Never remove this line: Android would drop the permission and the command would have to be run again. -->
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"

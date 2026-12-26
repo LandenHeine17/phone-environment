@@ -126,8 +126,8 @@ internal fun HomePage(c: AppContainer, nav: SettingsNav) {
             SettingRow("Rooms", subtitle = "$rooms on your map. Add or remove Notes and Apps", icon = Icons.Filled.Home, onClick = { nav.open(SettingsPage.Rooms) })
             GroupDivider()
             SettingRow(
-                "Gray screen and animations",
-                subtitle = if (allowed) "Ready. Pick which modes go gray" else "Needs one command from your laptop",
+                SettingsPage.PhoneLook.title,
+                subtitle = if (allowed) "Keep the phone dark, and which modes go gray" else "Needs one command from your laptop",
                 icon = EnvIcons.Bolt,
                 onClick = { nav.open(SettingsPage.PhoneLook) },
             )

@@ -122,7 +122,7 @@ The gear at the top right of Home, a long press on empty space there, "settings"
 
 | Page | What's there |
 | --- | --- |
-| Home | Background, modes, weather, rooms, gray screen and animations, colors, vibration |
+| Home | Background, modes, weather, rooms, dark, gray and animations, colors, vibration |
 | Feed | The pull-down strip, what it learned, quiet and skipped apps, hiding from Samsung's panel |
 | Calendar and to-dos | Which calendars show, plans from messages, which calendar gets what, Google Tasks |
 | Voice | Opening apps by voice, shake commands |
@@ -133,7 +133,7 @@ The gear at the top right of Home, a long press on empty space there, "settings"
 access, battery, calendar, weather, and what the features you use need. If the notification access
 switch is greyed out ("Restricted setting"): App info → ⋮ → **Allow restricted settings**, then try again.
 
-## The laptop command (gray screen, quiet status bar, faster animations)
+## The laptop command (staying dark, gray screen, quiet status bar, faster animations)
 
 Android only gives the permission for these from a computer. With USB debugging on and the phone
 plugged in, run this **once**:
@@ -144,10 +144,15 @@ adb shell pm grant dev.landen.env android.permission.WRITE_SECURE_SETTINGS
 ```
 
 It survives every update, because updates keep the same package and signing key. Uninstalling undoes
-it. (The dev build is `dev.landen.env.dev`.) Settings → Home → Gray screen and animations shows
+it. (The dev build is `dev.landen.env.dev`.) Settings → Home → Dark, gray and animations shows
 whether it worked.
 
-Phone Env remembers what each setting was and puts it back when the mode ends, in safe mode, and when
+**Keep the phone dark** (on by default) turns the phone dark again whenever something turns it light:
+Samsung's dark mode schedule, its Sleep mode, another app. The same page says when it last went light and
+what the phone's own setting said then. If something keeps insisting on light, it gives up after three tries
+until the next mode. A schedule it replaced comes back when you switch it off.
+
+For the rest, Phone Env remembers what each setting was and puts it back when the mode ends, in safe mode, and when
 you switch it off. If you uninstall while the screen is gray, Phone Env can't put it back: turn it off
 in Android Settings → Accessibility → Vision enhancements → Color correction.
 
@@ -183,7 +188,7 @@ app/src/main/java/dev/landen/env/
   ideas/          plans from messages: rules, the on-phone model, calendar writing
   review/         the Review room
   modes/, looks/  mode engine, sensors and screens; what each mode looks like
-  extras/         SystemLook: gray screen, quiet status bar, animations
+  extras/         SystemLook: gray screen, quiet status bar, animations; KeepDark: dark mode
   voice/          twist and shake detection, listening, app matching, commands, timers
   google/, gmail/ Google sign-in, the Gmail inbox
   cards/          what's next, calendar, weather, music, background workers

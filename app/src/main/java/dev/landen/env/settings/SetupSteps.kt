@@ -19,7 +19,7 @@ data class SetupFacts(
     /** The wrist twist or the double chop is on, so the microphone matters. */
     val usesVoice: Boolean,
     val laptopCommand: Boolean,
-    /** A mode wants a gray screen or a quiet status bar, or fast animations are on. */
+    /** The phone should stay dark, a mode wants a gray screen or a quiet status bar, or fast animations are on. */
     val usesPhoneLook: Boolean,
 ) {
     /** The steps that apply to how you use the app, in order. */
@@ -55,7 +55,7 @@ data class SetupFacts(
                 microphone = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
                 usesVoice = s.voiceTwist || s.voiceShake,
                 laptopCommand = c.systemLook.allowed.value,
-                usesPhoneLook = c.systemLook.fastAnimations.value || c.looks.looks.value.values.any { it.grayscale || it.quietStatusBar },
+                usesPhoneLook = c.keepDark.on.value || c.systemLook.fastAnimations.value || c.looks.looks.value.values.any { it.grayscale || it.quietStatusBar },
             )
         }
     }

@@ -12,6 +12,7 @@ import dev.landen.env.ideas.IdeasRepository
 import dev.landen.env.ideas.model.ModelClient
 import dev.landen.env.ideas.model.ModelRunner
 import dev.landen.env.ideas.model.ModelStore
+import dev.landen.env.extras.KeepDark
 import dev.landen.env.extras.SystemLook
 import dev.landen.env.feedback.FeedbackStore
 import dev.landen.env.gmail.GmailClient
@@ -42,6 +43,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
@@ -83,6 +85,11 @@ class AppContainer(context: Context) {
     /** Gray screen, quiet status bar, faster animations (after the laptop command). */
     val systemLook: SystemLook by lazy { SystemLook(appContext) }
 
+    /** Turns the phone dark again when something turns it light (same laptop command). */
+    val keepDark: KeepDark by lazy {
+        KeepDark(appContext, appScope, mayChange = { systemLook.allowed.value && !safeMode.isOn }, modeName = { modes.active.value.mode.name })
+    }
+
     /** Puts the phone the way the current mode wants it, right now. */
     fun applySystemLook() = systemLook.apply(looks.get(modes.active.value.mode.id), safeMode.isOn)
 
@@ -92,6 +99,12 @@ class AppContainer(context: Context) {
             combine(modes.active, looks.looks, safeMode.on, systemLook.fastAnimations, systemLook.allowed) { a, l, safe, fast, ok ->
                 listOf(a.mode.id, l[a.mode.id], safe, fast, ok)
             }.distinctUntilChanged().collect { applySystemLook() }
+        }
+        keepDark.start()
+        appScope.launch {
+            // Also after the laptop command and when safe mode ends: the phone may be light by then.
+            combine(modes.active, safeMode.on, systemLook.allowed) { a, safe, ok -> listOf(a.mode.id, safe, ok) }
+                .distinctUntilChanged().drop(1).collect { keepDark.modeChanged() }
         }
     }
     val edgeHandle: EdgeHandle by lazy { EdgeHandle(appContext, settings, safeMode, appScope) }

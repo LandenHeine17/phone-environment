@@ -12,7 +12,7 @@ enum class SettingsPage(val title: String) {
     ModeEdit("Edit mode"),
     Weather("Weather"),
     Rooms("Rooms"),
-    PhoneLook("Gray screen and animations"),
+    PhoneLook("Dark, gray and animations"),
 
     Feed("Feed"),
     PullDown("Pull the Feed down"),

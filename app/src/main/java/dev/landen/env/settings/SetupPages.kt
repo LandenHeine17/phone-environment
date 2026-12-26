@@ -33,6 +33,8 @@ import dev.landen.env.core.ui.RowGroup
 import dev.landen.env.core.ui.SectionLabel
 import dev.landen.env.core.ui.SwitchRow
 import dev.landen.env.core.ui.rememberPermissionAsk
+import dev.landen.env.extras.KeepDark
+import dev.landen.env.extras.WentLight
 import dev.landen.env.looks.ModeLook
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
@@ -88,7 +90,7 @@ internal fun SetupPage(c: AppContainer, nav: SettingsNav) {
                 SetupStep.Microphone -> SetupItem(done, "Microphone", "For opening apps by voice and shake commands.", "Allow microphone") {
                     ask(listOf(Manifest.permission.RECORD_AUDIO))
                 }
-                SetupStep.LaptopCommand -> SetupItem(done, "Gray screen", "A mode wants a gray screen, and that needs one command from your laptop.", "Show me") {
+                SetupStep.LaptopCommand -> SetupItem(done, "Dark and gray screen", "Keeping the phone dark and a mode's gray screen need one command from your laptop.", "Show me") {
                     nav.open(SettingsPage.PhoneLook)
                 }
             }
@@ -121,16 +123,29 @@ private fun SetupItem(
     }
 }
 
-/** Gray screen, quieter status bar and fast animations: the one laptop command, then what to do with it. */
+/** Staying dark, gray screen, quieter status bar and fast animations: the one laptop command, then what to do with it. */
 @Composable
 internal fun PhoneLookPage(c: AppContainer, onBack: () -> Unit) {
     val allowed by c.systemLook.allowed.collectAsStateWithLifecycle()
     val fast by c.systemLook.fastAnimations.collectAsStateWithLifecycle()
+    val dark by c.keepDark.on.collectAsStateWithLifecycle()
+    val wentLight by c.keepDark.last.collectAsStateWithLifecycle()
     val modes by remember { c.modeRepository.observeModes().catch { emit(emptyList()) } }.collectAsStateWithLifecycle(emptyList())
     val looks by c.looks.looks.collectAsStateWithLifecycle()
 
     Page(SettingsPage.PhoneLook.title, onBack) {
         PageCard { LaptopCommand(c) }
+        SectionLabel("Dark mode")
+        RowGroup {
+            SwitchRow(
+                "Keep the phone dark",
+                checked = dark && allowed,
+                onCheckedChange = { c.keepDark.set(it) },
+                subtitle = "If anything turns the phone light, it goes dark again. Switch this off to use light mode",
+                enabled = allowed,
+            )
+        }
+        wentLight?.let { PageText(wentLightText(it, java.time.ZoneId.systemDefault())) }
         SectionLabel("Gray screen while a mode is on")
         RowGroup {
             modes.forEachIndexed { i, mode ->
@@ -156,9 +171,27 @@ internal fun PhoneLookPage(c: AppContainer, onBack: () -> Unit) {
                 enabled = allowed,
             )
         }
-        PageText("A mode can also hide most status bar icons: open it under Modes. Everything goes back the way it was when the mode ends.")
+        PageText("A mode can also hide most status bar icons: open it under Modes. The gray screen and the icons go back the way they were when the mode ends.")
         PageText("If you ever uninstall Phone Env, turn these off first so the phone isn't left gray.")
     }
+}
+
+/** "Last went light Dec 25, 11:16 PM, 2 seconds after Morning came on. ..." */
+internal fun wentLightText(l: WentLight, zone: java.time.ZoneId): String {
+    val time = java.time.Instant.ofEpochMilli(l.at).atZone(zone).format(java.time.format.DateTimeFormatter.ofPattern("MMM d, h:mm a", java.util.Locale.US))
+    val seconds = l.sinceMode / 1000
+    val mode = when {
+        seconds < 1 -> "right as ${l.mode} came on"
+        seconds == 1L -> "a second after ${l.mode} came on"
+        seconds < 120 -> "$seconds seconds after ${l.mode} came on"
+        else -> "with ${l.mode} on"
+    }
+    val then = when (l.fixed) {
+        true -> "Phone Env put it back to dark."
+        false -> "Phone Env tried to put it back, but the phone stayed light."
+        null -> ""
+    }
+    return listOf("Last went light $time, $mode.", KeepDark.cause(l.setting), then).filter { it.isNotEmpty() }.joinToString(" ")
 }
 
 /** The command to run once from a laptop, with a copy button, and whether it has worked. */

@@ -155,7 +155,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: ${{ fromJSON(inputs.tests || '["phone-test","running-test","rooms-test","calendar-test","pictures-test"]') }}
+        test: ${{ fromJSON(inputs.tests || '["phone-test","running-test","rooms-test","calendar-test","pictures-test","dark-test"]') }}
     env:
       IMAGE: system-images;android-35;google_apis;x86_64
     steps:

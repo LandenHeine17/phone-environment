@@ -80,9 +80,12 @@ S pm grant $P android.permission.READ_CALENDAR
 read -r W H < <(S wm size | tail -1 | sed 's/.*: //; s/x/ /')
 S logcat -c
 home; sleep 3; shot 42-home
-S input swipe $((W * 25 / 100)) $((H / 2)) $((W * 85 / 100)) $((H / 2)) 250; sleep 4
+for i in 1 2 3; do # right after a start this slow emulator can miss a swipe (the releases before too)
+  S input swipe $((W * 25 / 100)) $((H / 2)) $((W * 85 / 100)) $((H / 2)) 250; sleep 4
+  plans=$(texts); case "$plans" in *"Add a to-do"*) break ;; esac
+  say "swipe $i to Plans was missed"
+done
 shot 43-plans-todo
-plans=$(texts)
 has "Plans is left of Home, on To-do" "Add a to-do" "$plans"
 has "with a switch to the calendar" 'text="Calendar"' "$plans"
 tap Calendar; shot 44-plans-calendar

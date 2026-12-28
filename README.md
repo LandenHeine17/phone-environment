@@ -15,7 +15,8 @@ No Android Studio needed. Every push to `main` makes GitHub Actions:
 
 The app checks those releases for updates (quietly every few hours, or from Settings → About)
 and hands the new APK to Android's installer. You confirm the install.
-The update check is a plain GET to GitHub; nothing from the phone is sent.
+The update check is a plain GET to GitHub; nothing from the phone is sent. A release also holds a small `.dm` file: it
+tells Android which parts to compile while it installs, so an update isn't slow until the phone's next night on the charger.
 It only works while this repo is **public**.
 
 ### Signing key (needed for updates to install over each other)
@@ -82,17 +83,18 @@ If Home is broken or crashing:
   make lists you can tick, turn one into to-dos. **Keep** on a note adds or moves it to Google Keep. Google
   only gives company administrators an API for Keep, so Keep opens with the note written, and a moved note
   stays here until you say it arrived. Deleted notes wait 30 days.
-- **Background:** your wallpaper, one photo, an album, or photos you pick from Immich. The same in every mode.
+- **Wallpaper:** Settings → Home → Wallpaper shows your lock screen and Home side by side. Tap one, then choose what's
+  on it: the phone's own wallpaper, one photo, an album, or photos you pick from Immich. The same in every mode.
   With more than one, the next comes at random: each shows once before any comes back.
   Photos are cut to the screen around the faces in them. Google's ML Kit finds those on the phone, once per photo,
   with its model inside the app; the parts of it that report usage to Google are taken out in the manifest.
-  Settings → Home → Pictures on other screens puts one behind every other screen too: Home's or another,
+  Other screens on that page puts one behind every other screen too: Home's or another,
   with a photo of its own or plain black for any of them. Each picture is shaded as much as its light parts
   need, so text stays readable.
-- **Photos from Immich:** connect an album on your own Immich server (1.135 or newer) and tap the photos that
+- **Immich:** connect an album on your own Immich server (1.135 or newer) and tap the photos that
   may show, separately for Home and for the lock screen. The album stays in step, but a new photo only shows once you
   pick it. Picked photos are copied to the phone, so they show without a connection too. The lock screen's next one
-  goes up just after the screen turns off (an hour apart, a day, or every time); the wallpaper behind Samsung's own
+  goes up just after the screen turns off (15 minutes, an hour or a day apart, or every time); the wallpaper behind Samsung's own
   home screen is never touched. The API key only needs `album.read`, `asset.read`, `asset.view` and
   `asset.download`. It's encrypted with a key in the phone's secure hardware, left out of backups, only sent to the
   address you typed, and never over plain http outside your own network or Tailscale.
@@ -102,6 +104,8 @@ If Home is broken or crashing:
   Updates and Noise. Reply, use the app's own buttons, or open it. Hold a card to hide ones like
   it, or make them persistent, quiet or important. Ads stay out. Sign-in codes show for
   60 seconds and are never saved. Banks, authenticators and password managers are never read.
+  With Gmail connected, unread mail from your inbox's main tab comes in the same way, one card a conversation, and
+  leaves once you've read it anywhere. Gmail's own notification about the same mail shares its card.
 - **Running:** things that stay up while they run (Tailscale, Maps, music) have a row at the top of the Feed
   instead of a card. Hold one to also hide it from Samsung's bar. Android doesn't let an app remove those, so
   Phone Env snoozes them an hour at a time: the app keeps running, and without Phone Env they come back.
@@ -120,6 +124,10 @@ If Home is broken or crashing:
   Chop the phone twice for commands: "add milk to my list", "set a timer for 5 minutes", "make a note:
   the gate code is 4417", "call mom", "text Sam I'm on my way". To-dos, notes and timers happen right
   away, calls and texts wait for your tap.
+- **Feedback:** say or type what to change, with up to 6 pictures a note. Without a key it opens a filled-in issue page
+  on GitHub, which can't take pictures from an app. With a GitHub key of yours (Settings → Accounts and AI → GitHub, only
+  Contents and Issues on this repo) it makes the issue itself after asking you, and puts the pictures on a branch of
+  their own, `feedback-pictures`. This repo is public, so those pictures are too.
 - **When something breaks:** three crashes in two minutes turn on safe mode (plain Home). A database
   that can't open is reset and Home says so. The problem log holds error types, never your messages.
 
@@ -130,11 +138,11 @@ The gear at the top right of Home, a long press on empty space there, "settings"
 
 | Page | What's there |
 | --- | --- |
-| Home | Background, lock screen, modes, weather, rooms, dark, gray and animations, colors, vibration |
+| Home | Wallpaper (Home, lock screen and the rest), modes, weather, rooms, dark, gray and animations, colors, vibration |
 | Feed | The pull-down strip, what it learned, quiet and skipped apps, hiding from Samsung's panel |
 | Calendar and to-dos | Which calendars show, plans from messages, which calendar gets what, Google Tasks |
 | Voice | Opening apps by voice, shake commands |
-| Accounts and AI | Gmail, the on-phone AI, Private Space |
+| Accounts and AI | Gmail, GitHub for feedback, the on-phone AI, Private Space |
 | About | Updates, backup, feedback, developer tools, switching the Home app |
 
 "Finish setup" shows at the top only while something is missing: the default Home app, notification

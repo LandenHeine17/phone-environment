@@ -93,7 +93,10 @@ everything() { # name
   notes
   moves "$1"
   rooms "$1"
-  say "$1: memory $(S dumpsys meminfo $P | grep -m1 "TOTAL PSS" | awk '{print int($3 / 1024)}') MB"
+  # Freshly started and back on Home, so it isn't about which room was open last.
+  S am force-stop $P; sleep 3; home; sleep 10; home; sleep 5
+  S dumpsys meminfo $P > "$OUT/memory-$1.txt"
+  say "$1: memory $(grep -m1 "TOTAL PSS" "$OUT/memory-$1.txt" | awk '{print int($3 / 1024)}') MB ($(grep -E "^ +(Java Heap|Native Heap|Code|Stack|Graphics|Private Other|System):" "$OUT/memory-$1.txt" | sed -E 's/^ +//; s/: +([0-9]+).*/ \1/' | tr '\n' ',') in KB)"
 }
 
 say "--- build $FROM"

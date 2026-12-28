@@ -88,6 +88,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Env">
 
+        <!-- assetsPaths: plain Android recolors itself after the lock screen's picture; Home needn't start over for that. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -97,7 +98,7 @@
             android:resumeWhilePausing="true"
             android:clearTaskOnLaunch="true"
             android:windowSoftInputMode="adjustResize"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection">
+            android:configChanges="assetsPaths|keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection">
             <!-- Home. Android sends Home button presses and swipe-up-to-home here once this is the default Home app. -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

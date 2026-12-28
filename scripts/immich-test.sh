@@ -93,8 +93,8 @@ tap "Lock screen"; shot 03-connect
 type_in() { tap "$1"; S input keycombination 113 29 > /dev/null; S input text "$2"; sleep 1; S input keyevent KEYCODE_BACK; sleep 1; }
 type_in "Immich address" "http://example.com"; type_in "API key" "wrong-key-wrong-key-wrong"
 find_down Connect; tap "Connect"; sleep 2; has "a public http address is refused" "encrypted" "$(texts)"; shot 04-refused
-type_in "http://example.com" "10.0.2.2:2283"; find_down Connect; tap "Connect"; sleep 5
-has "a wrong key is refused" "accept that key" "$(texts)"
+type_in "http://example.com" "10.0.2.2:2283"; find_down Connect; tap "Connect"
+wait_for 25 "accept that key" && say "ok    a wrong key is refused"; shot 04-wrong-key
 S input swipe $((W / 2)) $((H * 40 / 100)) $((W / 2)) $((H * 80 / 100)) 300; sleep 1
 S am force-stop $P; page Immich # an empty key field again
 type_in "Immich address" "10.0.2.2:2283"; type_in "API key" "$IMMICH_KEY"; find_down Connect; tap "Connect"

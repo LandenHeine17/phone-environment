@@ -66,6 +66,17 @@ class MovingRoomsTest {
     }
 
     @Test
+    fun zoomedOutTheRoomsAreBuiltOneByOne() {
+        assertEquals(setOf(Room.Home), camera.composed)
+        open()
+        var n = 1
+        while (camera.buildNext()) { n++; assertEquals("one more each time", n, camera.composed.size) }
+        assertEquals(rooms.toSet(), camera.composed)
+        camera.forgetBuilt()
+        assertEquals(setOf(Room.Home), camera.composed)
+    }
+
+    @Test
     fun theZoomedOutMapStaysAboveTheHintAndBelowTheClock() {
         open()
         val half = camera.view.zoom * camera.height / 2f

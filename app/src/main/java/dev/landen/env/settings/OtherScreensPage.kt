@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +39,7 @@ import kotlinx.coroutines.launch
 
 /** One switch for a picture behind every screen that's black, which picture, and a choice for each screen. */
 @Composable
-internal fun OtherScreensPage(c: AppContainer, onBack: () -> Unit) {
+internal fun OtherScreensPage(c: AppContainer, nav: SettingsNav) {
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
     val screens by c.looks.screens.collectAsStateWithLifecycle()
@@ -69,7 +71,7 @@ internal fun OtherScreensPage(c: AppContainer, onBack: () -> Unit) {
     }
 
     val shared = if (screens.another) others else home
-    Page(SettingsPage.OtherScreens.title, onBack) {
+    Page(SettingsPage.OtherScreens.title, nav::back, subtitle = "Feed, Plans, Notes, Settings and the rest") {
         RowGroup(Modifier.padding(top = 8.dp)) {
             SwitchRow(
                 "Show a picture behind them",
@@ -86,7 +88,15 @@ internal fun OtherScreensPage(c: AppContainer, onBack: () -> Unit) {
             GroupDivider()
             Choice("Another one", "All of these screens share it", selected = screens.another) { set(screens.copy(another = true)) }
         }
-        if (screens.another) PictureChoices(c, ModeLooksStore.OTHERS, others) { setOthers(it) }
+        if (screens.another) {
+            Spacer(Modifier.height(12.dp))
+            WallpaperChoices(
+                c, nav,
+                Wall(ModeLooksStore.OTHERS, null, others.backdrop.takeIf { others.showsPicture }, others.albumEvery),
+                onUse = { b -> setOthers { it.with(b) } },
+                onEvery = { m -> setOthers { it.copy(albumEvery = m) } },
+            )
+        }
 
         SectionLabel("Each screen")
         RowGroup {

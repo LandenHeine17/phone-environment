@@ -41,13 +41,15 @@ prefs() { # every room on the map
 notes() { # something to look at in the Feed
   for i in $(seq 1 24); do S cmd notification post -S bigtext -t "'Message $i'" "speed$i" "'Something somebody wrote about plan number $i, long enough for two lines on the card.'" > /dev/null; done
 }
-opened() { # name: opening from nothing, the middle of nine
-  local all=""
+opened() { # name: opening from nothing, the middle of nine. Android starts a killed Home again by itself, and notes how long it took.
+  local all="" t
   home
   for _ in $(seq 9); do
-    S am force-stop $P; sleep 1.5
-    all="$all $(S am start -W -n $P/.MainActivity -a android.intent.action.MAIN -c android.intent.category.HOME | grep -oE "TotalTime: [0-9]+" | grep -oE "[0-9]+")"
-    sleep 2.5
+    S logcat -b events -c > /dev/null
+    S am force-stop $P; sleep 5
+    t=$(S logcat -b events -d | grep "wm_activity_launch_time" | grep "$P/" | tail -1 | grep -oE "[0-9]+\]" | tr -d ']')
+    [ -n "$t" ] || { S am start -W -n $P/.MainActivity > /dev/null; sleep 2; t=$(S logcat -b events -d | grep "wm_activity_launch_time" | grep "$P/" | tail -1 | grep -oE "[0-9]+\]" | tr -d ']'); }
+    all="$all $t"
   done
   say "$1: opens in $(echo $all | tr ' ' '\n' | sort -n | awk '{a[NR]=$1} END {print a[int((NR+1)/2)]}') ms (all: $all)"
 }
@@ -107,7 +109,7 @@ if [ -f "$DM" ]; then
   mkdir -p both; cp "$NEW" both/base.apk; cp "$DM" both/base.dm
   adb install-multiple -r both/base.apk both/base.dm > "$OUT/install.txt" 2>&1
 else adb install -r "$NEW" > "$OUT/install.txt" 2>&1; fi
-case "$(cat "$OUT/install.txt")" in *Success*) say "ok    installs over build $FROM" ;; *) fail "the update didn't install: $(tail -1 "$OUT/install.txt")" ;; esac
+case "$(cat "$OUT/install.txt")" in *Success*) say "ok    installs over build $FROM" ;; *) fail "the update didn't install: $(tr "\n" " " < "$OUT/install.txt")" ;; esac
 everything new
 alive
 adb logcat -d -b crash > "$OUT/crash.txt"

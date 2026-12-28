@@ -77,11 +77,10 @@ private enum class Filter(val title: String) { All("All"), Picked("Picked"), Lef
 
 /** Every photo in the album. Tap to pick for Home or for the lock screen, hold to see how it looks there. */
 @Composable
-internal fun ImmichPickPage(c: AppContainer, onBack: () -> Unit) {
+internal fun ImmichPickPage(c: AppContainer, place: Place, onPlace: (Place) -> Unit, onBack: () -> Unit) {
     val s by c.immich.state.collectAsStateWithLifecycle()
     val looks by c.looks.looks.collectAsStateWithLifecycle()
     val lock by c.lockScreen.state.collectAsStateWithLifecycle()
-    var place by rememberSaveable { mutableStateOf(Place.Home) }
     var filter by rememberSaveable { mutableStateOf(Filter.All) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val picks = s.picks(place)
@@ -91,7 +90,7 @@ internal fun ImmichPickPage(c: AppContainer, onBack: () -> Unit) {
     }
     LaunchedEffect(Unit) { c.appScope.launch { c.immich.sync(maxAgeMs = 60_000) } }
 
-    val inUse = if (place == Place.Home) looks[ModeLooksStore.BACKGROUND]?.backdrop == Backdrop.Immich else lock.on
+    val inUse = if (place == Place.Home) looks[ModeLooksStore.BACKGROUND]?.backdrop == Backdrop.Immich else lock.source == Backdrop.Immich
     EnvPanel(
         title = SettingsPage.ImmichPick.title,
         subtitle = "${s.albumName ?: "Your album"} · tap to pick, hold to look",
@@ -100,15 +99,15 @@ internal fun ImmichPickPage(c: AppContainer, onBack: () -> Unit) {
             when {
                 s.problem != null -> Notice(s.problem.orEmpty(), tone = Tone.Error)
                 s.showing(place).isNotEmpty() && !inUse && place == Place.Home ->
-                    UseThem("Home doesn't use these yet.", "Use them on Home") { useOnHome(c, true) }
+                    UseThem("Home doesn't use these yet.", "Use them on Home") { c.looks.setBackground(c.looks.background.copy(backdrop = Backdrop.Immich)) }
                 s.showing(place).isNotEmpty() && !inUse ->
-                    UseThem("Your lock screen doesn't use these yet. $LOCK_WARNING", "Use them on the lock screen") { c.lockScreen.turn(true) }
+                    UseThem("Your lock screen doesn't use these yet." + (if (lock.on) "" else " $LOCK_WARNING"), "Use them on the lock screen") { c.lockScreen.use(Backdrop.Immich) }
                 s.getting > 0 -> PageText("Copying ${s.getting} to your phone…")
             }
         },
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.ScreenPad, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Place.entries.forEach { p -> PlaceTab(p, s.showing(p).size, p == place, Modifier.weight(1f)) { place = p } }
+            Place.entries.forEach { p -> PlaceTab(p, s.showing(p).size, p == place, Modifier.weight(1f)) { onPlace(p) } }
         }
         Row(Modifier.padding(horizontal = Dimens.ScreenPad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Filter.entries.forEach { f -> FilterChip(selected = f == filter, onClick = { filter = f }, label = { Text(f.title) }) }

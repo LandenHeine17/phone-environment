@@ -183,8 +183,12 @@ class ImmichPhotos(context: Context, private val looks: ModeLooksStore, private 
 
     // --- Picking ---
 
-    fun pick(id: String, place: Place, on: Boolean) {
-        val next = _state.value.picks(place).let { if (on) it + id else it - id }
+    fun pick(id: String, place: Place, on: Boolean) = picked(place, _state.value.picks(place).let { if (on) it + id else it - id })
+
+    /** What's picked for [from] is picked for [to] too, and nothing else is. */
+    fun pickTheSame(from: Place, to: Place) = picked(to, _state.value.picks(from))
+
+    private fun picked(place: Place, next: Set<String>) {
         prefs.edit { putString(place.name, next.joinToString(",")) }
         _state.update { if (place == Place.Home) it.copy(home = next) else it.copy(lock = next) }
         wanted.trySend(Unit)

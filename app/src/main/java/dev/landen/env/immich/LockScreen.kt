@@ -10,6 +10,7 @@ import android.os.PowerManager
 import android.util.Log
 import androidx.core.content.edit
 import dev.landen.env.core.SafeModeStore
+import dev.landen.env.looks.Backdrop
 import dev.landen.env.looks.ModeLooksStore
 import dev.landen.env.looks.Turns
 import kotlinx.coroutines.CoroutineScope
@@ -26,15 +27,18 @@ import java.io.File
 import kotlin.random.Random
 
 data class LockState(
-    val on: Boolean = false,
+    /** Your photo, an album or Immich. Null leaves the lock screen to the phone. */
+    val source: Backdrop? = null,
     /** How often a new one comes, in minutes. 0 = each time the screen goes off. */
     val every: Int = 60,
     val changedAt: Long = 0,
     val problem: String? = null,
-)
+) {
+    val on: Boolean get() = source != null
+}
 
 /**
- * Puts one of the photos you picked on the lock screen, at random. It only sets the lock screen's own
+ * Puts your photo on the lock screen, or one of an album's or of your Immich picks at random. It only sets the lock screen's own
  * wallpaper: the one behind Samsung's home screen is never touched. A new photo goes up just after the
  * screen turns off, so it's there when you look next and nothing changes while you're using the phone.
  */
@@ -53,9 +57,13 @@ class LockScreen(
     private var watching = false
 
     private val _state = MutableStateFlow(
-        LockState(prefs.getBoolean(ON, false), prefs.getInt("every", 60).takeIf { it in EVERY } ?: 60, prefs.getLong("at", 0)),
+        LockState(readSource(), prefs.getInt("every", 60).takeIf { it in EVERY } ?: 60, prefs.getLong("at", 0)),
     )
     val state: StateFlow<LockState> = _state.asStateFlow()
+
+    /** Up to v0.1.139 it was on or off, and on meant Immich. */
+    private fun readSource(): Backdrop? =
+        if (!prefs.getBoolean(ON, false)) null else SOURCES.firstOrNull { it.name == prefs.getString("source", null) } ?: Backdrop.Immich
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
@@ -77,12 +85,24 @@ class LockScreen(
         watching = on
     }
 
-    fun turn(on: Boolean) {
-        prefs.edit { putBoolean(ON, on) }
-        _state.update { it.copy(on = on, problem = null) }
+    /** Shows this from now on. Null stops changing it: the last photo stays until you choose another in the phone's settings. */
+    fun use(source: Backdrop?) {
+        prefs.edit { putBoolean(ON, source != null); if (source != null) putString("source", source.name) }
+        _state.update { it.copy(source = source, problem = null) }
         sync()
-        if (on) scope.launch(Dispatchers.IO) { change() }
+        if (source != null) scope.launch(Dispatchers.IO) { change() }
     }
+
+    /** What can show, in order. Off the main thread. */
+    private fun choices(): List<Uri> = when (_state.value.source) {
+        Backdrop.Photo -> listOf(looks.photoFile(ModeLooksStore.LOCK)).filter { it.exists() }.map { Uri.fromFile(it) }
+        Backdrop.Album -> looks.albumPhotos(ModeLooksStore.LOCK)
+        Backdrop.Immich -> photos.ready(Place.Lock)
+        else -> emptyList()
+    }
+
+    /** The photo that's up, when Phone Env put it there. Off the main thread. */
+    fun showing(): Uri? = choices().let { from -> prefs.getString("shown", null).let { up -> from.firstOrNull { it.lastPathSegment == up } } }
 
     fun every(minutes: Int) {
         prefs.edit { putInt("every", minutes) }
@@ -91,7 +111,7 @@ class LockScreen(
 
     /** You picked other photos: one that isn't picked anymore goes away now, not at the next turn. */
     fun photosChanged() {
-        if (!_state.value.on) return
+        if (_state.value.source != Backdrop.Immich) return
         scope.launch(Dispatchers.IO) {
             val now = photos.ready(Place.Lock)
             if (now.isNotEmpty() && now.none { it.lastPathSegment == prefs.getString("shown", null) }) change()
@@ -100,7 +120,7 @@ class LockScreen(
 
     suspend fun change(whileOff: Boolean = false) = busy.withLock {
         if (!_state.value.on || safeMode.isOn) return@withLock
-        val from = photos.ready(Place.Lock)
+        val from = choices()
         if (from.isEmpty()) return@withLock
         if (whileOff) {
             // Turned on again right away: leave it for the next time.
@@ -135,9 +155,11 @@ class LockScreen(
     companion object {
         const val PREFS = "lock_screen"
         const val ON = "on"
-        val EVERY = listOf(0, 60, 1440)
+        val EVERY = listOf(0, 15, 60, 1440)
+        private val SOURCES = listOf(Backdrop.Photo, Backdrop.Album, Backdrop.Immich)
 
-        fun isDue(s: LockState, now: Long): Boolean = s.on && (s.every == 0 || now < s.changedAt || now - s.changedAt >= s.every * 60_000L)
+        /** One photo only goes up again if it didn't work the last time. */
+        fun isDue(s: LockState, now: Long): Boolean = s.on && if (s.source == Backdrop.Photo) s.problem != null else (s.every == 0 || now < s.changedAt || now - s.changedAt >= s.every * 60_000L)
 
         /** The next turn and its photo, never the one that's up unless it's the only one. */
         fun pick(from: List<Uri>, turn: Long, shown: String?): Pair<Long, Uri> {

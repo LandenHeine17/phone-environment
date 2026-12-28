@@ -130,7 +130,7 @@ has "holding it doesn't make it go away" "ty=APPLICATION_OVERLAY" "$(S dumpsys w
 alive
 say "--- Settings, its own app"
 n=10
-for page in Main Setup Home Background Modes Weather Rooms PhoneLook Feed PullDown QuietApps HidePanel Learned Calendar Plans PlanRules Tasks Voice VoiceLaunch ShakeCommands Accounts Gmail AiModel PrivateSpace About Backup Developer; do
+for page in Main Setup Home Background OtherScreens Immich Modes Weather Rooms PhoneLook Feed PullDown QuietApps HidePanel Learned Calendar Plans PlanRules Tasks Voice VoiceLaunch ShakeCommands Accounts Gmail GitHub AiModel PrivateSpace About Backup Developer; do
   S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE $page > /dev/null; sleep 2
   shot "$n-settings-$page"; n=$((n + 1))
   has "$page opens" "SettingsActivity" "$(S dumpsys activity activities | grep -m1 topResumedActivity)"

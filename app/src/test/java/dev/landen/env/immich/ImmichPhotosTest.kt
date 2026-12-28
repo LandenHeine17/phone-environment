@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import dev.landen.env.core.SafeModeStore
 import dev.landen.env.immich.StandIn.Answer
 import dev.landen.env.looks.Backdrop
 import dev.landen.env.looks.FaceFinder
@@ -175,12 +176,15 @@ class ImmichPhotosTest {
 
     @Test
     fun theLockScreenChangesWhenItsDue() {
-        val s = LockState(on = true, every = 60, changedAt = 1_000_000)
+        val s = LockState(Backdrop.Immich, every = 60, changedAt = 1_000_000)
         assertFalse(LockScreen.isDue(s, 1_000_000 + 59 * 60_000L))
         assertTrue(LockScreen.isDue(s, 1_000_000 + 60 * 60_000L))
         assertTrue("the clock was set back", LockScreen.isDue(s, 5))
         assertTrue(LockScreen.isDue(s.copy(every = 0), 1_000_001))
-        assertFalse(LockScreen.isDue(s.copy(on = false), Long.MAX_VALUE))
+        assertFalse(LockScreen.isDue(s.copy(source = null), Long.MAX_VALUE))
+        val one = s.copy(source = Backdrop.Photo, every = 0)
+        assertFalse("one photo stays up", LockScreen.isDue(one, Long.MAX_VALUE))
+        assertTrue("unless it never got there", LockScreen.isDue(one.copy(problem = "No"), 1))
         val from = (1..4).map { Uri.parse("file:///$it.jpg") }
         var turn = 0L
         var shown: String? = null
@@ -193,5 +197,45 @@ class ImmichPhotosTest {
         }
         assertEquals(4, seen.size)
         assertEquals("the only one stays", from[0], LockScreen.pick(from.take(1), 5, "1.jpg").second)
+    }
+
+    @Test
+    fun theLockScreenKeepsWhatWasOnAndTakesOtherSources() = runBlocking {
+        val prefs = app.getSharedPreferences(LockScreen.PREFS, 0)
+        val p = photos()
+        fun lock() = LockScreen(app, p, looks, SafeModeStore(app), scope)
+        assertEquals(null, lock().state.value.source)
+        // Up to v0.1.139 it was only on or off.
+        prefs.edit().putBoolean("on", true).putInt("every", 1440).commit()
+        assertEquals(LockState(Backdrop.Immich, 1440), lock().state.value)
+        val l = lock()
+        l.use(Backdrop.Album)
+        assertEquals(Backdrop.Album, lock().state.value.source)
+        l.use(null)
+        assertFalse(lock().state.value.on)
+        assertEquals("nothing of its own is up", null, l.showing())
+    }
+
+    @Test
+    fun oneScreensPicturesCanGoOnTheOther() = runBlocking {
+        val resolver = app.contentResolver
+        val from = File(app.cacheDir, "a.jpg").apply { writeBytes(jpeg) }
+        val home = ModeLooksStore.BACKGROUND
+        val lock = ModeLooksStore.LOCK
+        assertFalse("nothing to copy yet", looks.copyPictures(home, lock, Backdrop.Photo, resolver))
+        assertTrue(looks.savePhoto(home, Uri.fromFile(from)))
+        assertTrue(looks.copyPictures(home, lock, Backdrop.Photo, resolver))
+        assertTrue(looks.photoFile(lock).exists() && looks.photoFile(home).exists())
+        assertEquals(2, looks.saveAlbumPhotos(home, List(2) { Uri.fromFile(from) }, resolver))
+        assertTrue(looks.copyPictures(home, lock, Backdrop.Album, resolver))
+        assertEquals(2, looks.albumPhotos(lock).size)
+        assertEquals("Home keeps its own", 2, looks.albumPhotos(home).size)
+
+        val p = photos()
+        p.pick(id(1), Place.Home, true)
+        p.pick(id(2), Place.Lock, true)
+        p.pickTheSame(Place.Home, Place.Lock)
+        assertEquals(setOf(id(1)), p.state.value.lock)
+        assertEquals(setOf(id(1)), p.state.value.home)
     }
 }

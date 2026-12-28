@@ -36,6 +36,7 @@ import dev.landen.env.core.ui.LocalHapticsOn
 import dev.landen.env.debug.InjectorScreen
 import dev.landen.env.debug.RawLogScreen
 import dev.landen.env.home.LocalIconCache
+import dev.landen.env.immich.Place
 import dev.landen.env.looks.PictureScreen
 import dev.landen.env.looks.canShowWallpaper
 import dev.landen.env.looks.WithPicture
@@ -57,6 +58,8 @@ class SettingsActivity : ComponentActivity() {
     private var forward by mutableStateOf(true)
     /** The mode open in the editor; null is a new one. */
     private var editing by mutableStateOf<Long?>(null)
+    /** Which screen the Immich photos are being picked for. */
+    private var picking by mutableStateOf(Place.Home)
 
     private val nav = object : SettingsNav {
         override fun open(page: SettingsPage) {
@@ -68,6 +71,11 @@ class SettingsActivity : ComponentActivity() {
             if (!trail.canGoBack) return finish()
             forward = false
             trail = trail.back()
+        }
+
+        override fun pickPhotos(place: Place) {
+            picking = place
+            open(SettingsPage.ImmichPick)
         }
 
         override fun room(screen: String) {
@@ -89,6 +97,7 @@ class SettingsActivity : ComponentActivity() {
         if (savedInstanceState != null) {
             trail = SettingsTrail.decode(savedInstanceState.getString(STATE_TRAIL))
             editing = savedInstanceState.getLong(STATE_MODE, 0).takeIf { it > 0 }
+            picking = if (savedInstanceState.getBoolean(STATE_LOCK)) Place.Lock else Place.Home
         } else {
             trail = SettingsTrail.of(pageIn(intent) ?: SettingsPage.Main)
         }
@@ -127,10 +136,10 @@ class SettingsActivity : ComponentActivity() {
             SettingsPage.Main -> MainPage(c, nav)
             SettingsPage.Setup -> SetupPage(c, nav)
             SettingsPage.Home -> HomePage(c, nav)
-            SettingsPage.Background -> BackgroundPage(c, nav)
-            SettingsPage.OtherScreens -> OtherScreensPage(c, back)
+            SettingsPage.Background -> WallpaperPage(c, nav)
+            SettingsPage.OtherScreens -> OtherScreensPage(c, nav)
             SettingsPage.Immich -> ImmichPage(c, nav)
-            SettingsPage.ImmichPick -> ImmichPickPage(c, back)
+            SettingsPage.ImmichPick -> ImmichPickPage(c, picking, onPlace = { picking = it }, onBack = back)
             SettingsPage.Modes -> ModesScreen(c, onBack = back, onEdit = { id -> editing = id; nav.open(SettingsPage.ModeEdit) })
             SettingsPage.ModeEdit -> ModeEditScreen(c, editing, onBack = back)
             SettingsPage.Weather -> WeatherPage(c, back)
@@ -178,6 +187,7 @@ class SettingsActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_TRAIL, trail.encode())
+        outState.putBoolean(STATE_LOCK, picking == Place.Lock)
         editing?.let { outState.putLong(STATE_MODE, it) }
     }
 
@@ -197,6 +207,7 @@ class SettingsActivity : ComponentActivity() {
         private const val EXTRA_PAGE = "dev.landen.env.SETTINGS_PAGE"
         private const val STATE_TRAIL = "trail"
         private const val STATE_MODE = "mode"
+        private const val STATE_LOCK = "picking_lock"
 
         fun open(context: Context, page: SettingsPage = SettingsPage.Main) {
             runCatching {

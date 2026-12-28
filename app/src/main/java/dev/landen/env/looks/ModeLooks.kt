@@ -46,7 +46,7 @@ data class ModeLook(
 
     companion object {
         /** The choices for how often an album moves on (minutes; 0 = each visit to Home). */
-        val ALBUM_EVERY = listOf(0, 1, 5, 15, 60)
+        val ALBUM_EVERY = listOf(0, 1, 5, 15, 60, 1440)
     }
 }
 
@@ -77,6 +77,9 @@ class ModeLooksStore(private val context: Context, finder: FaceFinder = MlKitFac
 
         /** The picture the other screens share, when it isn't Home's. */
         const val OTHERS = -1L
+
+        /** The lock screen's own photo and album. What it shows is kept by LockScreen. */
+        const val LOCK = -2L
     }
 
     private val prefs = context.getSharedPreferences("mode_looks", Context.MODE_PRIVATE)
@@ -171,6 +174,30 @@ class ModeLooksStore(private val context: Context, finder: FaceFinder = MlKitFac
         albumDir(from).takeIf { it.exists() }?.renameTo(albumDir(to))
         prefs.getString("album_$from", null)?.let { folder -> prefs.edit { putString("album_$to", folder); remove("album_$from") } }
         bumpPhoto()
+    }
+
+    /** The same photo or album for another place too. False when there's nothing to copy. */
+    suspend fun copyPictures(from: Long, to: Long, backdrop: Backdrop, resolver: ContentResolver): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            when (backdrop) {
+                Backdrop.Photo -> photoFile(from).copyTo(photoFile(to), overwrite = true)
+                Backdrop.Album -> {
+                    val folder = albumFolder(from)
+                    if (folder != null) {
+                        setAlbumFolder(to, folder, resolver)
+                        return@runCatching true
+                    }
+                    val tmp = File(albumDir(to).parentFile, albumDir(to).name + ".new").apply { deleteRecursively() }
+                    if (!albumDir(from).copyRecursively(tmp)) return@runCatching false
+                    albumDir(to).deleteRecursively()
+                    if (!tmp.renameTo(albumDir(to))) return@runCatching false
+                    releaseFolder(to, resolver)
+                }
+                else -> return@runCatching false
+            }
+            bumpPhoto()
+            true
+        }.getOrDefault(false)
     }
 
     /** A photo or album look without its picture falls back to the plain tint. */

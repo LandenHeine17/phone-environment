@@ -82,7 +82,6 @@ jobs:
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk "out/phone-env-${CI_VERSION_CODE}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "out/phone-env-dev-${CI_VERSION_CODE}.apk"
-          find app/build/intermediates -path '*art_profile*' -name '*.txt' -path '*elease*' -exec grep -c . {} + || true
           # What Android should compile while it installs. With no such file the update just starts out slower.
           python3 scripts/profile.py app/build/outputs/apk/release dev.landen.env "$CI_VERSION_CODE" "out/phone-env-${CI_VERSION_CODE}.dm"
           python3 scripts/profile.py app/build/outputs/apk/debug dev.landen.env.dev "$CI_VERSION_CODE" "out/phone-env-dev-${CI_VERSION_CODE}.dm"
@@ -182,7 +181,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: ${{ fromJSON(inputs.tests || '["phone-test","running-test","rooms-test","calendar-test","pictures-test","dark-test","immich-test","speed-test"]') }}
+        test: ${{ fromJSON(inputs.tests || '["phone-test","running-test","rooms-test","calendar-test","pictures-test","dark-test","immich-test","install-test","speed-test"]') }}
     env:
       IMAGE: system-images;android-35;google_apis;x86_64
     steps:

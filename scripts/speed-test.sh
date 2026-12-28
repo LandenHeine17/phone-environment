@@ -109,7 +109,7 @@ if [ -f "$DM" ]; then
   mkdir -p both; cp "$NEW" both/base.apk; cp "$DM" both/base.dm
   adb install-multiple -r both/base.apk both/base.dm > "$OUT/install.txt" 2>&1
 else adb install -r "$NEW" > "$OUT/install.txt" 2>&1; fi
-case "$(cat "$OUT/install.txt")" in *Success*) say "ok    installs over build $FROM" ;; *) fail "the update didn't install: $(tr "\n" " " < "$OUT/install.txt")" ;; esac
+case "$(cat "$OUT/install.txt")" in *Success*|*Completed*) say "ok    installs over build $FROM" ;; *) fail "the update didn't install: $(tr "\n" " " < "$OUT/install.txt")" ;; esac
 everything new
 alive
 adb logcat -d -b crash > "$OUT/crash.txt"

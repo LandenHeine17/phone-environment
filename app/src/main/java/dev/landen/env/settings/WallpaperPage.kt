@@ -149,7 +149,7 @@ internal fun WallpaperPage(c: AppContainer, nav: SettingsNav) {
                     c, nav, wall,
                     onUse = { use(p, it) },
                     onEvery = { m -> if (p == Place.Home) c.looks.setBackground(c.looks.background.copy(albumEvery = m)) else c.lockScreen.every(m) },
-                    onNext = if (p == Place.Lock) ({ c.appScope.launch { c.lockScreen.change() } }) else if (look.albumEvery == 0) c.looks.shown::next else null,
+                    onNext = when { p == Place.Lock -> ({ c.appScope.launch { c.lockScreen.change() }; Unit }); look.albumEvery == 0 -> ({ c.looks.shown.next() }); else -> null },
                     // The picture that's there now is gone for good, so that's asked first.
                     before = { go -> if (p == Place.Lock && lock.source == null) asking = go else go() },
                     onBoth = {

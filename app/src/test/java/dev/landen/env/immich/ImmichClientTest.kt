@@ -129,7 +129,8 @@ class ImmichClientTest {
         assertEquals(ImmichError.Kind.AlbumGone, kind { c.photos("11111111-1111-4111-8111-111111111111", v) })
         assertEquals(ImmichError.Kind.Key, kind { ImmichClient(base, "not-the-right-key-at-all").albums(v) })
         val weak = ImmichClient(base, System.getenv("IMMICH_WEAK_KEY"))
-        try { weak.original(photos[0], File(dir, "weak")); fail("that key can't download") } catch (e: ImmichError) { assertEquals("asset.download", e.detail) }
+        // Older ones didn't guard downloads yet.
+        if (v.atLeast(2, 0)) try { weak.original(photos[0], File(dir, "weak")); fail("that key can't download") } catch (e: ImmichError) { assertEquals("asset.download", e.detail) }
         weak.small(photos[0], ImmichClient.Size.Screen, File(dir, "weak"))
     }
 }

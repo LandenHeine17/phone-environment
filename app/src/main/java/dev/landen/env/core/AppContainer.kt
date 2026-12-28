@@ -1,6 +1,7 @@
 package dev.landen.env.core
 
 import android.content.Context
+import dev.landen.env.BuildConfig
 import dev.landen.env.cards.CalendarSource
 import dev.landen.env.cards.MusicController
 import dev.landen.env.cards.WeatherRepository
@@ -15,6 +16,7 @@ import dev.landen.env.ideas.model.ModelStore
 import dev.landen.env.extras.KeepDark
 import dev.landen.env.extras.SystemLook
 import dev.landen.env.feedback.FeedbackStore
+import dev.landen.env.feedback.GitHubSender
 import dev.landen.env.gmail.GmailClient
 import dev.landen.env.handle.EdgeHandle
 import dev.landen.env.looks.ModeLooksStore
@@ -78,6 +80,7 @@ class AppContainer(context: Context) {
     // --- Feedback, looks and the optional extras. None of these touch the database. ---
 
     val feedback: FeedbackStore by lazy { FeedbackStore(appContext, appScope) }
+    val github: GitHubSender by lazy { GitHubSender(appContext, BuildConfig.UPDATE_REPO) }
     /** Your notes, and the way from them into Google Keep. */
     val notes: dev.landen.env.rooms.NotesStore by lazy { dev.landen.env.rooms.NotesStore(appContext) }
     val keep: dev.landen.env.rooms.Keep by lazy { dev.landen.env.rooms.Keep(appContext) }
@@ -124,8 +127,15 @@ class AppContainer(context: Context) {
     val twist: dev.landen.env.voice.TwistWatcher by lazy { dev.landen.env.voice.TwistWatcher(appContext, settings, safeMode, appScope) }
     val gmail: GmailClient by lazy {
         GmailClient(appContext, settings, appScope).also { g ->
-            // Personal Gmail feeds calendar ideas too (same rules, same Review; codes are swapped out first).
-            g.onNewMail = { m -> appScope.launch { runCatching { ideas.consider(mailIdea(m)) } } }
+            // Each email gets a card like any notification, and feeds calendar ideas too (same rules, same Review; codes are swapped out first).
+            g.isKnown = { id -> feedRepository.knowsMail(id) }
+            g.onNewMail = { m ->
+                if (safeMode.isOn) error("paused")
+                val card = feedRepository.ingest(dev.landen.env.gmail.MailCards.captured(m, System.currentTimeMillis()), FeedRepository.MAIL, pinCode = false)
+                appScope.launch { runCatching { ideas.consider(mailIdea(m).copy(threadKey = card.threadKey, feedItemId = card.feedItemId)) } }
+            }
+            g.onUnread = { threads -> feedRepository.mailRead(threads) }
+            g.onForget = { feedRepository.forgetMail() }
         }
     }
 

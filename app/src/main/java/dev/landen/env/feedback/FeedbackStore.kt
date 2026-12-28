@@ -16,21 +16,29 @@ import java.io.File
  * purpose: it never needs a migration and survives a storage reset. Newest first.
  */
 class FeedbackStore(context: Context, private val scope: CoroutineScope) {
+    val pictures = FeedbackPictures(context)
     private val file = File(context.filesDir, "feedback.json")
     private val writeLock = Mutex()
 
     private val _entries = MutableStateFlow(read())
     val entries: StateFlow<List<FeedbackEntry>> = _entries.asStateFlow()
 
-    fun add(text: String, spoken: Boolean, mode: String?, screen: String?, appVersion: String): FeedbackEntry? {
-        val clean = text.trim().take(FeedbackFormat.MAX_TEXT)
+    fun add(text: String, spoken: Boolean, mode: String?, screen: String?, appVersion: String, pictures: List<String> = emptyList()): FeedbackEntry? {
+        val clean = text.trim().take(FeedbackFormat.MAX_TEXT).ifEmpty { if (pictures.isEmpty()) "" else FeedbackFormat.ONLY_PICTURE }
         if (clean.isEmpty()) return null
         val now = System.currentTimeMillis()
         val id = maxOf(now, (_entries.value.maxOfOrNull { it.id } ?: 0L) + 1)
-        val entry = FeedbackEntry(id, now, clean, spoken, mode, screen, appVersion)
+        val entry = FeedbackEntry(id, now, clean, spoken, mode, screen, appVersion, pictures = pictures)
         update { listOf(entry) + it }
         return entry
     }
+
+    /** More pictures for a note that isn't sent yet. */
+    fun addPictures(id: Long, names: List<String>) =
+        update { list -> list.map { if (it.id == id) it.copy(pictures = (it.pictures + names).take(FeedbackFormat.MAX_PICTURES)) else it } }
+
+    fun removePicture(id: Long, name: String) =
+        update { list -> list.map { if (it.id == id) it.copy(pictures = it.pictures - name) else it } }
 
     fun delete(id: Long) = update { list -> list.filterNot { it.id == id } }
 
@@ -45,7 +53,7 @@ class FeedbackStore(context: Context, private val scope: CoroutineScope) {
     /** From a backup: adds notes you don't already have. */
     fun merge(incoming: List<FeedbackEntry>) = update { list ->
         val have = list.map { it.id }.toSet()
-        (list + incoming.filter { it.id !in have }).sortedByDescending { it.time }
+        (list + incoming.filter { it.id !in have }.map { e -> e.copy(pictures = e.pictures.filter { pictures.file(it).exists() }) }).sortedByDescending { it.time }
     }
 
     private fun update(block: (List<FeedbackEntry>) -> List<FeedbackEntry>) {
@@ -61,6 +69,7 @@ class FeedbackStore(context: Context, private val scope: CoroutineScope) {
                         file.writeText(FeedbackFormat.encode(next))
                         tmp.delete()
                     }
+                    pictures.tidy(next.flatMap { it.pictures }.toSet())
                 }
             }
         }

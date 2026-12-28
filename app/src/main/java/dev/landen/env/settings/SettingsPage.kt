@@ -33,6 +33,7 @@ enum class SettingsPage(val title: String) {
 
     Accounts("Accounts and AI"),
     Gmail("Gmail"),
+    GitHub("GitHub"),
     AiModel("On-phone AI"),
     PrivateSpace("Private Space"),
 

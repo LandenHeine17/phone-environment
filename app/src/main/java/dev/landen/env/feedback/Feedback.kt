@@ -22,6 +22,8 @@ data class FeedbackEntry(
     val appVersion: String,
     /** When it went into a GitHub issue, if it did. */
     val sentAt: Long? = null,
+    /** Pictures that go with it, by file name (see [FeedbackPictures]). */
+    val pictures: List<String> = emptyList(),
 )
 
 /** Plain text and JSON for feedback. Pure, so it's unit tested. */
@@ -30,6 +32,12 @@ object FeedbackFormat {
 
     /** GitHub's new-issue page takes the text in the address; long addresses get cut off, so stay well under the limit. */
     const val MAX_URL = 7_500
+
+    const val MAX_PICTURES = 6
+    val PICTURE = Regex("[0-9a-z-]{1,40}\\.jpg")
+
+    /** What a note says when it's only a picture. */
+    const val ONLY_PICTURE = "See the picture."
 
     fun toJson(e: FeedbackEntry): JSONObject = JSONObject()
         .put("id", e.id)
@@ -40,6 +48,7 @@ object FeedbackFormat {
         .put("screen", e.screen ?: JSONObject.NULL)
         .put("version", e.appVersion)
         .put("sentAt", e.sentAt ?: JSONObject.NULL)
+        .put("pictures", JSONArray(e.pictures))
 
     fun fromJson(o: JSONObject): FeedbackEntry? = runCatching {
         val text = o.getString("text").take(MAX_TEXT)
@@ -53,6 +62,8 @@ object FeedbackFormat {
             screen = o.optStringOrNull("screen"),
             appVersion = o.optString("version", "?"),
             sentAt = if (o.isNull("sentAt") || !o.has("sentAt")) null else o.getLong("sentAt"),
+            // A backup file can say anything, so only names this app makes.
+            pictures = o.optJSONArray("pictures")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { PICTURE.matches(it) } }.orEmpty().take(MAX_PICTURES),
         )
     }.getOrNull()
 
@@ -73,18 +84,22 @@ object FeedbackFormat {
         e.mode?.let { "$it mode" },
         "v${e.appVersion}",
         if (e.spoken) "spoken" else null,
+        pictureCount(e.pictures.size),
     ).joinToString(" · ")
 
     /** Everything as plain text, for Copy all and Share. */
     fun toText(list: List<FeedbackEntry>, zone: ZoneId = ZoneId.systemDefault()): String =
         list.joinToString("\n\n") { e -> "- ${e.text.trim()}\n  (${context(e, zone)})" }
 
-    /** Markdown body for a GitHub issue. */
-    fun issueBody(list: List<FeedbackEntry>, zone: ZoneId = ZoneId.systemDefault()): String = buildString {
+    fun pictureCount(n: Int): String? = when (n) { 0 -> null; 1 -> "1 picture"; else -> "$n pictures" }
+
+    /** Markdown body for a GitHub issue. [link] gives a picture's address once it's up there; without it they're only counted. */
+    fun issueBody(list: List<FeedbackEntry>, zone: ZoneId = ZoneId.systemDefault(), link: ((String) -> String)? = null): String = buildString {
         append("Feedback saved on the phone with Phone Env.\n\n")
         list.forEach { e ->
             append("- ").append(e.text.trim().replace("\n", "\n  ")).append('\n')
             append("  <sub>").append(context(e, zone)).append("</sub>\n")
+            if (link != null) e.pictures.forEach { append("\n  <img src=\"").append(link(it)).append("\" width=\"300\">\n") }
         }
     }
 
@@ -127,6 +142,9 @@ object FeedbackFormat {
         if (issueBodies.isEmpty()) return emptySet()
         val bodies = issueBodies.map { norm(it) }
         return entries.filter { e ->
+            if (e.pictures.any { p -> issueBodies.any { it.contains(p) } }) return@filter true
+            // Many notes can say only this.
+            if (e.text == ONLY_PICTURE) return@filter false
             val t = norm(e.text)
             if (t.length < 4) return@filter false
             val probe = if (t.length > 60) t.take(60) else t

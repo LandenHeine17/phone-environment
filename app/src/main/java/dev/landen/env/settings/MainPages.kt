@@ -304,6 +304,7 @@ internal fun VoicePage(c: AppContainer, nav: SettingsNav) {
 internal fun AccountsPage(c: AppContainer, nav: SettingsNav) {
     val s by c.settings.state.collectAsStateWithLifecycle()
     val gmail by c.gmail.state.collectAsStateWithLifecycle()
+    val github by c.github.login.collectAsStateWithLifecycle()
     val model by c.modelStore.state.collectAsStateWithLifecycle()
     val private by c.apps.privateSpace.collectAsStateWithLifecycle()
     Page(SettingsPage.Accounts.title, nav::back) {
@@ -313,10 +314,17 @@ internal fun AccountsPage(c: AppContainer, nav: SettingsNav) {
                 subtitle = when {
                     gmail.on && gmail.needsReconnect -> "Needs reconnecting"
                     gmail.on -> gmail.email ?: "On"
-                    else -> "Off. Unread mail can show in the Feed"
+                    else -> "Off. Unread mail can come into the Feed"
                 },
                 icon = EnvIcons.Inbox,
                 onClick = { nav.open(SettingsPage.Gmail) },
+            )
+            GroupDivider()
+            SettingRow(
+                "GitHub",
+                subtitle = github?.let { "Feedback goes straight in, as $it" } ?: "Off. Lets feedback notes take pictures along",
+                icon = EnvIcons.Feedback,
+                onClick = { nav.open(SettingsPage.GitHub) },
             )
             GroupDivider()
             SettingRow(

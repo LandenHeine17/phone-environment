@@ -6,6 +6,8 @@ import dev.landen.env.data.EnvDatabase
 import dev.landen.env.data.FeedItemEntity
 import dev.landen.env.data.FeedMessageEntity
 import dev.landen.env.data.RawNotificationEntity
+import dev.landen.env.gmail.GmailClient
+import dev.landen.env.gmail.MailCards
 import dev.landen.env.notifications.model.Captured
 import dev.landen.env.notifications.model.CapturedJson
 import dev.landen.env.notifications.model.CapturedMessage
@@ -59,7 +61,7 @@ class FeedRepository(
     private val nothing = IngestResult(false, null, null, false, null, false)
 
     /**
-     * @param source "listener", "active" or "sample".
+     * @param source "listener", "active", "sample", or [MAIL] for an email read from the inbox.
      * @param pinCode false when re-reading notifications that are already on the phone.
      */
     suspend fun ingest(raw: Captured, source: String, pinCode: Boolean = true): IngestResult = mutex.withLock {
@@ -112,6 +114,13 @@ class FeedRepository(
         // 4. Merge into the Feed row.
         val feed = dao.feed()
         val existing = feed.byThread(draft.threadKey)
+        if (existing == null && c.packageName == GmailClient.GMAIL_PACKAGE && source != "sample") {
+            twin(dao, c, draft)?.let { other ->
+                // The notification's own buttons work on the card from now on, and it leaves with the notification.
+                if (source != MAIL) feed.update(other.copy(threadKey = draft.threadKey, lastKey = c.key, preview = other.preview.ifBlank { draft.preview }))
+                return IngestResult(true, if (source == MAIL) other.threadKey else draft.threadKey, other.id, hadCode, c, false, prepared = prepared)
+            }
+        }
         val merged = FeedMerge.merge(
             existing?.let { FeedMerge.RowState(it.unreadCount, it.totalCount, it.latestTime, it.lastMessageTime, it.preview, it.title) },
             draft,
@@ -136,7 +145,8 @@ class FeedRepository(
                     totalCount = s.totalCount,
                     latestTime = s.latestTime,
                     lastMessageTime = s.lastMessageTime,
-                    lastKey = c.key,
+                    // Nothing in Samsung's panel stands behind an email read from the inbox.
+                    lastKey = c.key.takeIf { source != MAIL },
                     passThrough = draft.passThrough,
                     isSample = source == "sample",
                     firstSeen = System.currentTimeMillis(),
@@ -146,7 +156,7 @@ class FeedRepository(
             id = existing.id
             // A new message brings a dismissed conversation back. So does the app posting it again
             // after it was cleared in Samsung's panel: if it's in the panel, it's in the Feed.
-            val reposted = existing.isDismissed && existing.clearedElsewhere && source != "sample"
+            val reposted = existing.isDismissed && existing.clearedElsewhere && source != "sample" && source != MAIL
             val revived = merged.newMessages.any { !it.isSelf } || reposted
             feed.update(
                 existing.copy(
@@ -160,7 +170,7 @@ class FeedRepository(
                     totalCount = s.totalCount,
                     latestTime = s.latestTime,
                     lastMessageTime = s.lastMessageTime,
-                    lastKey = c.key,
+                    lastKey = if (source == MAIL) existing.lastKey else c.key,
                     passThrough = draft.passThrough,
                     isDismissed = existing.isDismissed && !revived,
                     dismissedAt = if (revived) null else existing.dismissedAt,
@@ -193,13 +203,39 @@ class FeedRepository(
             }
         }
         // 6. Calendar ideas. Apps Lock Party blocks are read like any other; Lock Party's own posts never are.
-        if (ideas != null && !chatter && merged.newMessages.isNotEmpty() && !draft.passThrough) {
+        // An email from the inbox goes there by itself, with its whole text.
+        if (ideas != null && source != MAIL && !chatter && merged.newMessages.isNotEmpty() && !draft.passThrough) {
             runCatching { suggestIdeas(c, draft, merged.newMessages, id, hadCode) }.onFailure { e ->
                 Log.w(TAG, "idea check failed for ${c.packageName}: ${e.javaClass.simpleName}")
                 problems?.add("calendar idea check (${c.packageName})", e)
             }
         }
         IngestResult(true, draft.threadKey, id, hadCode, c, draft.passThrough, prepared = prepared)
+    }
+
+    /** The card this email already has from the other side: its notification, or the inbox. */
+    private suspend fun twin(db: EnvDatabase, c: Captured, draft: FeedDraft): FeedItemEntity? {
+        val mail = MailCards.isMail(c)
+        return db.feed().around(c.packageName, c.postTime - MailCards.CLOSE, c.postTime + MailCards.CLOSE).firstOrNull {
+            it.threadKey.startsWith(MailCards.THREADS) != mail && MailCards.same(it.sender, it.title, it.latestTime, draft.sender, draft.title, c.postTime)
+        }
+    }
+
+    /** An email from the inbox was seen before. */
+    suspend fun knowsMail(id: String): Boolean = db().raw().countKey(MailCards.key(id)) > 0
+
+    /** Emails you've read somewhere else leave the Feed, like a notification you dealt with. [unread] = the conversations that aren't read. */
+    suspend fun mailRead(unread: Set<String>, now: Long = System.currentTimeMillis()): Int = mutex.withLock {
+        val dao = db().feed()
+        val keep = unread.map { MailCards.threadKey(it) }.toSet()
+        // The inbox is asked about the last week, so an older card says nothing by not being on the list.
+        dao.visibleStarting(MailCards.THREADS, now - 6 * DAY).filter { it.threadKey !in keep }.sumOf { dao.dismissHandled(it.id, now) }
+    }
+
+    /** Gmail was disconnected. */
+    suspend fun forgetMail() = mutex.withLock {
+        db().feed().deleteThreadsStarting(MailCards.THREADS)
+        db().raw().deleteKeysStarting(MailCards.key(""))
     }
 
     /** It's in the Running row now, so a card this same notification made earlier goes. */
@@ -356,8 +392,11 @@ class FeedRepository(
     /** Calendar ideas follow the same schedule (set by the container). */
     var onCleanup: suspend (Long) -> Unit = {}
 
-    private companion object {
-        const val TAG = "EnvFeed"
-        const val DAY = 24 * 60 * 60_000L
+    companion object {
+        private const val TAG = "EnvFeed"
+        private const val DAY = 24 * 60 * 60_000L
+
+        /** [ingest]'s source for an email read from the inbox. */
+        const val MAIL = "gmail"
     }
 }

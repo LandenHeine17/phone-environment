@@ -50,7 +50,6 @@ import dev.landen.env.feed.DismissedScreen
 import dev.landen.env.feed.FeedScreen
 import dev.landen.env.feed.FeedViewModel
 import dev.landen.env.feedback.FeedbackScreen
-import dev.landen.env.gmail.GmailClient
 import dev.landen.env.home.HomeBanner
 import dev.landen.env.home.HomeBanners
 import dev.landen.env.home.HomeCards
@@ -103,6 +102,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -147,7 +147,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by container.settings.state.collectAsStateWithLifecycle()
             val active by container.modes.active.collectAsStateWithLifecycle()
-            LaunchedEffect(settings.showPrivateSpace) { container.apps.refresh() }
+            // The app list reads itself when Home first asks for it, so only a change here needs another look.
+            LaunchedEffect(Unit) { snapshotFlow { settings.showPrivateSpace }.drop(1).collect { container.apps.refresh() } }
             EnvTheme(accent = if (settings.modeTint) Color(active.mode.accent) else null) {
                 CompositionLocalProvider(LocalIconCache provides container.icons, LocalHapticsOn provides settings.haptics) {
                     Rooms(settings, active)
@@ -398,7 +399,6 @@ class MainActivity : ComponentActivity() {
             onOpenLearned = { screen = Screen.Learned },
             onOpenAccessSettings = { openSettings(SettingsPage.Setup) },
             gmail = gmail,
-            onOpenGmail = { container.launchPackage(GmailClient.GMAIL_PACKAGE) },
             onFixGmail = { openSettings(SettingsPage.Gmail) },
         )
     }

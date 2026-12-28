@@ -131,9 +131,23 @@ class PlaneCamera(
     var edit by mutableFloatStateOf(0f)
         private set
 
-    /** Rooms that need to exist right now: Home always, plus whatever is on or coming onto the screen (all of them in the overview). */
+    /** The rooms the zoomed-out view has built so far. Building all of them in one frame made the pinch stick at its start. */
+    private var built by mutableStateOf(emptySet<Room>())
+
+    /** One more room for the zoomed-out view, the ones nearest to you first. False when they're all there. */
+    fun buildNext(): Boolean {
+        val here = layout.cell(settled) ?: Cell(0, 0)
+        val next = layout.rooms.filter { it !in composed }.minByOrNull { r -> layout.cell(r)!!.let { abs(it.col - here.col) + abs(it.row - here.row) } } ?: return false
+        built = built + next
+        return true
+    }
+
+    fun forgetBuilt() { built = emptySet() }
+
+    /** Rooms that need to exist right now: Home always, plus whatever is on or coming onto the screen (one by one, all of them in the overview). */
     val composed: Set<Room> by derivedStateOf {
-        if (overview > 0.001f) layout.rooms.toSet() else setOfNotNull(Room.Home, settled, heading, leaving).filter { layout.has(it) }.toSet()
+        val near = setOfNotNull(Room.Home, settled, heading, leaving, moved)
+        (if (overview > 0.001f) near + built else near).filter { layout.has(it) }.toSet()
     }
 
     /** This frame's camera for the bubbles. Read it only in the draw phase. */

@@ -9,6 +9,8 @@ data class ReleaseInfo(
     val versionCode: Int,
     val asset: ReleaseAsset,
     val notes: String,
+    /** Tells Android what to compile while it installs, so the update is quick right away. Older releases have none. */
+    val profile: ReleaseAsset? = null,
 )
 
 /** Pure update logic, unit tested. Release tags look like "v0.1.42"; the last number is the versionCode. */
@@ -22,6 +24,14 @@ object UpdateLogic {
         val pattern = Regex("^" + Regex.escape(prefix) + """\d+\.apk$""")
         return assets.firstOrNull { pattern.matches(it.name) }
     }
+
+    /** "phone-env-42.dm" next to "phone-env-42.apk". */
+    fun pickProfile(assets: List<ReleaseAsset>, apk: ReleaseAsset): ReleaseAsset? {
+        val name = apk.name.removeSuffix(".apk") + ".dm"
+        return assets.firstOrNull { it.name == name && it.downloadUrl.startsWith("https://github.com/") && it.size in 1..MAX_PROFILE }
+    }
+
+    private const val MAX_PROFILE = 2_000_000L
 
     fun isNewer(remoteVersionCode: Int, installedVersionCode: Int): Boolean =
         remoteVersionCode > installedVersionCode
@@ -42,6 +52,6 @@ object UpdateLogic {
         }
         val asset = pickAsset(assets, assetPrefix) ?: return null
         if (!asset.downloadUrl.startsWith("https://github.com/")) return null
-        return ReleaseInfo(tag = tag, versionCode = code, asset = asset, notes = obj.optString("body"))
+        return ReleaseInfo(tag = tag, versionCode = code, asset = asset, notes = obj.optString("body"), profile = pickProfile(assets, asset))
     }
 }

@@ -25,7 +25,6 @@ import dev.landen.env.core.theme.EnvTheme
 import dev.landen.env.core.ui.LocalHapticsOn
 import dev.landen.env.feed.FeedScreen
 import dev.landen.env.feed.FeedViewModel
-import dev.landen.env.gmail.GmailClient
 import dev.landen.env.home.LocalIconCache
 import dev.landen.env.looks.PictureScreen
 import dev.landen.env.looks.WithPicture
@@ -71,7 +70,6 @@ class FeedOverlayActivity : ComponentActivity() {
                                 onOpenLearned = { openMain(MainActivity.SCREEN_LEARNED) },
                                 onOpenAccessSettings = { openSettings(SettingsPage.Setup) },
                                 gmail = gmail,
-                                onOpenGmail = { container.launchPackage(GmailClient.GMAIL_PACKAGE) },
                                 onFixGmail = { openSettings(SettingsPage.Gmail) },
                                 onAfterOpen = { finish() },
                             ) } }

@@ -20,28 +20,27 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
-/** One unread email, kept in memory only (never saved, never logged). */
-data class MailItem(val id: String, val from: String, val subject: String, val time: Long, val snippet: String = "", val body: String = "")
+/** One unread email. Never logged; what the Feed keeps of it goes through the same path as a notification. */
+data class MailItem(val id: String, val from: String, val subject: String, val time: Long, val snippet: String = "", val body: String = "", /** The conversation it's in. */ val thread: String = id)
 
 data class GmailState(
     /** Turned on in Settings and signed in once. */
     val on: Boolean = false,
     val email: String? = null,
     val loading: Boolean = false,
-    val items: List<MailItem> = emptyList(),
-    val unread: Int = 0,
-    /** More unread than [items] shows. */
-    val more: Boolean = false,
     /** Google wants you to sign in again (Settings → Accounts and AI → Gmail). */
     val needsReconnect: Boolean = false,
     val error: String? = null,
+    /** [error] won't go away by itself (Google refuses), so the Feed says so. Being offline isn't worth a card. */
+    val stuck: Boolean = false,
     val updatedAt: Long = 0,
 )
 
 /**
- * Your personal Gmail's unread inbox, read-only, for the Feed. Uses Google's own sign-in sheet
- * (Play services) with the gmail.readonly scope, then Gmail's REST API. Nothing is written to disk
- * except the address you connected, so turning it off leaves nothing behind.
+ * Your personal Gmail's unread inbox, read-only: each email becomes a card in the Feed like any
+ * notification ([MailCards]). Uses Google's own sign-in sheet (Play services) with the gmail.readonly
+ * scope, then Gmail's REST API. Each email is fetched once; after that a look at the inbox is one
+ * small request. Turning it off takes its cards out of the Feed.
  *
  * Needs a Google Cloud project with an Android OAuth client for this app (Settings shows the steps). Without that,
  * Google answers "developer error" and the Feed just doesn't show a Gmail section.
@@ -53,8 +52,14 @@ class GmailClient(context: Context, private val settings: SettingsStore, private
     private val _state = MutableStateFlow(GmailState(on = settings.current.gmailOn, email = settings.current.gmailEmail))
     val state: StateFlow<GmailState> = _state.asStateFlow()
 
-    /** Each unread email seen for the first time this run goes to calendar ideas (subject and the message's text). */
-    var onNewMail: (MailItem) -> Unit = {}
+    /** Each unread email seen for the first time: onto a card, and to calendar ideas. Oldest first. */
+    var onNewMail: suspend (MailItem) -> Unit = {}
+    /** True for an email that was seen before this app last started. */
+    var isKnown: suspend (id: String) -> Boolean = { false }
+    /** The conversations that still have unread mail in them. Only told when that's all of them. */
+    var onUnread: suspend (threads: Set<String>) -> Unit = {}
+    /** Gmail was disconnected: its cards go. */
+    var onForget: suspend () -> Unit = {}
     private val seen = HashSet<String>()
 
     val access = GoogleAccess(app, SCOPE)
@@ -84,6 +89,7 @@ class GmailClient(context: Context, private val settings: SettingsStore, private
         seen.clear()
         settings.update { it.copy(gmailOn = false, gmailEmail = null) }
         _state.value = GmailState()
+        scope.launch { mutex.withLock { runCatching { onForget() } } }
     }
 
     /** Reloads the inbox if it's on and the last load is older than [maxAgeMs]. Silent: no sheets. */
@@ -95,60 +101,39 @@ class GmailClient(context: Context, private val settings: SettingsStore, private
             when (val auth = access.authorize()) {
                 is GoogleAuth.Token -> load(auth.token)
                 is GoogleAuth.NeedsYou -> _state.update { it.copy(needsReconnect = true, loading = false) }
-                is GoogleAuth.Failed -> _state.update { it.copy(error = auth.why, loading = false, updatedAt = System.currentTimeMillis()) }
+                is GoogleAuth.Failed -> _state.update { it.copy(error = auth.why, stuck = false, loading = false, updatedAt = System.currentTimeMillis()) }
             }
         }
     }
 
     private suspend fun load(token: String) = mutex.withLock {
+        // Disconnected while this was waiting its turn.
+        if (!settings.current.gmailOn) return@withLock
         _state.update { it.copy(loading = true) }
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                val q = URLEncoder.encode("is:unread in:inbox category:primary", "UTF-8")
-                val list = JSONObject(get("users/me/messages?maxResults=$MAX&q=$q", token))
-                val ids = list.optJSONArray("messages")?.let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("id") } }.orEmpty()
-                val items = ids.mapNotNull { id ->
-                    runCatching {
-                        val m = JSONObject(get("users/me/messages/$id?format=metadata&metadataHeaders=From&metadataHeaders=Subject", token))
-                        val headers = m.optJSONObject("payload")?.optJSONArray("headers")
-                        var from = ""
-                        var subject = ""
-                        if (headers != null) for (i in 0 until headers.length()) {
-                            val h = headers.getJSONObject(i)
-                            when (h.optString("name").lowercase()) {
-                                "from" -> from = displayName(h.optString("value"))
-                                "subject" -> subject = h.optString("value")
-                            }
-                        }
-                        val snippet = android.text.Html.fromHtml(m.optString("snippet"), android.text.Html.FROM_HTML_MODE_LEGACY).toString()
-                        MailItem(id, from.ifBlank { "Unknown sender" }, subject.ifBlank { "(no subject)" }, m.optString("internalDate").toLongOrNull() ?: 0L, snippet)
-                    }.getOrNull()
-                }
-                Triple(items, list.optInt("resultSizeEstimate", items.size), list.has("nextPageToken"))
+                val q = URLEncoder.encode("is:unread in:inbox category:primary newer_than:${DAYS}d", "UTF-8")
+                val list = JSONObject(get("users/me/messages?maxResults=$MOST_LISTED&q=$q", token))
+                val unread = list.optJSONArray("messages")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
+                val fresh = unread.map { it.getString("id") }.filter { it !in seen && !isKnown(it) }.take(MOST_NEW)
+                // The whole message, not just Gmail's 200-character preview, so a date at the bottom is still found.
+                val mails = fresh.mapNotNull { id -> runCatching { MailBody.mail(get("users/me/messages/$id?format=full", token)) }.getOrNull() }
+                for (m in mails.sortedBy { it.time }) if (runCatching { onNewMail(m) }.isSuccess) seen += m.id
+                if (!list.has("nextPageToken")) runCatching { onUnread(unread.map { it.optString("threadId") }.toSet()) }
             }
         }
-        result.onSuccess { (items, estimate, more) ->
-            val fresh = items.filter { seen.add(it.id) }
-            if (fresh.isNotEmpty()) {
-                // The whole message, not just Gmail's 200-character preview, so a date at the bottom is still found.
-                val full = withContext(Dispatchers.IO) {
-                    fresh.map { m -> runCatching { m.copy(body = MailBody.text(get("users/me/messages/${m.id}?format=full", token))) }.getOrDefault(m) }
-                }
-                full.forEach { m -> runCatching { onNewMail(m) } }
-            }
-            _state.update {
-                it.copy(loading = false, items = items, unread = maxOf(estimate, items.size), more = more, error = null, needsReconnect = false, updatedAt = System.currentTimeMillis())
-            }
+        result.onSuccess {
+            _state.update { it.copy(loading = false, error = null, stuck = false, needsReconnect = false, updatedAt = System.currentTimeMillis()) }
         }.onFailure { e ->
             Log.w(TAG, "inbox load failed: ${e.javaClass.simpleName}")
-            val why = (e as? HttpError)?.let { err ->
-                when (err.code) {
-                    401 -> null.also { _state.update { s -> s.copy(needsReconnect = true) } }
-                    403 -> "Gmail refused. Check the Gmail API is turned on in your Google Cloud project."
-                    else -> "Gmail answered ${err.code}. Pull down later to try again."
-                }
-            } ?: if (e is HttpError) null else "Couldn't reach Gmail. Check your connection."
-            _state.update { it.copy(loading = false, error = why, updatedAt = System.currentTimeMillis()) }
+            val code = (e as? HttpError)?.code
+            val why = when (code) {
+                null -> "Couldn't reach Gmail. Check your connection."
+                401 -> null
+                403 -> "Gmail refused. Check the Gmail API is turned on in your Google Cloud project."
+                else -> "Gmail answered $code. It tries again the next time you open the Feed."
+            }
+            _state.update { it.copy(loading = false, error = why, stuck = code == 403, needsReconnect = it.needsReconnect || code == 401, updatedAt = System.currentTimeMillis()) }
         }
     }
 
@@ -173,7 +158,10 @@ class GmailClient(context: Context, private val settings: SettingsStore, private
         private const val TAG = "EnvGmail"
         private const val SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
         private const val BASE = "https://gmail.googleapis.com/gmail/v1"
-        private const val MAX = 6
+        /** An unread email older than this isn't news. */
+        private const val DAYS = 7
+        private const val MOST_LISTED = 100
+        private const val MOST_NEW = 25
         const val GMAIL_PACKAGE = "com.google.android.gm"
 
         /** "Ana Ruiz <ana@x.com>" → "Ana Ruiz"; "ana@x.com" stays. */

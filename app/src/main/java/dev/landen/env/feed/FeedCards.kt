@@ -62,7 +62,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.landen.env.core.ui.CountBadge
 import dev.landen.env.core.ui.EnvCard
-import dev.landen.env.core.ui.EnvIcons
 import dev.landen.env.core.ui.Notice
 import dev.landen.env.core.ui.Tone
 import dev.landen.env.core.ui.rememberHaptics
@@ -70,7 +69,6 @@ import dev.landen.env.core.ui.overPicture
 import dev.landen.env.data.FeedItemEntity
 import dev.landen.env.data.FeedMessageEntity
 import dev.landen.env.gmail.GmailState
-import dev.landen.env.gmail.MailItem
 import dev.landen.env.home.AppIcon
 import dev.landen.env.notifications.CodeStore
 import java.time.Instant
@@ -147,49 +145,11 @@ internal fun CodeCard(code: CodeStore.ActiveCode, onCopy: () -> Unit, onOpen: ()
     }
 }
 
-/** Your personal Gmail's unread inbox (Settings → Accounts and AI → Gmail). Tap to open Gmail. */
+/** Emails are cards like everything else. Only when Gmail needs something from you does it say so here. */
 @Composable
-internal fun GmailCard(g: GmailState, onOpen: () -> Unit, onFix: () -> Unit) {
-    if (g.needsReconnect) {
-        Notice("Google wants you to sign in to Gmail again.", tone = Tone.Warning, action = "Reconnect", onAction = onFix)
-        return
-    }
-    EnvCard(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), onClick = onOpen) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFFEA4335).copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                Icon(EnvIcons.Inbox, contentDescription = null, tint = Color(0xFFFF8A7A), modifier = Modifier.size(22.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Personal email", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                Text(
-                    when {
-                        g.loading && g.updatedAt == 0L -> "Checking…"
-                        g.unread == 0 -> "Inbox zero"
-                        else -> "${g.unread}${if (g.more) "+" else ""} unread" + (g.email?.let { " · $it" } ?: "")
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (g.unread > 0) CountBadge(g.unread)
-        }
-        g.items.take(4).forEach { m -> MailLine(m) }
-        g.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
-    }
-}
-
-@Composable
-private fun MailLine(m: MailItem) {
-    Row(Modifier.padding(top = 10.dp, start = 54.dp), verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1f)) {
-            Text(m.from, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(m.subject, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (m.time > 0) Text(shortTime(m.time), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+internal fun GmailNotice(g: GmailState, onFix: () -> Unit) {
+    if (g.needsReconnect) Notice("Google wants you to sign in to Gmail again.", tone = Tone.Warning, action = "Reconnect", onAction = onFix)
+    else if (g.stuck) g.error?.let { Notice(it, title = "No email in the Feed", tone = Tone.Warning, action = "Show me", onAction = onFix) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -82,6 +82,10 @@ jobs:
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk "out/phone-env-${CI_VERSION_CODE}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "out/phone-env-dev-${CI_VERSION_CODE}.apk"
+          find app/build/outputs -name '*.dm' -exec ls -la {} +
+          # What Android should compile while it installs. With no such file the update just starts out slower.
+          python3 scripts/profile.py app/build/outputs/apk/release dev.landen.env "$CI_VERSION_CODE" "out/phone-env-${CI_VERSION_CODE}.dm"
+          python3 scripts/profile.py app/build/outputs/apk/debug dev.landen.env.dev "$CI_VERSION_CODE" "out/phone-env-dev-${CI_VERSION_CODE}.dm"
           ls -la out
 
       # Branches only: stand-ins for Tailscale, Snapchat, a map and a player, for the phone test.
@@ -139,7 +143,7 @@ jobs:
             echo "Signed with: ${SIGNED_WITH}"
             echo "Certificate SHA-256: ${CERT_SHA256}"
           } > notes.md
-          gh release create "$TAG" out/*.apk --title "Build ${CI_VERSION_CODE}" --notes-file notes.md --target "$GITHUB_SHA"
+          gh release create "$TAG" $(ls out/*.apk out/*.dm) --title "Build ${CI_VERSION_CODE}" --notes-file notes.md --target "$GITHUB_SHA"
 
       - name: Fail if a unit test did
         if: ${{ !cancelled() && steps.tests.outcome == 'failure' }}

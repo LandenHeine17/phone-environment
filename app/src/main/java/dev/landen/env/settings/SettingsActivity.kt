@@ -150,6 +150,7 @@ class SettingsActivity : ComponentActivity() {
             SettingsPage.ShakeCommands -> ShakeCommandsPage(c, nav)
             SettingsPage.Accounts -> AccountsPage(c, nav)
             SettingsPage.Gmail -> GmailPage(c, back)
+            SettingsPage.GitHub -> GitHubPage(c, back)
             SettingsPage.AiModel -> AiModelPage(c, back)
             SettingsPage.PrivateSpace -> PrivateSpacePage(c, back)
             SettingsPage.About -> AboutPage(c, nav)

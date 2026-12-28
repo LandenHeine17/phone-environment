@@ -15,6 +15,12 @@ interface RawDao {
     @Query("SELECT COUNT(*) FROM raw_notifications WHERE `key` = :key AND postTime = :postTime")
     suspend fun countSame(key: String, postTime: Long): Int
 
+    @Query("SELECT COUNT(*) FROM raw_notifications WHERE `key` = :key")
+    suspend fun countKey(key: String): Int
+
+    @Query("DELETE FROM raw_notifications WHERE `key` LIKE :start || '%'")
+    suspend fun deleteKeysStarting(start: String)
+
     @Query("SELECT * FROM raw_notifications ORDER BY receivedAt DESC, id DESC LIMIT :limit")
     fun observeRecent(limit: Int = 500): Flow<List<RawNotificationEntity>>
 
@@ -110,6 +116,17 @@ interface FeedDao {
 
     @Query("SELECT title FROM feed_items WHERE threadKey = :threadKey LIMIT 1")
     suspend fun titleForThread(threadKey: String): String?
+
+    /** One app's cards from around then (for the same email coming in two ways). */
+    @Query("SELECT * FROM feed_items WHERE packageName = :pkg AND latestTime BETWEEN :from AND :to ORDER BY latestTime DESC")
+    suspend fun around(pkg: String, from: Long, to: Long): List<FeedItemEntity>
+
+    /** Cards of emails read from the inbox that are still up. */
+    @Query("SELECT * FROM feed_items WHERE isDismissed = 0 AND latestTime >= :since AND threadKey LIKE :start || '%'")
+    suspend fun visibleStarting(start: String, since: Long): List<FeedItemEntity>
+
+    @Query("DELETE FROM feed_items WHERE threadKey LIKE :start || '%'")
+    suspend fun deleteThreadsStarting(start: String)
 
     @Query("DELETE FROM feed_items WHERE isSample = 1")
     suspend fun deleteSamples()

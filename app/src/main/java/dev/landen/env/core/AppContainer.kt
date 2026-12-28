@@ -81,7 +81,17 @@ class AppContainer(context: Context) {
     /** Your notes, and the way from them into Google Keep. */
     val notes: dev.landen.env.rooms.NotesStore by lazy { dev.landen.env.rooms.NotesStore(appContext) }
     val keep: dev.landen.env.rooms.Keep by lazy { dev.landen.env.rooms.Keep(appContext) }
-    val looks: ModeLooksStore by lazy { ModeLooksStore(appContext) }
+    val looks: ModeLooksStore by lazy {
+        ModeLooksStore(appContext).also { l -> l.pickedForHome = { immich.ready(dev.landen.env.immich.Place.Home) } }
+    }
+
+    /** An album on your Immich server, and which of its photos show on Home and on the lock screen. */
+    val immich: dev.landen.env.immich.ImmichPhotos by lazy {
+        dev.landen.env.immich.ImmichPhotos(appContext, looks, appScope).also { i ->
+            i.onChanged = { looks.photosChanged(); lockScreen.photosChanged() }
+        }
+    }
+    val lockScreen: dev.landen.env.immich.LockScreen by lazy { dev.landen.env.immich.LockScreen(appContext, immich, looks, safeMode, appScope) }
     /** Gray screen, quiet status bar, faster animations (after the laptop command). */
     val systemLook: SystemLook by lazy { SystemLook(appContext) }
 

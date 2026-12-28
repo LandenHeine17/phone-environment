@@ -6,6 +6,7 @@ import dev.landen.env.core.AppContainer
 import dev.landen.env.core.ProblemLog
 import dev.landen.env.core.SafeModeStore
 import dev.landen.env.core.SettingsStore
+import dev.landen.env.immich.LockScreen
 
 class EnvApp : Application(), Configuration.Provider {
     /** Manual DI: one container, built lazily so nothing slow runs before Home draws. */
@@ -32,6 +33,10 @@ class EnvApp : Application(), Configuration.Provider {
         }
         // Gray, the status bar and animation speed follow the mode, also while another app is open.
         runCatching { container.followSystemLook() }
+        // The lock screen's next photo goes up when the screen turns off.
+        runCatching {
+            if (getSharedPreferences(LockScreen.PREFS, MODE_PRIVATE).getBoolean(LockScreen.ON, false)) container.lockScreen.sync()
+        }
         // Voice launch and shake commands: watch for twists and shakes while the screen is on (on unless turned off).
         runCatching {
             val prefs = getSharedPreferences("env_settings", MODE_PRIVATE)

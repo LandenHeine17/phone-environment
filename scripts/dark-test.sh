@@ -1,6 +1,6 @@
 #!/bin/bash
-# Dark mode through a mode change. First with the last release, to see whether it (or plain Android) ever
-# turns the phone light, then with this build while something else does: a switch, a schedule, over and over.
+# Dark mode through a mode change. First with the last release (which keeps the phone dark too, since build
+# 135), then with this build while something turns it light: a switch, a schedule, over and over.
 # Usage: dark-test.sh old.apk new.apk out-folder
 set -u
 OLD=$1; NEW=$2; OUT=$3; P=dev.landen.env
@@ -78,13 +78,13 @@ check "color is back" "null" "$(until_is 20 null gray)"
 check "the last release leaves it dark by itself" "dark" "$(stays 15 dark)"
 check "and the setting on Dark" "2" "$(setting)"
 S cmd uimode night no > /dev/null
-check "but light from somewhere else stays" "light" "$(stays 15 light)"
-shot 02-old-light
+check "and turns it dark again when something else makes it light (since build 135)" "dark" "$(until_is 30 dark look)"
+shot 02-old-dark
 
-say "--- this build, installed while the phone is light"
+say "--- this build"
 adb install -r "$NEW" > "$OUT/install.txt" 2>&1; has "installs over it" "Success" "$(cat "$OUT/install.txt")"
 home
-check "dark again" "dark" "$(until_is 40 dark look)"
+check "still dark" "dark" "$(until_is 40 dark look)"
 check "the setting says Dark too" "2" "$(until_is 5 2 setting)"
 has "car mode isn't left on" "no" "$(S cmd uimode car)"
 shot 03-new-dark

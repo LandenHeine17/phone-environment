@@ -47,6 +47,10 @@ To-do pause and Home keeps working. Home never opens the database on its startup
 - Looks (`mode_looks`): each mode's look, Home's background (`look_0`), the other screens' shared picture
   (`look_-1`), a screen's own (`look_-10` and down), and which screens show one (`screens`). Photos are
   files in `files/looks/`.
+- Immich (`immich`): the server's address, the API key (encrypted by Android's Keystore), the album, the picked
+  photos' ids for Home and for the lock screen. The album's photo ids are in `files/immich-album.txt`, copies of the
+  picked photos in `files/looks/immich/`. How often the lock screen changes and what's on it: `lock_screen`.
+  None of it goes in a backup file.
 
 ## Backup file
 

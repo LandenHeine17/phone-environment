@@ -145,6 +145,29 @@ jobs:
         if: ${{ !cancelled() && steps.tests.outcome == 'failure' }}
         run: exit 1
 
+  # Branch builds only: reads a real Immich of a few versions, the way the phone would.
+  immich:
+    if: ${{ github.ref != 'refs/heads/main' && !inputs.reuse && !inputs.tests }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [v1.135.3, v2.5.0, v3.0.0, v3.4.2, v4.0.1]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Start Immich ${{ matrix.version }}
+        run: scripts/immich-server.sh ${{ matrix.version }} 520 && cat immich.env >> "$GITHUB_ENV"
+      - name: Read its album
+        run: |
+          ./gradlew --no-daemon :app:testDebugUnitTest --tests 'dev.landen.env.immich.ImmichClientTest' -i > gradle.txt || { grep -vE "$IMMICH_KEY" gradle.txt | tail -80; exit 1; }
+          grep "REAL Immich" gradle.txt
+
   # Branch builds only: updates the last release to this build on an emulator and tries what unit
   # tests can't reach (the update, the laptop permission, the strip, Settings, gray at 11 PM).
   phone:
@@ -155,7 +178,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: ${{ fromJSON(inputs.tests || '["phone-test","running-test","rooms-test","calendar-test","pictures-test","dark-test"]') }}
+        test: ${{ fromJSON(inputs.tests || '["phone-test","running-test","rooms-test","calendar-test","pictures-test","dark-test","immich-test"]') }}
     env:
       IMAGE: system-images;android-35;google_apis;x86_64
     steps:

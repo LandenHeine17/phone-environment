@@ -80,20 +80,19 @@ class ShownPictures(private val looks: ModeLooksStore) {
                             send(looks.photoFile(id).takeIf { it.exists() }?.let { load(Uri.fromFile(it)) })
                             looks.photos.rest()
                         }
-                        Backdrop.Album -> album(id, s.every)
+                        Backdrop.Album, Backdrop.Immich -> album(looks.takingTurns(id, s.backdrop), s.every)
                         else -> send(null)
                     }
                 }
             }
             .flowOn(Dispatchers.IO)
 
-    private suspend fun ProducerScope<Picture?>.album(id: Long, every: Int) {
-        val photos = looks.albumPhotos(id)
+    private suspend fun ProducerScope<Picture?>.album(photos: List<Uri>, every: Int) {
         if (photos.isEmpty()) {
             send(null)
             return
         }
-        fun photo(i: Long) = photos[i.mod(photos.size)]
+        fun photo(i: Long) = photos[Turns.at(i, photos.size)]
         launch(quiet) { findFaces(photos) }
         if (every <= 0) {
             visit.collectLatest { n ->

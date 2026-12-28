@@ -42,6 +42,10 @@
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <!-- A mode that starts at 11 PM starts at 11 PM, not up to an hour later. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Immich photos on the lock screen (off until you turn it on). Only the lock screen's wallpaper is ever set. -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+    <!-- Puts the lock screen's next photo up while the screen is turning off. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- "Set a timer for 5 minutes": asks the phone's Clock app to run it. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- M9 Private Space: lets the default Home app list Private Space apps while it's unlocked. -->
@@ -77,12 +81,14 @@
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
+        android:networkSecurityConfig="@xml/network"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Env">
 
+        <!-- assetsPaths: plain Android recolors itself after the lock screen's picture; Home needn't start over for that. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -92,7 +98,7 @@
             android:resumeWhilePausing="true"
             android:clearTaskOnLaunch="true"
             android:windowSoftInputMode="adjustResize"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection">
+            android:configChanges="assetsPaths|keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection">
             <!-- Home. Android sends Home button presses and swipe-up-to-home here once this is the default Home app. -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -26,10 +26,12 @@ echo '<?xml version=\"1.0\" encoding=\"utf-8\"?><map><string name=\"look_0\">Pho
 echo '<?xml version=\"1.0\" encoding=\"utf-8\"?><map><boolean name=\"on\" value=\"true\" /><string name=\"source\">Photo</string><string name=\"shown\">mode--2.jpg</string><long name=\"at\" value=\"1\" /></map>' > $D/shared_prefs/lock_screen.xml
 chown -R $o:$o $D/files/looks $D/shared_prefs; restorecon -R $D"
 S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE Background > /dev/null; sleep 8
-S input keyevent KEYCODE_BACK; sleep 1; S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE Background > /dev/null; sleep 6
-adb exec-out screencap -p > "$OUT/big-wallpaper-home.png"
+# The emulator takes its time to look for faces in a new picture.
+sleep 20
 read -r W H < <(S wm size | tail -1 | sed 's/.*: //; s/x/ /')
 S input tap $((W * 32 / 100)) $((H * 30 / 100)); sleep 3
 adb exec-out screencap -p > "$OUT/big-wallpaper-lock.png"
+S input tap $((W * 70 / 100)) $((H * 30 / 100)); sleep 3
+adb exec-out screencap -p > "$OUT/big-wallpaper-home.png"
 adb logcat -d -b crash > "$OUT/crash.txt"
 case "$(cat "$OUT/compiled.txt")" in *"speed-profile"*) say "ok    compiled while it installed" ;; *) say "FAIL  it wasn't compiled while it installed"; exit 1 ;; esac

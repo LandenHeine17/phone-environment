@@ -11,6 +11,25 @@ import java.util.Base64
 object MailBody {
     const val MAX = 4_000
 
+    /** One message as Gmail gives it (format=full). */
+    fun mail(messageJson: String): MailItem {
+        val m = JSONObject(messageJson)
+        val headers = m.optJSONObject("payload")?.optJSONArray("headers")
+        fun header(name: String) = headers?.let { h ->
+            (0 until h.length()).map { h.getJSONObject(it) }.firstOrNull { it.optString("name").equals(name, ignoreCase = true) }?.optString("value")
+        }.orEmpty().trim()
+        val id = m.getString("id")
+        return MailItem(
+            id = id,
+            from = GmailClient.displayName(header("From")).ifBlank { "Unknown sender" },
+            subject = header("Subject").ifBlank { "(no subject)" },
+            time = m.optString("internalDate").toLongOrNull() ?: 0L,
+            snippet = stripHtml(m.optString("snippet")).trim(),
+            body = text(messageJson),
+            thread = m.optString("threadId").ifBlank { id },
+        )
+    }
+
     fun text(messageJson: String): String = runCatching {
         val payload = JSONObject(messageJson).optJSONObject("payload") ?: return ""
         val plain = find(payload, "text/plain")

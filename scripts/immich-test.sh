@@ -88,8 +88,11 @@ check "and the album still shows" "2" "$(hue 01-album-after-update)"
 SYSTEM=$(wallpaper system); LOCKED=$(wallpaper lock)
 
 say "--- connect"
-page Home; has "Settings has a Lock screen row" "Pick photos for it from Immich" "$(texts)"; shot 02-home-page
-tap "Lock screen"; shot 03-connect
+page Home; has "Settings has one Wallpaper row" "Home: an album. Lock screen: the phone" "$(texts)"; shot 02-home-page
+tap "Wallpaper"; shot 03-wallpaper; has "both screens are on it" "Lock screen" "$(texts)"; has "with the album that was there" "3 photos, one at random" "$(texts)"
+find_down "How dark"; shot 03-wallpaper-home-more; S input swipe $((W / 2)) $((H * 35 / 100)) $((W / 2)) $((H * 80 / 100)) 300; sleep 1
+tap "Lock screen"; shot 03-wallpaper-lock; has "the lock screen is the phone's own" "leaves your lock screen alone" "$(texts)"
+tap "Immich"; shot 03-connect
 type_in() { tap "$1"; S input keycombination 113 29 > /dev/null; S input text "$2"; sleep 1; S input keyevent KEYCODE_BACK; sleep 1; }
 type_in "Immich address" "http://example.com"; type_in "API key" "wrong-key-wrong-key-wrong"
 find_down Connect; tap "Connect"; sleep 2; has "a public http address is refused" "encrypted" "$(texts)"; shot 04-refused
@@ -102,7 +105,7 @@ wait_for 20 "Wallpapers"; shot 05-albums; tap "Wallpapers"
 wait_for 30 "8 photos"; shot 06-album; has "the album's own count, without the one in the trash" "8 photos" "$(texts)"
 
 say "--- pick"
-tap "Pick photos"; sleep 5; shot 07-picker
+tap "Home"; sleep 5; shot 07-picker
 tap "Photo 1"; tap "Photo 3"
 wait_for 20 "Home doesn"; shot 08-picked-home
 has "photo 1 is picked" "Photo 1, picked for Home" "$(texts)"
@@ -118,14 +121,16 @@ check "the picked photos are on the phone, and no others" "4" "$(S ls $D/files/l
 [ "$(wallpaper lock)" != "$LOCKED" ] && say "ok    the lock screen has a picture of its own" || fail "the lock screen's wallpaper didn't change"
 check "the home screen's wallpaper wasn't touched" "$SYSTEM" "$(wallpaper system)"
 S input keyevent KEYCODE_BACK; sleep 2; shot 12-page
-page Home; shot 13-home-page; has "the Lock screen row says so" "3 photos from Immich, at random" "$(texts)"
+page Home; shot 13-home-page; has "the Wallpaper row says so" "Home and lock screen: Immich" "$(texts)"
+tap "Wallpaper"; sleep 3; shot 14-wallpaper; has "Home's two" "2 photos, one at random" "$(texts)"
+tap "Lock screen"; sleep 2; shot 15-wallpaper-lock; has "the lock screen's three" "3 photos, one at random" "$(texts)"
 
 alive
 say "--- the lock screen"
 S logcat -b events -c > /dev/null
 before=$(wallpaper lock); lock_again; shot 20-lock
 check "it stays for an hour" "$before" "$(wallpaper lock)"
-unlock; page Immich; find_down "Each time it locks"; shot 21-every; tap "Each time it locks"; home
+unlock; page Background; tap "Lock screen"; find_down "Each time it locks"; shot 21-every; tap "Each time it locks"; home
 seen=""; last=0; again=0
 for i in $(seq 9); do
   lock_again; shot "22-lock-$i"; h=$(hue "22-lock-$i"); seen="$seen $h"; [ "$h" = "$last" ] && again=$((again + 1)); last=$h; unlock
@@ -139,7 +144,7 @@ check "turned right back on: nothing changes in front of you" "$before" "$(wallp
 S logcat -b events -d | grep relaunch | sed 's/.*relaunch/relaunch/' | sort | uniq -c > "$OUT/relaunch.txt"; say "apps started over because of it: $(cat "$OUT/relaunch.txt" | tr '\n' ' ')"
 
 say "--- Home"
-page Immich; find_down "Each visit"; tap "Each visit"; home
+page Background; tap "Home"; find_down "Each visit"; tap "Each visit"; home
 seen=""
 for i in $(seq 6); do page Main; home; sleep 5; shot "30-home-$i"; seen="$seen $(hue "30-home-$i")"; done
 say "Home, six times: $seen"
@@ -150,7 +155,7 @@ say "--- the album changes"
 python3 "$HERE/immich-fill.py" remove 1; python3 "$HERE/immich-fill.py" add
 page Immich; tap "Sync now"; sleep 8
 check "the one that left is gone from the phone" "3" "$(S ls $D/files/looks/immich | grep -c jpg)"
-tap "Pick photos"; sleep 5; shot 40-after-sync
+tap "Home"; sleep 5; shot 40-after-sync
 has "the new one is there to pick" "Photo 8" "$(texts)"; hasnt "but not picked" "Photo 1, picked" "$(texts)"
 home; seen=""
 for i in 1 2 3; do page Main; home; sleep 4; shot "41-home-$i"; seen="$seen $(hue "41-home-$i")"; done
@@ -170,6 +175,15 @@ hasnt "isn't in the log" "$IMMICH_KEY" "$(adb logcat -d)"
 page Immich; for _ in 1 2 3 4; do down; done; shot 60-bottom; tap "Disconnect Immich"; sleep 1; shot 61-asking; tap "Disconnect"; sleep 3
 has "back to the start" "API key" "$(texts)"; check "its photos are gone" "0" "$(S ls $D/files/looks/immich | grep -c jpg)"
 home; shot 62-home-after
+
+say "--- one screen's pictures on the other"
+S "mkdir -p $D/files/looks; cp /data/local/tmp/album-0/000.jpg $D/files/looks/mode-0.jpg; chown -R $owner:$owner $D/files/looks; restorecon -R $D/files/looks"
+S am force-stop $P; page Background; tap "Home"; tap "One photo"; sleep 2; shot 70-one-photo
+before=$(wallpaper lock); tap "Use this on the lock screen too"; sleep 1; shot 71-asks; has "it asks before the lock screen's picture goes" "Replace your lock screen picture" "$(texts)"
+check "and nothing changed yet" "$before" "$(wallpaper lock)"; tap "Replace it"; sleep 5; shot 72-both
+[ "$(wallpaper lock)" != "$before" ] && say "ok    then the lock screen has it" || fail "the lock screen didn't take it"
+page Home; has "the row says it's the same" "Home and lock screen: one photo" "$(texts)"
+lock_again; shot 73-lock; check "it shows there" "2" "$(hue 73-lock)"; check "the home screen's wallpaper wasn't touched" "$SYSTEM" "$(wallpaper system)"; unlock
 
 alive
 say "--- problems"

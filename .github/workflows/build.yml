@@ -82,6 +82,9 @@ jobs:
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk "out/phone-env-${CI_VERSION_CODE}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "out/phone-env-dev-${CI_VERSION_CODE}.apk"
+          # What Android should compile while it installs. With no such file the update just starts out slower.
+          python3 scripts/profile.py app/build/outputs/apk/release dev.landen.env "$CI_VERSION_CODE" "out/phone-env-${CI_VERSION_CODE}.dm"
+          python3 scripts/profile.py app/build/outputs/apk/debug dev.landen.env.dev "$CI_VERSION_CODE" "out/phone-env-dev-${CI_VERSION_CODE}.dm"
           ls -la out
 
       # Branches only: stand-ins for Tailscale, Snapchat, a map and a player, for the phone test.
@@ -139,7 +142,7 @@ jobs:
             echo "Signed with: ${SIGNED_WITH}"
             echo "Certificate SHA-256: ${CERT_SHA256}"
           } > notes.md
-          gh release create "$TAG" out/*.apk --title "Build ${CI_VERSION_CODE}" --notes-file notes.md --target "$GITHUB_SHA"
+          gh release create "$TAG" $(ls out/*.apk out/*.dm) --title "Build ${CI_VERSION_CODE}" --notes-file notes.md --target "$GITHUB_SHA"
 
       - name: Fail if a unit test did
         if: ${{ !cancelled() && steps.tests.outcome == 'failure' }}
@@ -178,7 +181,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: ${{ fromJSON(inputs.tests || '["phone-test","running-test","rooms-test","calendar-test","pictures-test","dark-test","immich-test"]') }}
+        test: ${{ fromJSON(inputs.tests || '["phone-test","running-test","rooms-test","calendar-test","pictures-test","dark-test","immich-test","install-test","speed-test"]') }}
     env:
       IMAGE: system-images;android-35;google_apis;x86_64
     steps:
@@ -223,7 +226,7 @@ jobs:
         run: |
           cd shots 2>/dev/null || exit 0
           python3 -m pip install -q pillow 2>/dev/null || true
-          for f in *.png; do python3 -c "import sys,base64,io;from PIL import Image;i=Image.open(sys.argv[1]).convert('RGB');i.thumbnail((400,860));b=io.BytesIO();i.save(b,'JPEG',quality=60);print('SHOT',sys.argv[1],base64.b64encode(b.getvalue()).decode())" "$f" || true; done
+          for f in *.png; do python3 -c "import sys,base64,io;from PIL import Image;i=Image.open(sys.argv[1]).convert('RGB');big=sys.argv[1].startswith('big');i.thumbnail((800,1720) if big else (400,860));b=io.BytesIO();i.save(b,'JPEG',quality=85 if big else 60);print('SHOT',sys.argv[1],base64.b64encode(b.getvalue()).decode())" "$f" || true; done
           sudo dmesg | grep -iE "segfault|oom|killed" | tail -5 || true
           echo "--- crash"; cat crash.txt | head -60; echo "--- log"; tail -60 log.txt
       - name: Keep the screenshots

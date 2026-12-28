@@ -1,14 +1,17 @@
 package dev.landen.env.settings
 
+import dev.landen.env.immich.Place
+
 /** Every settings page. Six on the first screen, the rest one tap further in. */
 enum class SettingsPage(val title: String) {
     Main("Settings"),
     Setup("Finish setup"),
 
     Home("Home"),
-    Background("Background"),
-    OtherScreens("Pictures on other screens"),
-    Immich("Photos from Immich"),
+    /** Home and the lock screen. The name is older than the page. */
+    Background("Wallpaper"),
+    OtherScreens("Other screens"),
+    Immich("Immich"),
     ImmichPick("Pick photos"),
     Modes("Modes"),
     ModeEdit("Edit mode"),
@@ -33,6 +36,7 @@ enum class SettingsPage(val title: String) {
 
     Accounts("Accounts and AI"),
     Gmail("Gmail"),
+    GitHub("GitHub"),
     AiModel("On-phone AI"),
     PrivateSpace("Private Space"),
 
@@ -70,6 +74,8 @@ data class SettingsTrail(val pages: List<SettingsPage>) {
 interface SettingsNav {
     fun open(page: SettingsPage)
     fun back()
+    /** Your Immich album, to pick photos for this place. */
+    fun pickPhotos(place: Place)
     /** Goes to a room on Home ([dev.landen.env.MainActivity.SCREEN_FEEDBACK] and friends). */
     fun room(screen: String)
 }

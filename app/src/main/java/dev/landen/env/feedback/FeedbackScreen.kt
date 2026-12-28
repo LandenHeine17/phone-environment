@@ -7,8 +7,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -20,6 +22,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,17 +31,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
@@ -60,6 +68,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -69,9 +78,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.landen.env.BuildConfig
@@ -83,8 +98,11 @@ import dev.landen.env.core.ui.EnvIcons
 import dev.landen.env.core.ui.EnvPanel
 import dev.landen.env.core.ui.Pill
 import dev.landen.env.core.ui.rememberHaptics
+import dev.landen.env.settings.SettingsActivity
+import dev.landen.env.settings.SettingsPage
 import dev.landen.env.voice.SpeechProblem
 import dev.landen.env.voice.VoiceInput
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -100,6 +118,11 @@ data class FeedbackUi(
     val partial: String? = null,
     val speechNote: String? = null,
     val notice: String? = null,
+    /** Pictures waiting with the draft. */
+    val pictures: List<String> = emptyList(),
+    /** Your GitHub key is set up, so notes go straight from here, pictures and all. */
+    val direct: Boolean = false,
+    val sending: Boolean = false,
 )
 
 /** Swipe left on Home (or Settings → Send feedback): say or type a note about the app. */
@@ -121,6 +144,15 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
     var pendingIssue by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var askIssueDone by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
+    val login by container.github.login.collectAsStateWithLifecycle()
+    var draftPictures by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    /** The saved note the picked pictures are for; null is the draft. */
+    var picturesFor by rememberSaveable { mutableStateOf<Long?>(null) }
+    var looking by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmSend by remember { mutableStateOf(false) }
+    var needsKey by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
 
     fun flash(text: String) {
         notice = text
@@ -138,6 +170,43 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
     val dialogLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val heard = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (result.resultCode == Activity.RESULT_OK && !heard.isNullOrBlank()) appendHeard(heard)
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(FeedbackFormat.MAX_PICTURES)) { uris ->
+        val note = picturesFor
+        val room = FeedbackFormat.MAX_PICTURES - (if (note == null) draftPictures.size else entries.firstOrNull { it.id == note }?.pictures?.size ?: 0)
+        if (uris.isNotEmpty()) scope.launch {
+            val names = uris.take(room).mapNotNull { container.feedback.pictures.keep(it) }
+            if (note == null) draftPictures = (draftPictures + names).take(FeedbackFormat.MAX_PICTURES) else container.feedback.addPictures(note, names)
+            if (names.size < uris.size) flash(if (room < uris.size) "At most ${FeedbackFormat.MAX_PICTURES} pictures a note" else "Couldn't read one of them")
+        }
+    }
+
+    fun pickPictures(note: Long?) {
+        picturesFor = note
+        runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }.onFailure { flash("Couldn't open your photos") }
+    }
+
+    fun openIssuePage(unsent: List<FeedbackEntry>) {
+        val (url, count) = FeedbackFormat.issueUrl(BuildConfig.UPDATE_REPO, unsent)
+        val opened = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+        if (opened) pendingIssue = unsent.take(count).map { it.id }.toSet() else flash("No browser found")
+    }
+
+    fun sendNow(notes: List<FeedbackEntry>) {
+        if (sending) return
+        sending = true
+        // Finishes even if you move on to another room.
+        container.appScope.launch(Dispatchers.Main) {
+            when (val r = container.github.send(notes, container.feedback.pictures::file)) {
+                is GitHubSender.Sent.Done -> {
+                    container.feedback.markSent(notes.map { it.id }.toSet())
+                    flash("Sent to GitHub")
+                }
+                is GitHubSender.Sent.Problem -> problem = r.text
+            }
+            sending = false
+        }
     }
 
     fun openDialog() {
@@ -219,6 +288,9 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
         partial = partial,
         speechNote = speechNote,
         notice = notice,
+        pictures = draftPictures,
+        direct = login != null,
+        sending = sending,
     )
 
     FeedbackContent(
@@ -227,9 +299,10 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
         onDraftChange = { draft = it.take(FeedbackFormat.MAX_TEXT) },
         onMic = ::onMic,
         onSave = {
-            val saved = container.feedback.add(draft, spokenPart, mode.mode.name, fromScreen, BuildConfig.VERSION_NAME)
+            val saved = container.feedback.add(draft, spokenPart, mode.mode.name, fromScreen, BuildConfig.VERSION_NAME, draftPictures.filter { container.feedback.pictures.file(it).exists() })
             if (saved != null) {
                 draft = ""
+                draftPictures = emptyList()
                 spokenPart = false
                 haptics.confirm()
                 flash("Saved. Thanks!")
@@ -247,15 +320,68 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
         onShareAll = { share(context, FeedbackFormat.toText(entries)) },
         onSendIssue = {
             val unsent = entries.filter { it.sentAt == null }.reversed()
-            if (unsent.isNotEmpty()) {
-                val (url, count) = FeedbackFormat.issueUrl(BuildConfig.UPDATE_REPO, unsent)
-                val opened = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
-                if (opened) pendingIssue = unsent.take(count).map { it.id }.toSet() else flash("No browser found")
+            when {
+                unsent.isEmpty() -> Unit
+                login != null -> confirmSend = true
+                unsent.any { it.pictures.isNotEmpty() } -> needsKey = true
+                else -> openIssuePage(unsent)
             }
         },
         onDeleteAll = { confirmDeleteAll = true },
         onClearSent = { container.feedback.clearSent() },
+        onAddPictures = { e -> pickPictures(e?.id) },
+        onRemovePicture = { name -> draftPictures = draftPictures - name },
+        onOpenPicture = { looking = it },
+        loadPicture = container.feedback.pictures::read,
     )
+
+    looking?.let { name ->
+        val note = entries.firstOrNull { name in it.pictures }
+        PictureDialog(
+            name, container.feedback.pictures::read,
+            onRemove = if (note?.sentAt != null) null else ({
+                if (note != null) container.feedback.removePicture(note.id, name) else draftPictures = draftPictures - name
+                looking = null
+            }),
+            onClose = { looking = null },
+        )
+    }
+
+    if (confirmSend) {
+        val unsent = entries.filter { it.sentAt == null }.reversed()
+        val n = unsent.sumOf { it.pictures.size }
+        AlertDialog(
+            onDismissRequest = { confirmSend = false },
+            title = { Text(if (unsent.size == 1) "Send this note to GitHub?" else "Send ${unsent.size} notes to GitHub?") },
+            text = {
+                Text(
+                    "This posts an issue as $login on ${BuildConfig.UPDATE_REPO}, which is public. " +
+                        (FeedbackFormat.pictureCount(n)?.let { "Anyone can see the $it too, so check for names, messages or anything else private." } ?: "Anyone can read it."),
+                )
+            },
+            confirmButton = { TextButton(onClick = { confirmSend = false; sendNow(unsent) }) { Text("Send") } },
+            dismissButton = { TextButton(onClick = { confirmSend = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (needsKey) {
+        AlertDialog(
+            onDismissRequest = { needsKey = false },
+            title = { Text("Pictures need a GitHub key") },
+            text = { Text("GitHub's page can't take pictures from an app. Set up a key once and notes go straight from here with their pictures. Or open the page now and add the pictures there yourself.") },
+            confirmButton = { TextButton(onClick = { needsKey = false; SettingsActivity.open(context, SettingsPage.GitHub) }) { Text("Set it up") } },
+            dismissButton = { TextButton(onClick = { needsKey = false; openIssuePage(entries.filter { it.sentAt == null }.reversed()) }) { Text("Open the page") } },
+        )
+    }
+
+    problem?.let { text ->
+        AlertDialog(
+            onDismissRequest = { problem = null },
+            title = { Text("Not sent") },
+            text = { Text(text) },
+            confirmButton = { TextButton(onClick = { problem = null }) { Text("OK") } },
+        )
+    }
 
     if (askIssueDone && pendingIssue.isNotEmpty()) {
         AlertDialog(
@@ -316,6 +442,11 @@ fun FeedbackContent(
     onSendIssue: () -> Unit,
     onDeleteAll: () -> Unit,
     onClearSent: () -> Unit = {},
+    /** For a saved note, or null for the one you're writing. */
+    onAddPictures: (FeedbackEntry?) -> Unit = {},
+    onRemovePicture: (String) -> Unit = {},
+    onOpenPicture: (String) -> Unit = {},
+    loadPicture: suspend (String, Int) -> Bitmap? = { _, _ -> null },
 ) {
     var menu by remember { mutableStateOf(false) }
     var showSent by remember { mutableStateOf(false) }
@@ -341,7 +472,7 @@ fun FeedbackContent(
                 }
             }
         },
-        bottomBar = { Composer(ui, onDraftChange, onMic, onSave) },
+        bottomBar = { Composer(ui, onDraftChange, onMic, onSave, { onAddPictures(null) }, onRemovePicture, onOpenPicture, loadPicture) },
     ) {
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
@@ -366,17 +497,20 @@ fun FeedbackContent(
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         Text(
-                            "Opens a new issue in your browser with the notes filled in. Nothing is posted until you press Submit there.",
+                            if (ui.direct) "Goes to GitHub as one issue, pictures included. It asks before anything is posted."
+                            else "Opens a new issue in your browser with the notes filled in. Nothing is posted until you press Submit there.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
                         )
                         Spacer(Modifier.height(10.dp))
-                        FilledTonalButton(onClick = onSendIssue) { Text("Open as a GitHub issue") }
+                        FilledTonalButton(onClick = onSendIssue, enabled = !ui.sending) {
+                            Text(if (ui.sending) "Sending…" else if (ui.direct) "Send to GitHub" else "Open as a GitHub issue")
+                        }
                     }
                 }
             }
             // Notes already on GitHub step out of the way, so the list only shows what's new.
-            items(ui.entries.filter { it.sentAt == null }, key = { it.id }) { e -> EntryCard(e, onCopy = { onCopy(e) }, onDelete = { onDelete(e) }) }
+            items(ui.entries.filter { it.sentAt == null }, key = { it.id }) { e -> EntryCard(e, onCopy = { onCopy(e) }, onDelete = { onDelete(e) }, onPictures = { onAddPictures(e) }, onOpenPicture, loadPicture) }
             if (sent.isNotEmpty()) {
                 item("sent") {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
@@ -390,16 +524,17 @@ fun FeedbackContent(
                         TextButton(onClick = onClearSent) { Text("Clear") }
                     }
                 }
-                if (showSent) items(sent, key = { it.id }) { e -> EntryCard(e, onCopy = { onCopy(e) }, onDelete = { onDelete(e) }) }
+                if (showSent) items(sent, key = { it.id }) { e -> EntryCard(e, onCopy = { onCopy(e) }, onDelete = { onDelete(e) }, onPictures = { onAddPictures(e) }, onOpenPicture, loadPicture) }
             }
         }
     }
 }
 
 @Composable
-private fun EntryCard(e: FeedbackEntry, onCopy: () -> Unit, onDelete: () -> Unit) {
+private fun EntryCard(e: FeedbackEntry, onCopy: () -> Unit, onDelete: () -> Unit, onPictures: () -> Unit, onOpenPicture: (String) -> Unit, loadPicture: suspend (String, Int) -> Bitmap?) {
     EnvCard(contentPadding = PaddingValues(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 4.dp)) {
         Text(e.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(end = 8.dp))
+        if (e.pictures.isNotEmpty()) Pictures(e.pictures, onOpenPicture, null, loadPicture, Modifier.padding(top = 10.dp, end = 8.dp))
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -409,6 +544,7 @@ private fun EntryCard(e: FeedbackEntry, onCopy: () -> Unit, onDelete: () -> Unit
                 modifier = Modifier.weight(1f),
             )
             if (e.sentAt != null) Pill("On GitHub")
+            else if (e.pictures.size < FeedbackFormat.MAX_PICTURES) IconButton(onClick = onPictures) { Icon(EnvIcons.Picture, contentDescription = "Add pictures to this note", modifier = Modifier.size(20.dp)) }
             IconButton(onClick = onCopy) { Icon(EnvIcons.Copy, contentDescription = "Copy", modifier = Modifier.size(20.dp)) }
             IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Delete", modifier = Modifier.size(20.dp)) }
         }
@@ -416,7 +552,16 @@ private fun EntryCard(e: FeedbackEntry, onCopy: () -> Unit, onDelete: () -> Unit
 }
 
 @Composable
-private fun Composer(ui: FeedbackUi, onDraftChange: (String) -> Unit, onMic: () -> Unit, onSave: () -> Unit) {
+private fun Composer(
+    ui: FeedbackUi,
+    onDraftChange: (String) -> Unit,
+    onMic: () -> Unit,
+    onSave: () -> Unit,
+    onAddPictures: () -> Unit,
+    onRemovePicture: (String) -> Unit,
+    onOpenPicture: (String) -> Unit,
+    loadPicture: suspend (String, Int) -> Bitmap?,
+) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -441,6 +586,7 @@ private fun Composer(ui: FeedbackUi, onDraftChange: (String) -> Unit, onMic: () 
                 unfocusedIndicatorColor = Color.Transparent,
             ),
         )
+        if (ui.pictures.isNotEmpty()) Pictures(ui.pictures, onOpenPicture, onRemovePicture, loadPicture, Modifier.padding(4.dp))
         AnimatedVisibility(visible = ui.partial != null || ui.speechNote != null || ui.notice != null, enter = fadeIn(), exit = fadeOut()) {
             val line = ui.notice ?: ui.partial?.let { "“$it”" } ?: ui.speechNote.orEmpty()
             Text(
@@ -459,8 +605,52 @@ private fun Composer(ui: FeedbackUi, onDraftChange: (String) -> Unit, onMic: () 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            Button(onClick = onSave, enabled = ui.draft.isNotBlank(), modifier = Modifier.height(48.dp)) {
+            IconButton(onClick = onAddPictures, enabled = ui.pictures.size < FeedbackFormat.MAX_PICTURES) { Icon(EnvIcons.Picture, contentDescription = "Add pictures") }
+            Spacer(Modifier.width(4.dp))
+            Button(onClick = onSave, enabled = ui.draft.isNotBlank() || ui.pictures.isNotEmpty(), modifier = Modifier.height(48.dp)) {
                 Text("Save", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/** A row of small pictures: tap one to see it whole. */
+@Composable
+private fun Pictures(names: List<String>, onOpen: (String) -> Unit, onRemove: ((String) -> Unit)?, load: suspend (String, Int) -> Bitmap?, modifier: Modifier = Modifier) {
+    LazyRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        itemsIndexed(names, key = { _, n -> n }) { i, name ->
+            val picture by produceState<Bitmap?>(null, name) { value = load(name, 400) }
+            Box(
+                Modifier.height(112.dp).width(72.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(onClickLabel = "See it whole") { onOpen(name) }
+                    .semantics { contentDescription = "Picture ${i + 1}" },
+            ) {
+                picture?.let { b -> Image(remember(b) { b.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                if (onRemove != null) Box(
+                    Modifier.align(Alignment.TopEnd).size(36.dp).clickable(onClickLabel = "Remove") { onRemove(name) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Close, contentDescription = "Remove picture ${i + 1}", tint = Color.White,
+                        modifier = Modifier.size(22.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).padding(4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PictureDialog(name: String, load: suspend (String, Int) -> Bitmap?, onRemove: (() -> Unit)?, onClose: () -> Unit) {
+    val picture by produceState<Bitmap?>(null, name) { value = load(name, 2400) }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                picture?.let { b -> Image(remember(b) { b.asImageBitmap() }, "The picture", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+            }
+            Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onRemove != null) TextButton(onClick = onRemove) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onClose) { Text("Done") }
             }
         }
     }
@@ -468,12 +658,12 @@ private fun Composer(ui: FeedbackUi, onDraftChange: (String) -> Unit, onMic: () 
 
 @Composable
 private fun MicButton(listening: Boolean, level: Float, onClick: () -> Unit) {
-    val pulse = rememberInfiniteTransition(label = "pulse")
-    val wave by pulse.animateFloat(1f, 1.18f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "wave")
     val ring by animateFloatAsState(if (listening) 1f + level * 0.35f else 1f, label = "ring")
     val accent = MaterialTheme.colorScheme.primary
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
         if (listening) {
+            // Only while it listens: this draws every frame for as long as it's here.
+            val wave by rememberInfiniteTransition(label = "pulse").animateFloat(1f, 1.18f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "wave")
             Box(Modifier.size(56.dp).scale(maxOf(wave, ring)).clip(CircleShape).background(accent.copy(alpha = 0.25f)))
         }
         Box(

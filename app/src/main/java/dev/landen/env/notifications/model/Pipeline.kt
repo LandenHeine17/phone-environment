@@ -1,5 +1,6 @@
 package dev.landen.env.notifications.model
 
+import dev.landen.env.gmail.MailCards
 import dev.landen.env.notifications.handlers.Handlers
 
 /**
@@ -85,7 +86,7 @@ class Pipeline(
 
     /** No rule of yours matched: ads and promotions leave the Feed (or sink to Noise). */
     private fun promo(c: Captured, draft: FeedDraft, error: String?): Normalized = when {
-        !Promo.isPromo(c, draft) -> Normalized(draft, error)
+        !(if (MailCards.isMail(c)) MailCards.isAd(c) else Promo.isPromo(c, draft)) -> Normalized(draft, error)
         hidePromos() -> Normalized(null, error, PROMO_RULE)
         else -> Normalized(draft.copy(section = Section.Noise), error)
     }

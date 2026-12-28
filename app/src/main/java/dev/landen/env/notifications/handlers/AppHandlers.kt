@@ -1,5 +1,6 @@
 package dev.landen.env.notifications.handlers
 
+import dev.landen.env.gmail.MailCards
 import dev.landen.env.notifications.model.Captured
 import dev.landen.env.notifications.model.FeedDraft
 import dev.landen.env.notifications.model.GroupMode
@@ -126,8 +127,11 @@ object GmailHandler : NotificationHandler {
     override val name = "gmail"
     const val PACKAGE = "com.google.android.gm"
 
-    override fun handle(c: Captured): FeedDraft =
-        draftOf(c, parseEmail(c), Section.Updates, GroupMode.PerItem, name)
+    override fun handle(c: Captured): FeedDraft {
+        val draft = draftOf(c, parseEmail(c), Section.Updates, GroupMode.PerItem, name)
+        // Read from the inbox itself: a reply in the same conversation goes on the same card.
+        return if (MailCards.isMail(c)) draft.copy(threadKey = MailCards.threadKey(c.groupKey ?: c.key)) else draft
+    }
 }
 
 /** Canvas: School. Due dates go to To-do in M6. */

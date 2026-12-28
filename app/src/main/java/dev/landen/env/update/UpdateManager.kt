@@ -106,11 +106,19 @@ class UpdateManager(
             _state.value = UpdateState.Error("Allow \"Install unknown apps\" for this app, then tap install again")
             return
         }
+        start(release, withProfile = release.profile != null)
+    }
+
+    /** The install under way that came with a profile, so it can start over without if Android minds. */
+    @Volatile private var withProfile: ReleaseInfo? = null
+
+    private fun start(release: ReleaseInfo, withProfile: Boolean) {
         job = scope.launch(Dispatchers.IO) {
             val installer = context.packageManager.packageInstaller
             var sessionId = -1
             try {
                 _state.value = UpdateState.Downloading(0)
+                val profile = if (withProfile) release.profile?.let { runCatching { small(it) }.getOrNull() } else null
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                     setAppPackageName(context.packageName)
                     if (release.asset.size > 0) setSize(release.asset.size)
@@ -144,6 +152,9 @@ class UpdateManager(
                     } finally {
                         conn.disconnect()
                     }
+                    // Its name has to match the APK's.
+                    if (profile != null) session.openWrite("base.dm", 0, profile.size.toLong()).use { it.write(profile); session.fsync(it) }
+                    this@UpdateManager.withProfile = release.takeIf { profile != null }
                     val callback = Intent(context, InstallStatusReceiver::class.java)
                     val pending = PendingIntent.getBroadcast(
                         context,
@@ -162,8 +173,20 @@ class UpdateManager(
         }
     }
 
+    private fun small(asset: ReleaseAsset): ByteArray {
+        val conn = open(asset.downloadUrl)
+        try {
+            return conn.inputStream.use { it.readBytes() }.also { check(it.size.toLong() == asset.size) }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     /** Called by [InstallStatusReceiver] with the installer's final answer. */
     fun onInstallResult(status: Int) {
+        val again = withProfile
+        withProfile = null
+        if (again != null && status == PackageInstaller.STATUS_FAILURE_INVALID) return start(again, withProfile = false)
         _state.value = when (status) {
             PackageInstaller.STATUS_SUCCESS -> UpdateState.Idle
             PackageInstaller.STATUS_FAILURE_ABORTED -> UpdateState.Idle

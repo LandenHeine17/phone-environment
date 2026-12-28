@@ -80,4 +80,16 @@ class FeedbackFormatTest {
         assertEquals(setOf(1L, 3L), FeedbackFormat.sentIn(listOf(a, b, long), listOf(body)))
         assertEquals(emptySet<Long>(), FeedbackFormat.sentIn(listOf(a, b), emptyList()))
     }
+
+    @Test
+    fun picturesComeAlong() {
+        val p = a.copy(pictures = listOf("17.jpg", "18.jpg"))
+        assertEquals(listOf(p), FeedbackFormat.decode(FeedbackFormat.encode(listOf(p))))
+        assertTrue(FeedbackFormat.context(p, zone).endsWith("2 pictures"))
+        assertTrue("a backup can't point at other files", FeedbackFormat.fromJson(org.json.JSONObject("""{"id":1,"time":2,"text":"x","pictures":["../../key.jpg","a/b.jpg"]}"""))!!.pictures.isEmpty())
+        assertTrue("without a link they're only counted", "17.jpg" !in FeedbackFormat.issueBody(listOf(p), zone))
+        val only = p.copy(id = 7, text = FeedbackFormat.ONLY_PICTURE)
+        val body = FeedbackFormat.issueBody(listOf(only), zone) { "https://x/$it" }
+        assertEquals(setOf(7L), FeedbackFormat.sentIn(listOf(only, only.copy(id = 8, pictures = listOf("19.jpg"))), listOf(body)))
+    }
 }

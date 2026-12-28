@@ -87,6 +87,14 @@ fun rememberPlaneCamera(start: Room = Room.Home, layout: RoomLayout = RoomLayout
             }
         }
     }
+    // The zoomed-out view gets its rooms one per frame; until then a room is an empty bubble with its name.
+    LaunchedEffect(camera) {
+        snapshotFlow { camera.overview > 0.001f }.collectLatest { open ->
+            if (!open) return@collectLatest camera.forgetBuilt()
+            // A room added while it's open comes too.
+            snapshotFlow { camera.layout }.collectLatest { do withFrameNanos {} while (camera.buildNext()) }
+        }
+    }
     return camera
 }
 
@@ -98,7 +106,7 @@ fun rememberPlaneCamera(start: Room = Room.Home, layout: RoomLayout = RoomLayout
  * and bob, and the one you're heading for swells to fill the screen as you arrive.
  *
  * Only Home, the room you're on and the room you're heading to are built; any other bubble that
- * drifts into view is drawn as an empty bubble with its name.
+ * drifts into view is drawn as an empty bubble with its name. Zoomed out they're built one by one.
  *
  * Drags start only inside the safe area: Samsung's shade (top), the gesture bar (bottom) and the
  * back-gesture strips (sides) stay Android's.
@@ -381,7 +389,7 @@ private fun EmptyBubbles(camera: PlaneCamera, accent: Color, glass: Color) {
             val cx = size.width / 2f + ox + bx.dp.toPx()
             val cy = size.height / 2f + oy + by.dp.toPx()
             val radius = Bubbles.radiusDp(r, b).dp.toPx() * z
-            val a = Bubbles.alpha(r, camera.layout, camera.x, camera.y) * b
+            val a = Bubbles.alpha(r, camera.layout, camera.x, camera.y, v.overview) * b
             val topLeft = Offset(cx - w / 2f, cy - h / 2f)
             drawRoundRect(glass.copy(alpha = 0.7f * a), topLeft, Size(w, h), CornerRadius(radius, radius))
             drawRoundRect(

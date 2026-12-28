@@ -40,8 +40,8 @@ internal fun GmailPage(c: AppContainer, onBack: () -> Unit) {
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                "Unread mail from your personal inbox shows at the top of the Feed. Phone Env can only read it, never send or delete. " +
-                    "School Outlook keeps coming in as notifications.",
+                "Unread mail from your personal inbox comes into the Feed like any other notification, sorted with the rest. Read it anywhere and it leaves. " +
+                    "Phone Env can only read it, never send or delete. School Outlook keeps coming in as notifications.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             ConnectButtons(

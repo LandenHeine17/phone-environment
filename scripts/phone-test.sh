@@ -130,7 +130,7 @@ has "holding it doesn't make it go away" "ty=APPLICATION_OVERLAY" "$(S dumpsys w
 alive
 say "--- Settings, its own app"
 n=10
-for page in Main Setup Home Background Modes Weather Rooms PhoneLook Feed PullDown QuietApps HidePanel Learned Calendar Plans PlanRules Tasks Voice VoiceLaunch ShakeCommands Accounts Gmail AiModel PrivateSpace About Backup Developer; do
+for page in Main Setup Home Background OtherScreens Immich Modes Weather Rooms PhoneLook Feed PullDown QuietApps HidePanel Learned Calendar Plans PlanRules Tasks Voice VoiceLaunch ShakeCommands Accounts Gmail GitHub AiModel PrivateSpace About Backup Developer; do
   S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE $page > /dev/null; sleep 2
   shot "$n-settings-$page"; n=$((n + 1))
   has "$page opens" "SettingsActivity" "$(S dumpsys activity activities | grep -m1 topResumedActivity)"
@@ -138,6 +138,16 @@ done
 has "it has its own place in Recents" "$P.settings" "$(S dumpsys activity recents | grep -E "affinity|Recent #")"
 S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE PhoneLook > /dev/null; sleep 2
 has "it knows the command has been run" "Your laptop" "$(texts)"
+
+say "--- feedback with a picture"
+F=/data/data/$P/files; o=$(S stat -c %u /data/data/$P)
+S am force-stop $P; S mkdir -p $F/feedback
+adb push "$OUT/13-settings-Background.png" /data/local/tmp/17.jpg > /dev/null
+echo '[{"id":7,"time":1797357600000,"text":"This corner looks off","spoken":false,"mode":"Normal","screen":"Home","version":"0.1.140","sentAt":null,"pictures":["17.jpg"]},{"id":6,"time":1797357500000,"text":"An older note","spoken":true}]' > notes.json
+adb push notes.json /data/local/tmp/notes.json > /dev/null
+S "cp /data/local/tmp/17.jpg $F/feedback/; cp /data/local/tmp/notes.json $F/feedback.json; chown -R $o:$o $F/feedback $F/feedback.json; restorecon -R $F"
+S am start -n $P/.MainActivity --es $P.SCREEN feedback > /dev/null; sleep 5; shot 39-feedback
+has "the note has its picture, and an older note still shows" "Picture 1" "$(texts)"; has "an older note" "An older note" "$(texts)"
 
 say "--- the Apps room"
 home; sleep 3

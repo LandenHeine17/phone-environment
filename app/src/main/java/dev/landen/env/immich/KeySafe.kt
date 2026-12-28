@@ -17,7 +17,7 @@ interface KeySafe {
 }
 
 /** With a key that lives in the phone's secure hardware and never leaves it. */
-class PhoneKeySafe : KeySafe {
+class PhoneKeySafe(private val name: String = "immich") : KeySafe {
     override fun lock(secret: String): String {
         val c = Cipher.getInstance(HOW).apply { init(Cipher.ENCRYPT_MODE, key()) }
         val out = c.doFinal(secret.toByteArray())
@@ -31,10 +31,10 @@ class PhoneKeySafe : KeySafe {
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(NAME, null) as? SecretKey)?.let { return it }
+        (store.getKey(name, null) as? SecretKey)?.let { return it }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
             init(
-                KeyGenParameterSpec.Builder(NAME, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                KeyGenParameterSpec.Builder(name, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                     .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                     .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                     .setKeySize(256)
@@ -46,7 +46,6 @@ class PhoneKeySafe : KeySafe {
     private fun b64(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
 
     private companion object {
-        const val NAME = "immich"
         const val HOW = "AES/GCM/NoPadding"
     }
 }

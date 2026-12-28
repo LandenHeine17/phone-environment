@@ -50,6 +50,18 @@ class UpdateLogicTest {
         assertEquals("phone-env-dev-12.apk", UpdateLogic.parseRelease(json, "phone-env-dev-")!!.asset.name)
     }
 
+    @Test fun aProfileGoesWithItsOwnApk() {
+        val apk = ReleaseAsset("phone-env-42.apk", "https://github.com/x/a", 1)
+        val dm = ReleaseAsset("phone-env-42.dm", "https://github.com/x/d", 9_000)
+        val dev = ReleaseAsset("phone-env-dev-42.dm", "https://github.com/x/dd", 9_000)
+        assertEquals(dm, UpdateLogic.pickProfile(listOf(dev, dm, apk), apk))
+        assertNull(UpdateLogic.pickProfile(listOf(dev, apk), apk))
+        assertNull(UpdateLogic.pickProfile(listOf(dm.copy(downloadUrl = "https://evil.example/d")), apk))
+        assertNull(UpdateLogic.pickProfile(listOf(dm.copy(size = 50_000_000)), apk))
+        // Older updates only ever look for an APK, so the extra file doesn't confuse them.
+        assertEquals(apk, UpdateLogic.pickAsset(listOf(dm, dev, apk), "phone-env-"))
+    }
+
     @Test fun rejectsDownloadsNotFromGitHub() {
         val json = """{"tag_name":"v0.1.3","assets":[{"name":"phone-env-3.apk","size":1,"browser_download_url":"https://evil.example/phone-env-3.apk"}]}"""
         assertNull(UpdateLogic.parseRelease(json, "phone-env-"))

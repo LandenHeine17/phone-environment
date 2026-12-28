@@ -62,7 +62,6 @@ class FeedActions(
     val onResume: () -> Unit = {},
     val onCopyCode: (CodeStore.ActiveCode) -> Unit = {},
     val onOpenCode: (CodeStore.ActiveCode) -> Unit = {},
-    val onOpenGmail: () -> Unit = {},
     val onFixGmail: () -> Unit = {},
     val onLearn: (FeedRow, LearnAction, LearnChoice) -> Unit = { _, _, _ -> },
     // --- The Running row ---
@@ -99,7 +98,6 @@ fun FeedScreen(
     onOpenDismissed: () -> Unit,
     onOpenAccessSettings: () -> Unit,
     gmail: GmailState? = null,
-    onOpenGmail: () -> Unit = {},
     onFixGmail: () -> Unit = {},
     onAfterOpen: () -> Unit = {},
     onOpenLearned: () -> Unit = {},
@@ -108,7 +106,7 @@ fun FeedScreen(
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.refreshAccess() }
     WhileVisible { viewModel.watchRunning() }
-    val actions = remember(viewModel, onClose, onOpenDismissed, onOpenAccessSettings, onOpenGmail, onFixGmail, onAfterOpen, onOpenLearned) {
+    val actions = remember(viewModel, onClose, onOpenDismissed, onOpenAccessSettings, onFixGmail, onAfterOpen, onOpenLearned) {
         FeedActions(
             onClose = onClose,
             onOpenDismissed = onOpenDismissed,
@@ -130,7 +128,6 @@ fun FeedScreen(
             onResume = viewModel::resumeFromSafeMode,
             onCopyCode = viewModel::copyCode,
             onOpenCode = { viewModel.openCode(it); onAfterOpen() },
-            onOpenGmail = { onOpenGmail(); onAfterOpen() },
             onFixGmail = onFixGmail,
             onLearn = viewModel::learn,
             onOpenRunning = { viewModel.openRunning(it); onAfterOpen() },
@@ -227,8 +224,8 @@ fun FeedContent(state: FeedUiState, messages: List<FeedMessageEntity>, gmail: Gm
                     RunningSection(state.running, state.music, actions, onMenu = { haptics.longPress(); runningMenuFor = it.note.key })
                 }
             }
-            if (gmail != null && gmail.on) {
-                item("gmail") { GmailCard(gmail, actions.onOpenGmail, actions.onFixGmail) }
+            if (gmail != null && gmail.on && (gmail.needsReconnect || gmail.stuck)) {
+                item("gmail") { GmailNotice(gmail, actions.onFixGmail) }
             }
             if (state.loaded && state.sections.isEmpty() && state.held.isEmpty() && state.accessOn) {
                 item("empty") {

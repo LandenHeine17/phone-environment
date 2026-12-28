@@ -15,7 +15,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -46,7 +45,6 @@ import dev.landen.env.core.ui.Tone
 import dev.landen.env.core.ui.rememberPermissionAsk
 import dev.landen.env.handle.FeedTile
 import dev.landen.env.ideas.model.ModelStore
-import dev.landen.env.looks.Backdrop
 import dev.landen.env.looks.ModeLooksStore
 import dev.landen.env.plane.RoomLayout
 import dev.landen.env.update.UpdateState
@@ -102,27 +100,11 @@ internal fun HomePage(c: AppContainer, nav: SettingsNav) {
     val active by c.modes.active.collectAsStateWithLifecycle()
     val allowed by c.systemLook.allowed.collectAsStateWithLifecycle()
     val looks by c.looks.looks.collectAsStateWithLifecycle()
-    val screens by c.looks.screens.collectAsStateWithLifecycle()
     val lock by c.lockScreen.state.collectAsStateWithLifecycle()
-    val picked by c.immich.state.collectAsStateWithLifecycle()
     val rooms = RoomLayout.decode(settings.roomLayout).rooms.size
     Page(SettingsPage.Home.title, nav::back) {
         RowGroup(Modifier.padding(top = 8.dp)) {
-            SettingRow(
-                "Background",
-                subtitle = when (looks[ModeLooksStore.BACKGROUND]?.backdrop) {
-                    Backdrop.Photo -> "Your photo"
-                    Backdrop.Album -> "Photos from your album, at random"
-                    Backdrop.Immich -> "Your photos from Immich, at random"
-                    else -> "Your wallpaper. Pick a photo or an album"
-                },
-                icon = Icons.Filled.Star,
-                onClick = { nav.open(SettingsPage.Background) },
-            )
-            GroupDivider()
-            SettingRow("Lock screen", subtitle = lockLine(lock, picked), icon = Icons.Filled.Lock, onClick = { nav.open(SettingsPage.Immich) })
-            GroupDivider()
-            SettingRow(SettingsPage.OtherScreens.title, subtitle = otherScreensLine(screens), icon = EnvIcons.Picture, onClick = { nav.open(SettingsPage.OtherScreens) })
+            SettingRow(SettingsPage.Background.title, subtitle = wallpaperLine(looks[ModeLooksStore.BACKGROUND], lock.source), icon = EnvIcons.Picture, onClick = { nav.open(SettingsPage.Background) })
             GroupDivider()
             SettingRow("Modes", subtitle = "${active.mode.name} is on. Pins and cards for each, and when it turns on", icon = EnvIcons.Palette, onClick = { nav.open(SettingsPage.Modes) })
             GroupDivider()
@@ -304,6 +286,7 @@ internal fun VoicePage(c: AppContainer, nav: SettingsNav) {
 internal fun AccountsPage(c: AppContainer, nav: SettingsNav) {
     val s by c.settings.state.collectAsStateWithLifecycle()
     val gmail by c.gmail.state.collectAsStateWithLifecycle()
+    val github by c.github.login.collectAsStateWithLifecycle()
     val model by c.modelStore.state.collectAsStateWithLifecycle()
     val private by c.apps.privateSpace.collectAsStateWithLifecycle()
     Page(SettingsPage.Accounts.title, nav::back) {
@@ -313,10 +296,17 @@ internal fun AccountsPage(c: AppContainer, nav: SettingsNav) {
                 subtitle = when {
                     gmail.on && gmail.needsReconnect -> "Needs reconnecting"
                     gmail.on -> gmail.email ?: "On"
-                    else -> "Off. Unread mail can show in the Feed"
+                    else -> "Off. Unread mail can come into the Feed"
                 },
                 icon = EnvIcons.Inbox,
                 onClick = { nav.open(SettingsPage.Gmail) },
+            )
+            GroupDivider()
+            SettingRow(
+                "GitHub",
+                subtitle = github?.let { "Feedback goes straight in, as $it" } ?: "Off. Lets feedback notes take pictures along",
+                icon = EnvIcons.Feedback,
+                onClick = { nav.open(SettingsPage.GitHub) },
             )
             GroupDivider()
             SettingRow(

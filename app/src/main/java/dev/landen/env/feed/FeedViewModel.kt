@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -182,7 +183,10 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
             running = running.filter { it.note.shown },
             music = music,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FeedUiState())
+    }
+        // Goes over every card and every notification on the phone, so not between two frames.
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FeedUiState())
 
     private fun runningRows(s: EnvSettings, icons: Map<String, String>): List<RunningRow> =
         c.live.all().values.mapNotNull { e -> e.prepared?.let { runCatching { c.pipeline.running(it) }.getOrNull() } }

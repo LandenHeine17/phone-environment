@@ -138,8 +138,8 @@ internal fun WallpaperPage(c: AppContainer, nav: SettingsNav) {
 
     Page(SettingsPage.Background.title, nav::back, subtitle = "Tap a screen to change it") {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally)) {
-            Screen(Place.Lock, wallLine(lock.source), lockPicture, 0f, place == Place.Lock, { place = Place.Lock }) { LockFace() }
-            Screen(Place.Home, wallLine(home.source), homePicture, look.dim, place == Place.Home, { place = Place.Home }) { HomeFace() }
+            Screen(Place.Lock, lock.source, lockPicture, 0f, place == Place.Lock, { place = Place.Lock }) { LockFace() }
+            Screen(Place.Home, home.source, homePicture, look.dim, place == Place.Home, { place = Place.Home }) { HomeFace() }
         }
         Spacer(Modifier.height(16.dp))
         AnimatedContent(place, label = "screen") { p ->
@@ -218,7 +218,7 @@ internal fun otherScreensLine(s: ScreenPictures): String = when {
 // --- The two phones ---
 
 @Composable
-private fun Screen(place: Place, line: String, picture: ImageBitmap?, dim: Float, on: Boolean, onClick: () -> Unit, face: @Composable BoxScope.() -> Unit) {
+private fun Screen(place: Place, source: Backdrop?, picture: ImageBitmap?, dim: Float, on: Boolean, onClick: () -> Unit, face: @Composable BoxScope.() -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(26.dp)
     Column(
@@ -232,7 +232,8 @@ private fun Screen(place: Place, line: String, picture: ImageBitmap?, dim: Float
                 .padding(5.dp).clip(shape),
         ) {
             if (picture != null) Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Box(Modifier.fillMaxSize().background(Brush.linearGradient(phoneColors(place))))
+            else if (source == null) Box(Modifier.fillMaxSize().background(Brush.linearGradient(phoneColors(place))))
+            else Box(Modifier.fillMaxSize().background(scheme.surfaceContainerHigh)) // still being read
             if (dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
             face()
         }
@@ -240,7 +241,7 @@ private fun Screen(place: Place, line: String, picture: ImageBitmap?, dim: Float
             if (on) Icon(Icons.Filled.Check, null, Modifier.padding(end = 4.dp).size(16.dp), tint = scheme.primary)
             Text(place.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = if (on) scheme.primary else scheme.onSurface)
         }
-        Text(line.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 8.dp))
+        Text(wallLine(source).replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(bottom = 8.dp))
     }
 }
 

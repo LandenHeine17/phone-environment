@@ -39,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -278,13 +279,14 @@ private fun BoxScope.LockFace() {
 @Composable
 private fun BoxScope.HomeFace() {
     val glass = Color.Black.copy(alpha = 0.34f)
-    Column(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = 12.dp).padding(top = 30.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(clock(), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Medium, lineHeight = 32.sp)
-        Box(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(10.dp)).background(glass))
-        Box(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(10.dp)).background(glass))
+    Column(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = 10.dp).padding(top = 18.dp)) {
+        Box(Modifier.width(38.dp).height(14.dp).clip(CircleShape).background(glass))
+        Text(clock(), Modifier.padding(top = 8.dp), color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Light, lineHeight = 40.sp)
+        Text(remember { DateFormat.format("EEEE, MMM d", Date()).toString() }, color = Color.White, fontSize = 9.sp, lineHeight = 13.sp, maxLines = 1)
+        Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(glass))
     }
-    Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        repeat(4) { Box(Modifier.size(20.dp).clip(RoundedCornerShape(7.dp)).background(Color.White.copy(alpha = 0.75f))) }
+    Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp).height(24.dp).clip(CircleShape).background(glass).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Filled.Search, null, Modifier.size(11.dp), tint = Color.White.copy(alpha = 0.8f))
     }
 }
 

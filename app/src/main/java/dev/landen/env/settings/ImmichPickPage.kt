@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -99,9 +100,9 @@ internal fun ImmichPickPage(c: AppContainer, onBack: () -> Unit) {
             when {
                 s.problem != null -> Notice(s.problem.orEmpty(), tone = Tone.Error)
                 s.showing(place).isNotEmpty() && !inUse && place == Place.Home ->
-                    Notice("Home doesn't use these yet.", action = "Use them on Home", onAction = { useOnHome(c, true) })
+                    UseThem("Home doesn't use these yet.", "Use them on Home") { useOnHome(c, true) }
                 s.showing(place).isNotEmpty() && !inUse ->
-                    Notice("Your lock screen doesn't use these yet. $LOCK_WARNING", action = "Use them there", onAction = { c.lockScreen.turn(true) })
+                    UseThem("Your lock screen doesn't use these yet. $LOCK_WARNING", "Use them on the lock screen") { c.lockScreen.turn(true) }
                 s.getting > 0 -> PageText("Copying ${s.getting} to your phone…")
             }
         },
@@ -129,6 +130,14 @@ internal fun ImmichPickPage(c: AppContainer, onBack: () -> Unit) {
         }
     }
     open?.let { id -> HowItLooks(c, s, id) { open = null } }
+}
+
+@Composable
+private fun UseThem(text: String, button: String, onUse: () -> Unit) {
+    EnvCard(Modifier.padding(horizontal = Dimens.ScreenPad, vertical = 6.dp)) {
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+        Button(onClick = onUse, Modifier.fillMaxWidth().padding(top = 10.dp)) { Text(button) }
+    }
 }
 
 private fun where(p: Place) = if (p == Place.Home) "Home" else "the lock screen"
@@ -186,7 +195,11 @@ private fun HowItLooks(c: AppContainer, s: ImmichState, id: String, onClose: () 
                 val image = picture.second?.image
                 when {
                     image != null -> Image(image, "How it looks on your screen", Modifier.fillMaxHeight().aspectRatio(image.width / image.height.toFloat(), matchHeightConstraintsFirst = true).clip(RoundedCornerShape(28.dp)), contentScale = ContentScale.Crop)
-                    picture.first -> CircularProgressIndicator()
+                    picture.first -> {
+                        // The small one until the real cut is worked out.
+                        c.immich.smallNow(id)?.let { b -> Image(remember(b) { b.asImageBitmap() }, null, Modifier.fillMaxHeight().aspectRatio(c.looks.screenSize.let { (w, h) -> minOf(w, h) / maxOf(w, h).toFloat() }, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(28.dp)), contentScale = ContentScale.Crop, alpha = 0.5f) }
+                        CircularProgressIndicator()
+                    }
                     else -> Text("Couldn't get this photo from Immich.", color = Color.White)
                 }
             }

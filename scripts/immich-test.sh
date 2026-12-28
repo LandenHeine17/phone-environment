@@ -110,9 +110,10 @@ tap "Use them on Home"
 tap "Lock screen"; tap "Photo 2"; tap "Photo 5"; tap "Photo 3"
 wait_for 20 "Your lock screen doesn"; shot 09-picked-lock
 has "a photo can be in both" "Photo 3, picked for the lock screen, on Home" "$(texts)"
-read -r x y < <(spot "Photo 5"); S input swipe $x $y $x $y 900; sleep 6; shot 10-how-it-looks
+read -r x y < <(spot "Photo 5"); S input swipe $x $y $x $y 900; sleep 1; shot 10-how-it-looks-soon
+wait_for 30 "How it looks on your screen"; shot 10-how-it-looks
 has "holding one shows how it looks" "How it looks on your screen" "$(texts)"; tap "Done"
-tap "Use them there"; sleep 6; shot 11-in-use
+tap "Use them on the lock screen"; sleep 6; shot 11-in-use
 check "the picked photos are on the phone, and no others" "4" "$(S ls $D/files/looks/immich | grep -c jpg)"
 [ "$(wallpaper lock)" != "$LOCKED" ] && say "ok    the lock screen has a picture of its own" || fail "the lock screen's wallpaper didn't change"
 check "the home screen's wallpaper wasn't touched" "$SYSTEM" "$(wallpaper system)"
@@ -135,7 +136,7 @@ check "never the same twice in a row" "0" "$again"
 check "the home screen's wallpaper still wasn't touched" "$SYSTEM" "$(wallpaper system)"
 before=$(wallpaper lock); S input keyevent KEYCODE_SLEEP; S input keyevent KEYCODE_WAKEUP; sleep 4; unlock
 check "turned right back on: nothing changes in front of you" "$before" "$(wallpaper lock)"
-say "apps started over because of it: $(S logcat -b events -d | grep -c 'relaunch')"
+S logcat -b events -d | grep relaunch | sed 's/.*relaunch/relaunch/' | sort | uniq -c > "$OUT/relaunch.txt"; say "apps started over because of it: $(cat "$OUT/relaunch.txt" | tr '\n' ' ')"
 
 say "--- Home"
 page Immich; find_down "Each visit"; tap "Each visit"; home

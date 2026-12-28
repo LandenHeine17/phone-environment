@@ -502,6 +502,8 @@ class MainActivity : ComponentActivity() {
         runCatching { container.music.stop() }
         container.widgets.stop()
         runCatching { container.edgeHandle.screenVisible("home", false) }
+        // "Each visit" counts coming back from an app too, and the next photo is there before you are.
+        container.looks.shown.next()
     }
 
     override fun onResume() {

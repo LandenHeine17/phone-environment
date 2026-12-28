@@ -218,6 +218,10 @@ class ImmichPhotos(context: Context, private val looks: ModeLooksStore, private 
             _state.update { it.copy(getting = 0) }
             announce()
         }
+        // Looked at for faces now, so the lock screen's change is quick while the phone wants to sleep.
+        val fresh = Place.entries.flatMap { ready(it) }.distinct().filterNot { looks.photos.knows(it) }
+        for (uri in fresh) looks.photos.facesIn(uri)
+        if (fresh.isNotEmpty()) looks.photos.rest()
     }
 
     private fun announce() {

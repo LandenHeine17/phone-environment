@@ -82,12 +82,20 @@ If Home is broken or crashing:
   make lists you can tick, turn one into to-dos. **Keep** on a note adds or moves it to Google Keep. Google
   only gives company administrators an API for Keep, so Keep opens with the note written, and a moved note
   stays here until you say it arrived. Deleted notes wait 30 days.
-- **Background:** your wallpaper, one photo, or an album whose photos take turns. The same in every mode.
+- **Background:** your wallpaper, one photo, an album, or photos you pick from Immich. The same in every mode.
+  With more than one, the next comes at random: each shows once before any comes back.
   Photos are cut to the screen around the faces in them. Google's ML Kit finds those on the phone, once per photo,
   with its model inside the app; the parts of it that report usage to Google are taken out in the manifest.
   Settings → Home → Pictures on other screens puts one behind every other screen too: Home's or another,
   with a photo of its own or plain black for any of them. Each picture is shaded as much as its light parts
   need, so text stays readable.
+- **Photos from Immich:** connect an album on your own Immich server (1.135 or newer) and tap the photos that
+  may show, separately for Home and for the lock screen. The album stays in step, but a new photo only shows once you
+  pick it. Picked photos are copied to the phone, so they show without a connection too. The lock screen's next one
+  goes up just after the screen turns off (an hour apart, a day, or every time); the wallpaper behind Samsung's own
+  home screen is never touched. The API key only needs `album.read`, `asset.read`, `asset.view` and
+  `asset.download`. It's encrypted with a key in the phone's secure hardware, left out of backups, only sent to the
+  address you typed, and never over plain http outside your own network or Tailscale.
 - **Apps room:** fills itself with the apps you use most (with Android's usage access) and folders for the
   rest. Move things around, make folders, add widgets.
 - **Feed:** your notifications, one row per conversation, sorted into People, School, Clubs & work,
@@ -122,7 +130,7 @@ The gear at the top right of Home, a long press on empty space there, "settings"
 
 | Page | What's there |
 | --- | --- |
-| Home | Background, modes, weather, rooms, dark, gray and animations, colors, vibration |
+| Home | Background, lock screen, modes, weather, rooms, dark, gray and animations, colors, vibration |
 | Feed | The pull-down strip, what it learned, quiet and skipped apps, hiding from Samsung's panel |
 | Calendar and to-dos | Which calendars show, plans from messages, which calendar gets what, Google Tasks |
 | Voice | Opening apps by voice, shake commands |
@@ -187,6 +195,7 @@ app/src/main/java/dev/landen/env/
   todo/, tasks/   To-do, and its Google Tasks sync
   ideas/          plans from messages: rules, the on-phone model, calendar writing
   review/         the Review room
+  immich/         your Immich album: address and key, sync, picks, the lock screen
   modes/, looks/  mode engine, sensors and screens; what each mode looks like
   extras/         SystemLook: gray screen, quiet status bar, animations; KeepDark: dark mode
   voice/          twist and shake detection, listening, app matching, commands, timers

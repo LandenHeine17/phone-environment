@@ -35,6 +35,20 @@ class PhotoReader(private val context: Context, private val finder: FaceFinder) 
         .onFailure { Log.w("EnvPhotos", "couldn't open a photo: ${it.javaClass.simpleName}") }.getOrNull()
 
     internal fun open(uri: Uri, screenW: Int, screenH: Int): Picture {
+        val upright = cut(uri, screenW, screenH)
+        val brightness = brightness(upright)
+        // On its way to the graphics chip here, not on the first frame that draws it.
+        val quick = runCatching { trace("photo sent ahead") { upright.copy(Bitmap.Config.HARDWARE, false) } }.getOrNull()
+        return Picture((quick ?: upright).asImageBitmap(), brightness)
+    }
+
+    /** Saves what the screen would show of a photo, for the lock screen. False when the photo can't be read. */
+    fun saveCut(uri: Uri, file: File, screenW: Int, screenH: Int): Boolean = runCatching {
+        file.outputStream().use { cut(uri, screenW, screenH).compress(Bitmap.CompressFormat.JPEG, 95, it) }
+    }.getOrDefault(false)
+
+    /** The part of a photo that fills the screen, the right way up. */
+    private fun cut(uri: Uri, screenW: Int, screenH: Int): Bitmap {
         val known = facesIn(uri)
         val turn = known?.turn ?: 0
         val cut = decode(uri) { w, h ->
@@ -52,11 +66,7 @@ class PhotoReader(private val context: Context, private val finder: FaceFinder) 
                 Rect(left, top, (left + (c.width * full.first).roundToInt()).coerceIn(left + 1, full.first), (top + (c.height * full.second).roundToInt()).coerceIn(top + 1, full.second))
             }
         }
-        val upright = turned(cut, turn)
-        val brightness = brightness(upright)
-        // On its way to the graphics chip here, not on the first frame that draws it.
-        val quick = runCatching { trace("photo sent ahead") { upright.copy(Bitmap.Config.HARDWARE, false) } }.getOrNull()
-        return Picture((quick ?: upright).asImageBitmap(), brightness)
+        return turned(cut, turn)
     }
 
     /** True once [uri] has been looked at. */

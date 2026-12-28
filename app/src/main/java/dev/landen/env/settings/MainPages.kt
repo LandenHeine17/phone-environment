@@ -103,6 +103,8 @@ internal fun HomePage(c: AppContainer, nav: SettingsNav) {
     val allowed by c.systemLook.allowed.collectAsStateWithLifecycle()
     val looks by c.looks.looks.collectAsStateWithLifecycle()
     val screens by c.looks.screens.collectAsStateWithLifecycle()
+    val lock by c.lockScreen.state.collectAsStateWithLifecycle()
+    val picked by c.immich.state.collectAsStateWithLifecycle()
     val rooms = RoomLayout.decode(settings.roomLayout).rooms.size
     Page(SettingsPage.Home.title, nav::back) {
         RowGroup(Modifier.padding(top = 8.dp)) {
@@ -110,12 +112,15 @@ internal fun HomePage(c: AppContainer, nav: SettingsNav) {
                 "Background",
                 subtitle = when (looks[ModeLooksStore.BACKGROUND]?.backdrop) {
                     Backdrop.Photo -> "Your photo"
-                    Backdrop.Album -> "Photos from your album, taking turns"
+                    Backdrop.Album -> "Photos from your album, at random"
+                    Backdrop.Immich -> "Your photos from Immich, at random"
                     else -> "Your wallpaper. Pick a photo or an album"
                 },
                 icon = Icons.Filled.Star,
                 onClick = { nav.open(SettingsPage.Background) },
             )
+            GroupDivider()
+            SettingRow("Lock screen", subtitle = lockLine(lock, picked), icon = Icons.Filled.Lock, onClick = { nav.open(SettingsPage.Immich) })
             GroupDivider()
             SettingRow(SettingsPage.OtherScreens.title, subtitle = otherScreensLine(screens), icon = EnvIcons.Picture, onClick = { nav.open(SettingsPage.OtherScreens) })
             GroupDivider()

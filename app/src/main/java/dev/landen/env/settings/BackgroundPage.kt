@@ -47,6 +47,7 @@ import dev.landen.env.core.ui.GroupDivider
 import dev.landen.env.core.ui.RowGroup
 import dev.landen.env.core.ui.SectionLabel
 import dev.landen.env.core.ui.SettingRow
+import dev.landen.env.immich.Place
 import dev.landen.env.looks.Backdrop
 import dev.landen.env.looks.ModeLook
 import dev.landen.env.looks.ModeLooksStore
@@ -76,7 +77,7 @@ internal fun BackgroundPage(c: AppContainer, nav: SettingsNav) {
                 }
             }
         }
-        PictureChoices(c, ModeLooksStore.BACKGROUND, look, onNext = { c.looks.shown.next() }) { set(it) }
+        PictureChoices(c, ModeLooksStore.BACKGROUND, look, onNext = { c.looks.shown.next() }, onImmich = { nav.open(SettingsPage.Immich) }) { set(it) }
         RowGroup(Modifier.padding(top = 16.dp)) {
             SettingRow(SettingsPage.OtherScreens.title, subtitle = otherScreensLine(screens), icon = EnvIcons.Picture, onClick = { nav.open(SettingsPage.OtherScreens) })
         }
@@ -88,7 +89,7 @@ internal fun BackgroundPage(c: AppContainer, nav: SettingsNav) {
         SectionLabel("Space around the other rooms")
         PageCard {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val plain = Backdrop.entries.filter { it != Backdrop.Photo && it != Backdrop.Album }
+                val plain = Backdrop.entries.filter { !ModeLook(it).showsPicture }
                 plain.forEach { b ->
                     FilterChip(selected = look.backdrop == b, enabled = !look.showsPicture, onClick = { set { it.copy(backdrop = b) } }, label = { Text(b.title) })
                 }
@@ -114,7 +115,7 @@ internal fun ShadeSlider(value: Float, onChange: (Float) -> Unit) {
 /** The wallpaper, one photo or an album, kept under [id]. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PictureChoices(c: AppContainer, id: Long, look: ModeLook, onNext: (() -> Unit)? = null, set: ((ModeLook) -> ModeLook) -> Unit) {
+internal fun PictureChoices(c: AppContainer, id: Long, look: ModeLook, onNext: (() -> Unit)? = null, onImmich: (() -> Unit)? = null, set: ((ModeLook) -> ModeLook) -> Unit) {
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
     val version by c.looks.photoVersion.collectAsStateWithLifecycle()
@@ -161,12 +162,22 @@ internal fun PictureChoices(c: AppContainer, id: Long, look: ModeLook, onNext: (
             "Photos from an album",
             when {
                 album.size == 1 -> "1 photo"
-                album.isNotEmpty() -> "${album.size} photos, one after another"
+                album.isNotEmpty() -> "${album.size} photos, at random"
                 hasAlbum -> "The folder has no photos in it, or it's gone"
                 else -> "They change by themselves"
             },
             selected = look.backdrop == Backdrop.Album,
         ) { if (hasAlbum) set { it.copy(backdrop = Backdrop.Album) } else pickAlbum() }
+        if (onImmich != null) {
+            val immich by c.immich.state.collectAsStateWithLifecycle()
+            val picked = immich.showing(Place.Home).size
+            GroupDivider()
+            Choice(
+                "Photos from Immich",
+                when (picked) { 0 -> "Your album there, only the ones you pick"; 1 -> "1 photo you picked"; else -> "$picked photos you picked, at random" },
+                selected = look.backdrop == Backdrop.Immich,
+            ) { if (picked > 0) set { it.copy(backdrop = Backdrop.Immich) } else onImmich() }
+        }
     }
     if (working) PageText("Copying your photos…")
     problem?.let { PageText(it, MaterialTheme.colorScheme.error) }
@@ -174,18 +185,18 @@ internal fun PictureChoices(c: AppContainer, id: Long, look: ModeLook, onNext: (
     if (look.backdrop == Backdrop.Photo) {
         PageCard { OutlinedButton(onClick = ::pickPhoto) { Text("Change the photo") } }
     }
+    if (look.backdrop == Backdrop.Immich && onImmich != null) {
+        SectionLabel("Next photo")
+        PageCard {
+            EveryChips(look) { m -> set { it.copy(albumEvery = m) } }
+            if (onNext != null && look.albumEvery == 0) TextButton(onClick = onNext) { Text("Show me the next one") }
+            Button(onClick = onImmich) { Text("Pick photos") }
+        }
+    }
     if (look.backdrop == Backdrop.Album) {
         SectionLabel("Next photo")
         PageCard {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ModeLook.ALBUM_EVERY.forEach { m ->
-                    FilterChip(
-                        selected = look.albumEvery == m,
-                        onClick = { set { it.copy(albumEvery = m) } },
-                        label = { Text(when (m) { 0 -> "Each visit"; 1 -> "1 min"; 60 -> "1 hour"; else -> "$m min" }) },
-                    )
-                }
-            }
+            EveryChips(look) { m -> set { it.copy(albumEvery = m) } }
             if (onNext != null && look.albumEvery == 0 && album.size > 1) TextButton(onClick = onNext) { Text("Show me the next one") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = ::pickAlbum) { Text("Pick photos") }
@@ -193,6 +204,21 @@ internal fun PictureChoices(c: AppContainer, id: Long, look: ModeLook, onNext: (
             }
             Small("Each photo is cut around the faces in it. Your phone finds them itself, once per photo.")
             Small("Pick up to ${ModeLooksStore.MAX_ALBUM} photos, or a folder so new photos in it join by themselves. In Samsung Gallery each album is a folder, like DCIM/Camera.")
+        }
+    }
+}
+
+/** How often Home's next photo comes up. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun EveryChips(look: ModeLook, onEvery: (Int) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ModeLook.ALBUM_EVERY.forEach { m ->
+            FilterChip(
+                selected = look.albumEvery == m,
+                onClick = { onEvery(m) },
+                label = { Text(when (m) { 0 -> "Each visit"; 1 -> "1 min"; 60 -> "1 hour"; else -> "$m min" }) },
+            )
         }
     }
 }

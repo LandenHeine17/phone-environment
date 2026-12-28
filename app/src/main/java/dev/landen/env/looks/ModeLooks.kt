@@ -18,7 +18,8 @@ enum class Backdrop(val title: String, val blurb: String) {
     Tinted("Tinted", "Your wallpaper on Home, space tinted with the mode's color"),
     Gradient("Color", "Your wallpaper on Home, space glowing in the mode's color"),
     Photo("Photo", "A picture you pick, on Home only"),
-    Album("Album", "Photos from an album you pick, taking turns on Home"),
+    Album("Album", "Photos from an album you pick, one at random on Home"),
+    Immich("Immich", "Photos you picked from your Immich album, one at random on Home"),
 }
 
 /**
@@ -34,11 +35,14 @@ data class ModeLook(
     val grayscale: Boolean = false,
     /** Hides most status bar icons while this mode is on (Samsung may ignore it). Needs the laptop command. */
     val quietStatusBar: Boolean = false,
-    /** Album: how often the next photo comes up, in minutes. 0 = each time you come back to Home. */
+    /** Album and Immich: how often the next photo comes up, in minutes. 0 = each time you come back to Home. */
     val albumEvery: Int = 15,
 ) {
-    /** Home shows a picture of yours (one photo, or an album's photos in turn) instead of the wallpaper. */
-    val showsPicture: Boolean get() = backdrop == Backdrop.Photo || backdrop == Backdrop.Album
+    /** Home shows a picture of yours (one photo, or one of an album's) instead of the wallpaper. */
+    val showsPicture: Boolean get() = movesOn || backdrop == Backdrop.Photo
+
+    /** Another photo comes up every so often. */
+    val movesOn: Boolean get() = backdrop == Backdrop.Album || backdrop == Backdrop.Immich
 
     companion object {
         /** The choices for how often an album moves on (minutes; 0 = each visit to Home). */
@@ -91,6 +95,12 @@ class ModeLooksStore(private val context: Context, finder: FaceFinder = MlKitFac
         prefs.edit { putString("screens", next.encode()) }
         _screens.value = next
     }
+
+    /** The photos you picked for Home from Immich that are on the phone (see ImmichPhotos). */
+    @Volatile var pickedForHome: () -> List<Uri> = { emptyList() }
+
+    /** The photos that take turns under [id] with this look. Off the main thread. */
+    fun takingTurns(id: Long, backdrop: Backdrop): List<Uri> = if (backdrop == Backdrop.Immich) pickedForHome() else albumPhotos(id)
 
     /** Reads photos, cut around the faces in them. */
     val photos = PhotoReader(context, finder)
@@ -167,6 +177,7 @@ class ModeLooksStore(private val context: Context, finder: FaceFinder = MlKitFac
     fun withoutMissingPicture(modeId: Long, look: ModeLook): ModeLook = when {
         look.backdrop == Backdrop.Photo && !photoFile(modeId).exists() -> look.copy(backdrop = Backdrop.Tinted)
         look.backdrop == Backdrop.Album && !hasAlbum(modeId) -> look.copy(backdrop = Backdrop.Tinted)
+        look.backdrop == Backdrop.Immich && pickedForHome().isEmpty() -> look.copy(backdrop = Backdrop.Tinted)
         else -> look
     }
 
@@ -278,6 +289,10 @@ class ModeLooksStore(private val context: Context, finder: FaceFinder = MlKitFac
 
     private fun copyScaled(uri: Uri, file: File): Boolean = screenSize.let { (w, h) -> photos.copy(uri, file, w, h) }
 
+    /** Other photos can show now, so whatever is up is worked out again. */
+    fun photosChanged() = bumpPhoto()
+
+    @Synchronized
     private fun bumpPhoto() {
         val next = _photoVersion.value + 1
         prefs.edit { putInt("photo_version", next) }

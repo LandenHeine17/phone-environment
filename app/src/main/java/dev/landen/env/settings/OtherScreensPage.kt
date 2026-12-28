@@ -128,7 +128,8 @@ internal fun OtherScreensPage(c: AppContainer, onBack: () -> Unit) {
 
 private fun homeLine(home: ModeLook): String = when (home.backdrop) {
     Backdrop.Photo -> "Your photo"
-    Backdrop.Album -> "Your album, taking turns"
+    Backdrop.Album -> "Your album, at random"
+    Backdrop.Immich -> "Your photos from Immich, at random"
     else -> "Your phone's wallpaper"
 }
 

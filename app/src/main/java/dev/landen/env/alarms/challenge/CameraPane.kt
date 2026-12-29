@@ -124,7 +124,7 @@ private fun <T> look(eyes: Eyes<T>, picture: ImageProxy, onLight: (Light) -> Uni
     val at = System.currentTimeMillis()
     onLight(Light(brightness(picture), if (turn % 180 == 0) picture.width else picture.height, if (turn % 180 == 0) picture.height else picture.width))
     try {
-        eyes.look(InputImage.fromMediaImage(image, turn), { onFound(at, it) }) { picture.close(); onDone() }
+        eyes.look(InputImage.fromMediaImage(image, turn), { onFound(at, it) }) { onDone(); picture.close() }
     } catch (e: Throwable) { // no native library for this processor counts too
         Log.w("EnvAlarms", "couldn't look: ${e.javaClass.simpleName}")
         picture.close()

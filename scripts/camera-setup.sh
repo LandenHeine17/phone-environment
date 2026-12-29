@@ -22,6 +22,6 @@ qrencode -s 12 -m 4 -o qr.png "phone-env test code"
 qrencode -s 12 -m 4 -o other.png "another code"
 # Contact sheets, to see what's in them.
 for f in kettle.webm seals.ogv; do ffmpeg -loglevel error -y -i "$f" -vf "fps=1/2,scale=200:-1,tile=8x5" -frames:v 1 "sheet-${f%.*}.png"; done
-nohup ffmpeg -loglevel error -re -loop 1 -framerate 10 -i qr.png -vf "scale=300:300,pad=640:480:30:90:gray,format=yuyv422" -f v4l2 /dev/video0 -vf "scale=300:300,pad=640:480:30:90:gray,format=yuyv422" -f v4l2 /dev/video1 > both.log 2>&1 < /dev/null &
-echo $! > both.pid
-sleep 3; cat both.log; v4l2-ctl --list-devices; "$ANDROID_HOME/emulator/emulator" -webcam-list || true
+cd ..
+nohup python3 scripts/camera-pump.py > cam/pump.log 2>&1 < /dev/null &
+sleep 3; cat cam/pump.log; v4l2-ctl --list-devices; "$ANDROID_HOME/emulator/emulator" -webcam-list || true

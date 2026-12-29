@@ -35,7 +35,7 @@ object AlarmNotes {
             setBypassDnd(true)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         })
-        nm.createNotificationChannel(NotificationChannel(QUIET, "Snoozed and missed alarms", NotificationManager.IMPORTANCE_LOW).apply { lockscreenVisibility = Notification.VISIBILITY_PUBLIC })
+        nm.createNotificationChannel(NotificationChannel(QUIET, "Snoozed, missed and already on the screen", NotificationManager.IMPORTANCE_LOW).apply { lockscreenVisibility = Notification.VISIBILITY_PUBLIC })
         return nm
     }
 
@@ -50,12 +50,13 @@ object AlarmNotes {
 
     private fun act(context: Context, name: String, intent: PendingIntent) = Notification.Action.Builder(Icon.createWithResource(context, R.drawable.ic_alarm), name, intent).build()
 
-    fun ringing(context: Context, b: AlarmBook): Notification {
+    /** [under]: the ringing screen is up already, so this only sits in the shade instead of dropping down over it. */
+    fun ringing(context: Context, b: AlarmBook, under: Boolean = false): Notification {
         channels(context)
         val ring = b.ringing.firstOrNull()
         val a = ring?.let { b.alarm(it.id) }
         val open = open(context)
-        val n = Notification.Builder(context, LOUD)
+        val n = Notification.Builder(context, if (under) QUIET else LOUD)
             .setSmallIcon(R.drawable.ic_alarm)
             .setContentTitle(a?.label?.ifBlank { null } ?: "Alarm")
             .setContentText(a?.let { AlarmTimes.clock(it.hour, it.minute, DateFormat.is24HourFormat(context)) })
@@ -65,7 +66,7 @@ object AlarmNotes {
             .setShowWhen(false)
             .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(open)
-            .setFullScreenIntent(open, true)
+        if (!under) n.setFullScreenIntent(open, true)
         if (a != null && ring != null) {
             if (b.canSnooze(ring)) n.addAction(act(context, "Snooze ${a.snooze} min", button(context, AlarmReceiver.SNOOZE, a.id)))
             n.addAction(if (a.challenges.isEmpty()) act(context, "Turn off", button(context, AlarmReceiver.STOP, a.id)) else act(context, "Start the challenge", open))

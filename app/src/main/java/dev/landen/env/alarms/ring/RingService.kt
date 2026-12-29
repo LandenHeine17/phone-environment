@@ -54,12 +54,16 @@ class RingService : Service() {
         val book = store.reload()
         // First of all: Android ends an app that starts one of these and doesn't show its notification.
         val shown = runCatching {
-            startForeground(AlarmNotes.RINGING, AlarmNotes.ringing(this, book), ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
+            startForeground(AlarmNotes.RINGING, note(book), ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED)
         }.onFailure { Log.w(TAG, "couldn't go to the foreground: ${it.javaClass.simpleName}") }.isSuccess
-        if (!shown) runCatching { AlarmNotes.post(this, AlarmNotes.RINGING, AlarmNotes.ringing(this, book)) }
+        if (!shown) runCatching { AlarmNotes.post(this, AlarmNotes.RINGING, note(book)) }
         if (loop == null) loop = scope.launch { follow() }
         return START_STICKY
     }
+
+    /** The notification sits under the ringing screen while that's up. */
+    private fun note(b: AlarmBook) = AlarmNotes.ringing(this, b, RingState.showing).also { under = RingState.showing }
+    private var under = false
 
     private suspend fun follow() {
         scope.launch { store.book.collect { onBook(it) } }
@@ -88,7 +92,7 @@ class RingService : Service() {
         if (!sameOne) Challenges.reset(ring.id)
         RingState.busyUntil = 0
         ringer.start(alarm)
-        AlarmNotes.post(this, AlarmNotes.RINGING, AlarmNotes.ringing(this, b))
+        AlarmNotes.post(this, AlarmNotes.RINGING, note(b))
         AlarmScheduler.keepRinging(this, true)
         RingActivity.show(this)
         awaySince = 0
@@ -120,11 +124,13 @@ class RingService : Service() {
             else -> 1f
         }
         ringer.level(share, buzz = share == 1f || (calling && !emergency))
+        if (RingState.showing && !under) AlarmNotes.post(this, AlarmNotes.RINGING, note(store.book.value))
         // You went somewhere else on the phone: the alarm comes back up. Not over a call or the emergency dialer, and not with the screen off (it's still there when the screen comes on).
         val away = !RingState.showing && power.isInteractive && !calling && !emergency
         awaySince = if (!away) 0 else if (awaySince == 0L) clock else awaySince
         if (away && clock - awaySince > 1_500) {
             awaySince = clock
+            if (under) AlarmNotes.post(this, AlarmNotes.RINGING, note(store.book.value))
             RingActivity.show(this)
         }
     }

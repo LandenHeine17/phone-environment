@@ -41,6 +41,9 @@ class ChallengesTest {
     fun shakingCountsAndWalkingDoesnt() {
         val n = shakes(ShakeCounter(1), 24f, 10f)
         assertTrue("$n", n in 45..62) // back and forth is two
+        val jumpy = ShakeCounter(1)
+        for (i in 0 until 10) jumpy.onReading(i * 350_000_000L, if (i % 2 == 0) 45f else -45f, 0f, 0f)
+        assertEquals("readings that miss the turn", 10, jumpy.count)
         assertEquals("walking", 0, shakes(ShakeCounter(0), 5f, 60f, 2f))
         assertEquals("a light shake isn't a hard one", 0, shakes(ShakeCounter(2), 14f, 10f))
         val g = shakes(ShakeCounter(1, gravityIncluded = true), 24f, 10f, gravity = true)

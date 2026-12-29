@@ -11,7 +11,7 @@ S() { adb shell "$@" 2>/dev/null | tr -d '\r'; }
 alive() { [ "$(timeout 10 adb shell echo yes 2>/dev/null | tr -d '\r')" = yes ] || { say "FAIL  the emulator quit"; tail -20 emulator.log; exit 1; }; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 home() { S input keyevent KEYCODE_HOME > /dev/null; sleep 2; }
-texts() { S uiautomator dump /sdcard/ui.xml > /dev/null; S cat /sdcard/ui.xml; }
+texts() { S uiautomator dump /data/local/tmp/ui.xml > /dev/null; S cat /data/local/tmp/ui.xml; }
 at() { # text, and the page to look on if it was read already
   if [ -n "${2:-}" ]; then echo "$2"; else texts; fi | python3 -c '
 import re, sys

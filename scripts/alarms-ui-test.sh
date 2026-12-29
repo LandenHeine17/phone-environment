@@ -9,10 +9,11 @@ setup
 clock 122921002026.00 # Tuesday, 9 PM
 room() { S am start -n $P/.MainActivity --es $P.SCREEN alarms > /dev/null; sleep 4; }
 say "--- the bubble"
-has "it's on the map after the update" "Alarms:" "$(S cat /data/data/$P/shared_prefs/env_settings.xml)"
+S input swipe $((W * 85 / 100)) $((H * 75 / 100)) $((W * 15 / 100)) $((H * 42 / 100)) 250; sleep 3
+has "one swipe from Home after the update" "No alarms yet" "$(texts)"
 room; shot 01-empty
 has "an empty page says what to do" "No alarms yet" "$(texts)"
-tap "New alarm"; shot 02-editor
+tap "New alarm"; sleep 2; shot 02-editor
 has "the editor starts at 7" "Rings in 10 h" "$(texts)"
 S input swipe $(at Minute) $(at Minute | awk '{print $1, $2 - 330}') 300; sleep 2
 S input tap $(at Hour | awk '{print $1, $2 - 170}'); sleep 1.5
@@ -27,7 +28,7 @@ tap "Close"; sleep 1
 tap "Done"; sleep 1
 tap "Add another"; tap "Shake"; shot 07-shake-sheet; tap "Done"
 S input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * 30 / 100)) 300; sleep 1; shot 08-editor-more
-tap "Sound"; sleep 1; shot 09-sounds
+tap "Daybreak"; sleep 1; shot 09-sounds
 tap "Marimba"; sleep 1; check "you hear it" playing "$(sound)"
 S input keyevent KEYCODE_BACK; sleep 1
 tap "Save"; sleep 2; shot 10-list

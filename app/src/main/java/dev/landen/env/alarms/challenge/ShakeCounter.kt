@@ -12,6 +12,8 @@ class ShakeCounter(level: Int, private val gravityIncluded: Boolean = false) {
     private val g = FloatArray(3)
     private var knowsGravity = false
     private var pushing = false
+    /** Which way the last push went. The way back is a push of its own, even when no reading caught the turn. */
+    private val way = FloatArray(3)
     private var last = Long.MIN_VALUE / 2
 
     var count = 0
@@ -28,11 +30,13 @@ class ShakeCounter(level: Int, private val gravityIncluded: Boolean = false) {
         }
         val size = sqrt(x * x + y * y + z * z)
         if (pushing) {
-            if (size < hard * 0.55f) pushing = false
-            return false
+            val back = x * way[0] + y * way[1] + z * way[2] < 0
+            if (size < hard * 0.55f || back) pushing = false
+            if (!back) return false
         }
         if (size < hard || ns - last < GAP_NS) return false
         pushing = true
+        way[0] = x; way[1] = y; way[2] = z
         last = ns
         count++
         return true

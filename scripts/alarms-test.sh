@@ -97,7 +97,7 @@ S am force-stop $P
 say "--- the clock and the time zone"
 S input keyevent KEYCODE_WAKEUP; S wm dismiss-keyguard; sleep 1; S input text 1234; S input keyevent KEYCODE_ENTER; sleep 6
 S locksettings clear --old 1234 > /dev/null; home; sleep 4
-clock 123006002026.00
+clock 123004002026.00 # an hour east it's still before 7
 alarms "[$(one 1 7 0)]"
 until_is 120 "2026-12-30 07:00:00" next_alarm > /dev/null # Android is still telling every app about the restart
 S cmd alarm set-timezone America/Chicago > /dev/null

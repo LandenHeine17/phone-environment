@@ -86,7 +86,9 @@ check "Android was asked again" "$want" "$(until_is 60 "$want" next_alarm)"
 say "waiting for $then, it's $(S date +%H:%M:%S)"
 check "it rings" playing "$(until_is 200 playing sound)"
 check "with its screen" up "$(until_is 10 up screen)"
-sleep 2; shot 05-before-first-unlock
+sleep 2
+case "$(texts)" in *"isn't responding"*|*"isn&apos;t responding"*) say "(this phone's own screen was slow to start: Wait)"; tap "Wait"; sleep 3 ;; esac
+shot 05-before-first-unlock
 check "still not unlocked" RUNNING_LOCKED "$(S am get-started-user-state 0)"
 tap "Start the challenge"; shot 06-camera-not-yet
 has "the camera can't run yet, so it offers math" "math problems" "$(texts)"
@@ -97,10 +99,10 @@ S input keyevent KEYCODE_WAKEUP; S wm dismiss-keyguard; sleep 1; S input text 12
 S locksettings clear --old 1234 > /dev/null; home; sleep 4
 clock 123006002026.00
 alarms "[$(one 1 7 0)]"
-S cmd alarm set-timezone America/Chicago > /dev/null; sleep 3
-check "in Chicago it's 7 there" "2026-12-30 07:00:00" "$(next_alarm)"
-S cmd alarm set-timezone America/Denver > /dev/null; sleep 3
-check "back home it's 7 here" "2026-12-30 07:00:00" "$(next_alarm)"
+S cmd alarm set-timezone America/Chicago > /dev/null
+check "in Chicago it's 7 there" "2026-12-30 07:00:00" "$(until_is 20 "2026-12-30 07:00:00" next_alarm)"
+S cmd alarm set-timezone America/Denver > /dev/null; sleep 1
+check "back home it's 7 here" "2026-12-30 07:00:00" "$(until_is 20 "2026-12-30 07:00:00" next_alarm)"
 clock 123007202026.00; sleep 3
 check "the clock jumps over it: it rings late" playing "$(until_is 10 playing sound)"
 

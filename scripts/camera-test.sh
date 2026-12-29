@@ -31,12 +31,13 @@ check "the saved one does, on the lock screen" quiet "$(until_is 30 quiet sound)
 S input keyevent KEYCODE_WAKEUP; S wm dismiss-keyguard; sleep 1; S input text 1234; S input keyevent KEYCODE_ENTER; sleep 3; S locksettings clear --old 1234 > /dev/null; home
 
 say "--- saving a code"
+show scale=300:300 -loop 1 -i cam/other.png
 S am start -n $P/.alarms.AlarmEditActivity > /dev/null; sleep 4
 S input swipe $((W / 2)) $((H * 70 / 100)) $((W / 2)) $((H * 40 / 100)) 300; sleep 1
-tap "Add a challenge"; tap "Scan a code"; tap "Scan"; sleep 7; shot 03-code-found
+tap "Add a challenge"; tap "Scan a code"; tap "Scan another one"; sleep 9; shot 03-code-found
 has "it asks what the code is" "What is it?" "$(texts)"
-S input text "Shampoo"; tap "Use this one"; sleep 1; shot 04-code-picked
-has "and picks it" "Shampoo" "$(texts)"
+S input text "Fridge"; tap "Use this one"; sleep 1; shot 04-code-picked
+has "and picks it" "Fridge" "$(texts)"
 S am force-stop $P
 
 say "--- push-ups"
@@ -50,7 +51,7 @@ counted() { # name, how many it should count at least, seconds, filters, ffmpeg 
   local seen; seen=$(adb logcat -d -s EnvArms | grep -c "arms ")
   say "      $name: ${n:-0} counted, $seen pictures looked at in $secs s"
   check "$name: at least $least counted" yes "$([ "${n:-0}" -ge "$least" ] && echo yes || echo "${n:-0}")"
-  adb logcat -d -s EnvArms | tr -d '\r' | grep -oE "arms .*" > "$OUT/arms-$name.txt"
+  adb logcat -d | grep -E "EnvAlarms|CameraX|Camera2" | tail -15 | cut -c1-200; adb logcat -d -s EnvArms | tr -d '\r' | grep -oE "arms .*" > "$OUT/arms-$name.txt"
   gzip -c "$OUT/arms-$name.txt" | base64 -w0 | sed "s/^/ARMS $name /"; echo
 }
 # This phone needs about 2 seconds for a picture, so the clips play slowly.

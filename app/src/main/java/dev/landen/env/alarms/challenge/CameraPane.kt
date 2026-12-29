@@ -1,5 +1,6 @@
 package dev.landen.env.alarms.challenge
 
+import android.os.SystemClock
 import android.util.Log
 import android.util.Size
 import androidx.camera.core.Camera
@@ -57,6 +58,7 @@ fun <T> CameraPane(
     val view = remember { PreviewView(context).apply { implementationMode = PreviewView.ImplementationMode.COMPATIBLE; scaleType = PreviewView.ScaleType.FILL_CENTER } }
     var camera by remember { mutableStateOf<Camera?>(null) }
     val lastPicture = remember { LongArray(1) }
+    val looking = remember { BooleanArray(1) }
 
     AndroidView(factory = { view }, modifier = modifier)
 
@@ -64,7 +66,8 @@ fun <T> CameraPane(
         val thread = Executors.newSingleThreadExecutor()
         var gone = false
         var provider: ProcessCameraProvider? = null
-        lastPicture[0] = System.currentTimeMillis()
+        lastPicture[0] = SystemClock.elapsedRealtime()
+        looking[0] = false
         val getting = ProcessCameraProvider.getInstance(context)
         getting.addListener({
             if (gone) return@addListener
@@ -80,8 +83,9 @@ fun <T> CameraPane(
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
                 analysis.setAnalyzer(thread) { picture ->
-                    lastPicture[0] = System.currentTimeMillis()
-                    look(eyes, picture, { light(it) }) { at, t -> found(at, t) }
+                    lastPicture[0] = SystemClock.elapsedRealtime()
+                    looking[0] = true
+                    look(eyes, picture, { light(it) }, { lastPicture[0] = SystemClock.elapsedRealtime(); looking[0] = false }) { at, t -> found(at, t) }
                 }
                 val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
                 p.unbindAll()
@@ -102,26 +106,29 @@ fun <T> CameraPane(
     LaunchedEffect(front) {
         while (true) {
             delay(1_000)
-            if (System.currentTimeMillis() - lastPicture[0] > 7_000) { problem("The camera isn't sending a picture."); break }
+            // The first look loads the tracker, which can take a while on a phone that just woke up.
+            if (SystemClock.elapsedRealtime() - lastPicture[0] > if (looking[0]) 25_000 else 7_000) { problem("The camera isn't sending a picture."); break }
         }
     }
 }
 
 @androidx.annotation.OptIn(ExperimentalGetImage::class)
-private fun <T> look(eyes: Eyes<T>, picture: ImageProxy, onLight: (Light) -> Unit, onFound: (Long, T) -> Unit) {
+private fun <T> look(eyes: Eyes<T>, picture: ImageProxy, onLight: (Light) -> Unit, onDone: () -> Unit, onFound: (Long, T) -> Unit) {
     val image = picture.image
     if (image == null) {
         picture.close()
+        onDone()
         return
     }
     val turn = picture.imageInfo.rotationDegrees
     val at = System.currentTimeMillis()
     onLight(Light(brightness(picture), if (turn % 180 == 0) picture.width else picture.height, if (turn % 180 == 0) picture.height else picture.width))
     try {
-        eyes.look(InputImage.fromMediaImage(image, turn), { onFound(at, it) }) { picture.close() }
+        eyes.look(InputImage.fromMediaImage(image, turn), { onFound(at, it) }) { picture.close(); onDone() }
     } catch (e: Throwable) { // no native library for this processor counts too
         Log.w("EnvAlarms", "couldn't look: ${e.javaClass.simpleName}")
         picture.close()
+        onDone()
     }
 }
 

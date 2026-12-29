@@ -5,11 +5,11 @@ set -u
 . "$(dirname "$0")/alarm-lib.sh"
 # The emulator doesn't say which webcam it takes for which camera, so both show the same. Held upright it only
 # sees the left 360 of the 640 pixels, so that's where the picture goes.
-FIT="scale=360:480:force_original_aspect_ratio=decrease,pad=360:480:-1:-1:gray,pad=640:480:0:0:black,format=yuyv422,fps=15"
+FIT="scale=360:480:force_original_aspect_ratio=decrease,pad=360:480:-1:-1:gray,pad=640:480:0:0:black,format=yuyv422,fps=15,realtime"
 show() { # ffmpeg input options, then optionally -vf something to do first
   local first=""; case "$*" in *" -vf "*) first="${*: -1},"; set -- "${@:1:$#-2}" ;; esac
   kill "$(cat cam/both.pid)" 2>/dev/null; sleep 0.5
-  nohup ffmpeg -loglevel error -re "$@" -an -vf "$first$FIT" -f v4l2 /dev/video0 -an -vf "$first$FIT" -f v4l2 /dev/video1 > cam/both.log 2>&1 < /dev/null & echo $! > cam/both.pid; sleep 1
+  nohup ffmpeg -loglevel error "$@" -an -vf "$first$FIT" -f v4l2 /dev/video0 -an -vf "$first$FIT" -f v4l2 /dev/video1 > cam/both.log 2>&1 < /dev/null & echo $! > cam/both.pid; sleep 1
 }
 for f in cam/sheet-*.png; do cp "$f" "$OUT/big-$(basename "$f")"; done
 say "--- set up"

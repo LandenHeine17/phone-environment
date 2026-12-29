@@ -73,6 +73,12 @@ has "it says why, and offers math" "Do 10 math problems" "$(texts)"
 tap "Do 10 math problems"; shot 19-math-instead
 has "and that's math" "1 of 10" "$(texts)"
 
+say "--- a few alarms, and one ringing on the lock screen"
+S am force-stop $P; S pm grant $P android.permission.CAMERA; clock 122806592026.20
+alarms '[{"id":1,"hour":7,"minute":0,"on":true,"days":[1,2,3,4,5],"ramp":0,"label":"Morning","challenges":[{"kind":"Math","level":1,"count":3},{"kind":"PushUps","level":1,"count":10}]},{"id":2,"hour":9,"minute":30,"on":true,"days":[6,7],"ramp":0,"label":"Weekend","challenges":[{"kind":"Shake","level":1,"count":40}]},{"id":3,"hour":22,"minute":15,"on":false,"days":[],"ramp":0,"challenges":[]}]'
+room; shot big-list; S input keyevent KEYCODE_SLEEP
+check "it rings" playing "$(until_is 60 playing sound)"; sleep 4; shot big-ringing
+
 say "--- the Feed leaves the alarm alone"
 feed=$(S "sqlite3 /data/data/$P/databases/*.db \"select count(*) from feed_items where packageName='$P'\"" | tail -1)
 check "no card about it" 0 "${feed:-0}"

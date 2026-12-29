@@ -13,6 +13,7 @@ sealed interface Command {
     data class Text(val who: String, val say: String?) : Command
     /** [seconds] null when you didn't say how long; you get asked. */
     data class Timer(val seconds: Int?, val label: String?) : Command
+    data class Alarm(val wish: SpokenAlarm.Wish) : Command
 }
 
 /**
@@ -120,6 +121,7 @@ object CommandRules {
 
         // Before the to-dos: "add a timer for 5 minutes" starts like one.
         SpokenTimer.read(s)?.let { t -> return Reading(Command.Timer(t.seconds, t.label), sure = true) }
+        SpokenAlarm.read(s, now)?.let { return Reading(Command.Alarm(it), sure = true) }
 
         DAY_THEN_TASK.find(s)?.let { m -> return todo("${m.groupValues[2]} ${m.groupValues[1]}", true) }
         LIST_THEN_DAY.find(s)?.let { m -> return todo("${m.groupValues[1]} ${m.groupValues[2]}", true) }

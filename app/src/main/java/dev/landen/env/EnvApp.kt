@@ -2,6 +2,7 @@ package dev.landen.env
 
 import android.app.Application
 import androidx.work.Configuration
+import dev.landen.env.alarms.ring.ScreenUp
 import dev.landen.env.core.AppContainer
 import dev.landen.env.core.ProblemLog
 import dev.landen.env.core.SafeModeStore
@@ -16,6 +17,8 @@ class EnvApp : Application(), Configuration.Provider {
         super.onCreate()
         // The model runs in its own ":extract" process. That process only runs batches: no crash
         // counting toward safe mode (a model problem must never pause the Feed) and no edge handle.
+        // Alarms ring in ":alarm", which also has to work before the phone's first unlock, when
+        // nothing below can be read yet.
         if (Application.getProcessName() != packageName) return
         // If the app crashes, "take over the shade" turns itself off before the process dies,
         // so a broken build can never leave notifications being cleared.
@@ -36,6 +39,11 @@ class EnvApp : Application(), Configuration.Provider {
         // The lock screen's next photo goes up when the screen turns off.
         runCatching {
             if (getSharedPreferences(LockScreen.PREFS, MODE_PRIVATE).getBoolean(LockScreen.ON, false)) container.lockScreen.sync()
+        }
+        // While an alarm's screen is up, the strip and the shake commands stay out of its way.
+        ScreenUp.follow(this) { up ->
+            runCatching { container.twist.alarmShowing = up }
+            runCatching { container.edgeHandle.screenVisible("alarm", up) }
         }
         // Voice launch and shake commands: watch for twists and shakes while the screen is on (on unless turned off).
         runCatching {

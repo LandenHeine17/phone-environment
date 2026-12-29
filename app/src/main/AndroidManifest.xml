@@ -40,8 +40,19 @@
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <!-- Optional, turned on by you in Android's settings: puts your most-used apps first in the Apps room. Read on the phone only. -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
-    <!-- A mode that starts at 11 PM starts at 11 PM, not up to an hour later. -->
+    <!-- Alarms ring on the minute. Also: a mode that starts at 11 PM starts at 11 PM, not up to an hour later. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Alarms: over the lock screen, again after a restart, kept ringing by a service of the kind Android has
+         for alarm clocks, and nothing of another app on top of them. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Alarm challenges: scanning a code and counting push-ups. Asked when you add one. The picture is looked at
+         on the phone and never saved or sent. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <!-- Immich photos on the lock screen (off until you turn it on). Only the lock screen's wallpaper is ever set. -->
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <!-- Puts the lock screen's next photo up while the screen is turning off. -->
@@ -259,6 +270,50 @@
         <receiver
             android:name=".update.InstallStatusReceiver"
             android:exported="false" />
+
+        <!-- Alarms. What rings is in a process of its own, so a problem on Home can't stop it, and works before the
+             phone's first unlock after a restart. Nothing here is open to other apps. -->
+        <activity
+            android:name=".alarms.AlarmEditActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Env.Settings"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection" />
+        <activity
+            android:name=".alarms.ring.RingActivity"
+            android:exported="false"
+            android:process=":alarm"
+            android:directBootAware="true"
+            android:theme="@style/Theme.Env.Settings"
+            android:taskAffinity="dev.landen.env.alarm"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection" />
+        <service
+            android:name=".alarms.ring.RingService"
+            android:exported="false"
+            android:process=":alarm"
+            android:directBootAware="true"
+            android:foregroundServiceType="systemExempted" />
+        <receiver
+            android:name=".alarms.AlarmReceiver"
+            android:exported="false"
+            android:process=":alarm"
+            android:directBootAware="true" />
+        <receiver
+            android:name=".alarms.AlarmSystemReceiver"
+            android:exported="false"
+            android:process=":alarm"
+            android:directBootAware="true">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- The moment a mode's time rule starts or ends. -->
         <receiver

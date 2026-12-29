@@ -43,6 +43,7 @@ S settings put global window_animation_scale 1.0 > /dev/null
 S settings put system screen_off_timeout 1800000 > /dev/null
 S svc power stayon true > /dev/null
 S settings put global auto_time 0 > /dev/null
+S settings put global auto_time_zone 0 > /dev/null # or the pretend network puts the zone back to UTC now and then
 S setprop persist.sys.timezone America/Chicago
 S date 121512002026.00 > /dev/null   # Tuesday noon
 
@@ -185,6 +186,7 @@ done
 S am force-stop $P; page Main; shot 66-settings-wallpaper; sees "Settings still does after a restart" pink 25
 home; sleep 2; S input swipe $((W * 25 / 100)) $((H / 2)) $((W * 75 / 100)) $((H / 2)) 4000 & sleep 2.5; shot 66-between-rooms; wait; sleep 3
 page OtherScreens; S input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 45 / 100)) 400; sleep 1
+S input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 400; sleep 1 # Settings is the last one
 tap Settings; tap Black; sleep 2; shot 67-settings-black; black "Settings can be black on its own" pink
 
 # A photo: made here, since the test can't use the picker.

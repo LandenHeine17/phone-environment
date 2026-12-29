@@ -156,12 +156,14 @@ sealed class SearchShortcut(val label: String) {
     data class AddTodo(val text: String) : SearchShortcut("Add to-do: $text")
     data class AddNote(val text: String) : SearchShortcut("Add a note: $text")
     data object OpenFeedback : SearchShortcut("Send feedback about Phone Env")
+    data object OpenAlarms : SearchShortcut("Alarms")
     data object UnlockPrivateSpace : SearchShortcut("Private space is locked · tap to unlock")
 
     companion object {
         private val SETTINGS_WORDS = listOf("settings", "phone env", "phoneenv", "developer", "setup")
         private val MODE_WORDS = listOf("modes", "mode")
         private val FEEDBACK_WORDS = listOf("feedback", "bug", "idea")
+        private val ALARM_WORDS = listOf("alarm", "alarms", "wake up")
         private val PRIVATE_WORDS = listOf("private", "private space")
         private val TODO_PREFIX = Regex("^(todo|to-do|add|remind me to)[:\\s]+(.+)$", RegexOption.IGNORE_CASE)
 
@@ -183,6 +185,7 @@ sealed class SearchShortcut(val label: String) {
                 if (SETTINGS_WORDS.any { it.startsWith(lower) || lower.startsWith(it) }) add(OpenSettings)
                 if (MODE_WORDS.any { it.startsWith(lower) && lower.length >= 3 || lower == it }) add(OpenModes)
                 if (FEEDBACK_WORDS.any { it.startsWith(lower) && lower.length >= 3 || lower == it }) add(OpenFeedback)
+                if (ALARM_WORDS.any { it.startsWith(lower) && lower.length >= 3 || lower == it }) add(OpenAlarms)
                 if (privateLocked && PRIVATE_WORDS.any { it.startsWith(lower) && lower.length >= 3 }) add(UnlockPrivateSpace)
             }
         }

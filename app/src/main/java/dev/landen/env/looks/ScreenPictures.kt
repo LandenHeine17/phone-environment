@@ -37,6 +37,7 @@ enum class PictureScreen(val title: String, val id: Long, val room: Room? = null
     Review("Review", -15, Room.Review),
     Feedback("Feedback", -16, Room.Feedback),
     Apps("Apps", -17, Room.Apps),
+    Alarms("Alarms", -20, Room.Alarms),
     Settings("Settings", -18),
     Voice("Twist and shake pop-ups", -19, overApps = true);
 

@@ -181,7 +181,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: ${{ fromJSON(inputs.tests || '["phone-test","running-test","rooms-test","calendar-test","pictures-test","dark-test","immich-test","install-test","speed-test"]') }}
+        test: ${{ fromJSON(inputs.tests || '["phone-test","running-test","rooms-test","calendar-test","pictures-test","dark-test","immich-test","install-test","speed-test","alarms-test","alarms-ui-test","alarm-zones-test","camera-test"]') }}
     env:
       IMAGE: system-images;android-35;google_apis;x86_64
     steps:
@@ -196,7 +196,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download --pattern 'phone-env-[0-9]*.apk' --dir old && ls old out
+      - name: What the app holds
+        if: matrix.test == 'install-test' || matrix.test == 'camera-test'
+        run: for f in old/phone-env-[0-9]*.apk out/phone-env-[0-9]*.apk; do scripts/sizes.sh "$f"; done
+      - name: Pretend cameras
+        if: matrix.test == 'camera-test'
+        run: scripts/camera-setup.sh
       - name: Start a phone
+        env:
+          CAMERAS: ${{ matrix.test == 'camera-test' && '-camera-front webcam0 -camera-back webcam1' || '' }}
+          # The emulator takes the runner's time zone again at every start.
+          ZONE: ${{ (startsWith(matrix.test, 'alarm') || matrix.test == 'camera-test') && '-timezone America/Denver' || '' }}
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
@@ -207,7 +217,7 @@ jobs:
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           "$ANDROID_HOME/emulator/emulator" -accel-check || true
           "$ANDROID_HOME/emulator/emulator" -version | head -1 || true
-          nohup "$ANDROID_HOME/emulator/emulator" -avd s24 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 < /dev/null &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd s24 -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 $CAMERAS $ZONE > emulator.log 2>&1 < /dev/null &
           for i in $(seq 90); do
             sleep 3
             [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break

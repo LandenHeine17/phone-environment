@@ -7,6 +7,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import dev.landen.env.EnvApp
+import dev.landen.env.alarms.ring.AlarmNotes
 import dev.landen.env.notifications.model.TakeoverPolicy
 import kotlinx.coroutines.launch
 
@@ -90,6 +91,8 @@ class EnvNotificationListener : NotificationListenerService(), PanelHider.Bar {
         val c = container
         // Safe mode: stop processing so a crash here can't loop. Originals stay in the shade.
         if (c.safeMode.isOn) return
+        // Our own alarm: it has a screen of its own, and nothing here may hide, clear or file it.
+        if (sbn.packageName == packageName && sbn.notification.channelId?.startsWith(AlarmNotes.PREFIX) == true) return
         try {
             val captured = c.extractor.extract(sbn)
             val result = c.feedRepository.ingest(captured, source, pinCode = source == "listener")

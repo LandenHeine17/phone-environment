@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.landen.env.core.AppContainer
 import dev.landen.env.core.ui.Dimens
+import dev.landen.env.core.ui.EnvIcons
 import dev.landen.env.core.ui.EnvPanel
 import dev.landen.env.core.ui.GroupDivider
 import dev.landen.env.core.ui.RowGroup
@@ -78,11 +79,13 @@ fun RoomsScreen(container: AppContainer, onBack: () -> Unit) {
 private fun describe(room: Room): String = when (room) {
     Room.Notes -> "What you write down or say after a shake, with a button to Google Keep"
     Room.Apps -> "Your apps in a grid like a normal home screen, plus widgets you can size"
+    Room.Alarms -> "Alarms that can make you do math, shake, scan a code or do push-ups. They ring with this off too"
     else -> ""
 }
 
 private fun icon(room: Room): ImageVector = when (room) {
     Room.Notes -> Icons.Filled.Edit
     Room.Apps -> Icons.Filled.Home
+    Room.Alarms -> EnvIcons.Alarm
     else -> Icons.Filled.Star
 }

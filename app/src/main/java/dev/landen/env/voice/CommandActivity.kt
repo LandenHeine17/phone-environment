@@ -13,6 +13,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.AlarmClock
 import android.telecom.TelecomManager
+import android.text.format.DateFormat
 import android.telephony.SmsManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -64,6 +65,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dev.landen.env.EnvApp
+import dev.landen.env.alarms.Alarm
+import dev.landen.env.alarms.AlarmEditActivity
+import dev.landen.env.alarms.AlarmTimes
 import dev.landen.env.core.theme.EnvTheme
 import dev.landen.env.looks.LocalScreenPicture
 import dev.landen.env.looks.PictureScreen
@@ -103,6 +107,7 @@ class CommandActivity : ComponentActivity() {
         data class Added(val id: Long, val title: String, val due: String?) : Ui
         data class NoteSaved(val id: Long, val text: String) : Ui
         data class TimerSet(val seconds: Int, val label: String?) : Ui
+        data class AlarmSet(val id: Int, val title: String, val body: String) : Ui
         data class Sending(val name: String) : Ui
         data class Done(val title: String, val body: String? = null) : Ui
         data class NotSent(val person: Person, val number: Int, val say: String) : Ui
@@ -385,6 +390,7 @@ class CommandActivity : ComponentActivity() {
                 tries = 0
                 listen(HOW_LONG, "\"5 minutes\", \"an hour and a half\"")
             }
+            is Outcome.SetAlarm -> setAlarm(o.wish)
             is Outcome.Pick -> ui = Ui.Pick(o)
             is Outcome.NoSuchPerson -> ui = Ui.NoPerson(o.who, o.todo)
             is Outcome.Unclear -> missed(o.heard)
@@ -419,6 +425,27 @@ class CommandActivity : ComponentActivity() {
                 closeSoon(4_000)
             }
             .onFailure { ui = Ui.Problem("Couldn't reach the Clock app to set the timer.") }
+    }
+
+    /** On your Alarms page, with the usual sound and no challenge. */
+    private fun setAlarm(w: SpokenAlarm.Wish) {
+        var id = 0
+        val book = container.alarms.now { now, zone ->
+            id = nextId()
+            save(Alarm(id = id, hour = w.hour, minute = w.minute, days = w.days, label = w.label), now, zone, w.day)
+        }
+        val at = book.armed[id]?.at
+        val a = book.alarm(id)
+        if (at == null || a == null) {
+            ui = Ui.Problem("Couldn't set that alarm.")
+            return
+        }
+        val now = System.currentTimeMillis()
+        ui = Ui.AlarmSet(
+            id, "Alarm at ${AlarmTimes.clock(a.hour, a.minute, DateFormat.is24HourFormat(this))}",
+            listOfNotNull(a.label.ifBlank { null }, AlarmTimes.days(a, now, ZoneId.systemDefault()), "rings in ${AlarmTimes.until(now, at)}").joinToString(" · "),
+        )
+        closeSoon(8_000)
     }
 
     private fun showTimers() {
@@ -633,6 +660,14 @@ class CommandActivity : ComponentActivity() {
                     Words("${SpokenTimer.say(u.seconds)} timer", listOfNotNull(u.label, "Running in your Clock app").joinToString(" · "))
                     Buttons("Done" to { close() }, "Open Clock" to { showTimers() })
                 }
+                is Ui.AlarmSet -> {
+                    Words(u.title, u.body)
+                    Buttons("Done" to { close() }, "Undo" to {
+                        container.alarms.now { now, zone -> delete(u.id, now, zone) }
+                        ui = Ui.Done("Removed")
+                        closeSoon(1_200)
+                    }, "Change" to { AlarmEditActivity.open(this@CommandActivity, u.id); close() })
+                }
                 is Ui.Sending -> { CircularProgressIndicator(); Spacer(Modifier.height(16.dp)); Words("Sending to ${u.name}", null) }
                 is Ui.Done -> Words(u.title, u.body)
                 is Ui.NotSent -> {
@@ -707,11 +742,11 @@ class CommandActivity : ComponentActivity() {
         /** How long the model gets before the rules' reading is used. */
         const val MODEL_WAIT_MS = 12_000L
         private const val PROMPT = "What do you need?"
-        private const val EXAMPLE = "\"Add milk to my list\", \"set a timer for 5 minutes\", \"make a note: …\", \"call mom\", \"text Sam I'm on my way\""
+        private const val EXAMPLE = "\"Add milk to my list\", \"wake me up at 7\", \"set a timer for 5 minutes\", \"call mom\", \"text Sam I'm on my way\""
         private const val SAY = "What should it say?"
         private const val HOW_LONG = "For how long?"
         private const val WHAT_NOTE = "What's the note?"
-        private val HINTS = listOf("set a timer for", "to-do list", "remind me to", "add to my to-do list", "make a note", "text", "call")
+        private val HINTS = listOf("set a timer for", "wake me up at", "set an alarm for", "to-do list", "remind me to", "add to my to-do list", "make a note", "text", "call")
 
         fun open(context: Context) {
             runCatching {

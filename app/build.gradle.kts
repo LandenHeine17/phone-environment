@@ -131,6 +131,12 @@ dependencies {
     implementation(libs.litertlm.android)
     // Finds faces in background photos, on the phone, with its model in the APK (about 7 MB).
     implementation(libs.mlkit.face.detection)
+    // Alarm challenges: the camera, reading codes, and seeing how your arms bend. Models inside the APK.
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.mlkit.barcode.scanning)
+    implementation(libs.mlkit.pose.detection)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 

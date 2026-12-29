@@ -46,6 +46,7 @@ adb root > /dev/null; sleep 3; adb wait-for-device
 S settings put system screen_off_timeout 1800000 > /dev/null
 S svc power stayon true > /dev/null
 S settings put global auto_time 0 > /dev/null
+S settings put global auto_time_zone 0 > /dev/null # or the pretend network puts the zone back to UTC now and then
 S cmd alarm set-timezone America/Chicago > /dev/null
 S setprop persist.sys.timezone America/Chicago
 S date 121512002026.00 > /dev/null   # Tuesday noon

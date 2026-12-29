@@ -181,7 +181,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: ${{ fromJSON(inputs.tests || '["phone-test","running-test","rooms-test","calendar-test","pictures-test","dark-test","immich-test","install-test","speed-test","alarms-test","alarms-ui-test","camera-test"]') }}
+        test: ${{ fromJSON(inputs.tests || '["phone-test","running-test","rooms-test","calendar-test","pictures-test","dark-test","immich-test","install-test","speed-test","alarms-test","alarms-ui-test","alarm-zones-test","camera-test"]') }}
     env:
       IMAGE: system-images;android-35;google_apis;x86_64
     steps:
@@ -206,7 +206,7 @@ jobs:
         env:
           CAMERAS: ${{ matrix.test == 'camera-test' && '-camera-front webcam0 -camera-back webcam1' || '' }}
           # The emulator takes the runner's time zone again at every start.
-          ZONE: ${{ (startsWith(matrix.test, 'alarms') || matrix.test == 'camera-test') && '-timezone America/Denver' || '' }}
+          ZONE: ${{ (startsWith(matrix.test, 'alarm') || matrix.test == 'camera-test') && '-timezone America/Denver' || '' }}
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm

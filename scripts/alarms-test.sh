@@ -99,8 +99,9 @@ S input keyevent KEYCODE_WAKEUP; S wm dismiss-keyguard; sleep 1; S input text 12
 S locksettings clear --old 1234 > /dev/null; home; sleep 4
 clock 123006002026.00
 alarms "[$(one 1 7 0)]"
+until_is 120 "2026-12-30 07:00:00" next_alarm > /dev/null # Android is still telling every app about the restart
 S cmd alarm set-timezone America/Chicago > /dev/null
-check "in Chicago it's 7 there" "2026-12-30 07:00:00" "$(until_is 20 "2026-12-30 07:00:00" next_alarm)"
+check "in Chicago it's 7 there" "2026-12-30 07:00:00" "$(until_is 120 "2026-12-30 07:00:00" next_alarm)"
 S cmd alarm set-timezone America/Denver > /dev/null; sleep 1
 check "back home it's 7 here" "2026-12-30 07:00:00" "$(until_is 20 "2026-12-30 07:00:00" next_alarm)"
 clock 123007202026.00; sleep 3

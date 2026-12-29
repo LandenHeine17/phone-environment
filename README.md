@@ -75,7 +75,7 @@ If Home is broken or crashing:
   The weather sits next to the clock and what's playing sits under the cards; tap either to open it up
   (the next hours and days, or the whole player with what's next when the music app shares it).
   Home is the middle of a map of rooms: drag any way to glide to Search, the Feed, Plans, Feedback and
-  Review, plus the optional Notes and Apps rooms. Pinch to see them all; hold one to move it.
+  Review, plus the optional Notes, Alarms and Apps rooms. Pinch to see them all; hold one to move it.
 - **Plans:** your to-dos and your calendar, with a switch between them. The calendar shows a day, a week, a month
   or a list of what's coming, from every calendar on the phone. The arrows move it (a sideways swipe goes to the
   next room, like everywhere), a tap on a day opens it and a tap on an event opens Google Calendar.
@@ -83,6 +83,14 @@ If Home is broken or crashing:
   make lists you can tick, turn one into to-dos. **Keep** on a note adds or moves it to Google Keep. Google
   only gives company administrators an API for Keep, so Keep opens with the note written, and a moved note
   stays here until you say it arrived. Deleted notes wait 30 days.
+- **Alarms:** a list with a switch each, + for a new one: time, days, name, sound, volume, snooze, and up to five
+  challenges to do before it stops: math, shaking the phone, scanning a barcode or QR code you saved, or push-ups the
+  camera counts. Any of them can be swapped for math, so a dark room or a missing permission can't trap you, and the
+  emergency dialer is always one tap away. Hold an alarm to skip its next time or to ring it now. "Wake me up at 7" after a shake
+  sets one. They ring over the lock screen on the phone's own speaker, on silent too, in a process of their own
+  (`:alarm`) that Home can't take down, and after a restart also before the first unlock. No app can ring while the
+  phone is off, or after a force stop until it's opened again.
+  ML Kit reads the codes and finds your arms on the phone, with its models in the app; pictures are never saved or sent.
 - **Wallpaper:** Settings → Home → Wallpaper shows your lock screen and Home side by side. Tap one, then choose what's
   on it: the phone's own wallpaper, one photo, an album, or photos you pick from Immich. The same in every mode.
   With more than one, the next comes at random: each shows once before any comes back.
@@ -197,6 +205,7 @@ app/src/main/java/dev/landen/env/
   home/           Home, its banners and cards, Search, app list, icons, pins
   plane/          the map of rooms: camera, layout, background
   rooms/          Plans, Notes and Apps rooms
+  alarms/         the Alarms room and editor, when they ring (AlarmBook); ring/ what rings, challenge/ math, shake, scan, push-ups
   notifications/  listener, extractor, Feed repository, actions; model/ (pure logic), handlers/
   feed/           Feed screen, cards and view model, Recently dismissed
   handle/         the strip and pulling the Feed down, the quick-panel tile

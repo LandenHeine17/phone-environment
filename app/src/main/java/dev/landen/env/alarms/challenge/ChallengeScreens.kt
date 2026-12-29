@@ -7,6 +7,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.util.Log
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -308,8 +309,10 @@ fun PushUpScreen(c: Challenge, onBusy: () -> Unit, onStuck: (String) -> Unit, on
             CameraPane(eyes, front = front, torch = false, sharp = false, modifier = Modifier.fillMaxSize(), onLight = { light = it }, onProblem = onStuck) { at, b ->
                 if (over) return@CameraPane
                 body = b
+                if (Log.isLoggable("EnvArms", Log.DEBUG)) Log.d("EnvArms", "arms $at ${light.width} ${light.height} ${spots(b.left)} ${spots(b.right)}")
                 if (counter.onArms(at, b.left, b.right)) {
                     count = counter.count
+                    Log.i("EnvAlarms", "push-up $count")
                     haptics.confirm()
                     runCatching { beep?.startTone(ToneGenerator.TONE_PROP_BEEP, 120) }
                     if (count >= c.count) { over = true; onDone() }
@@ -331,6 +334,9 @@ fun PushUpScreen(c: Challenge, onBusy: () -> Unit, onStuck: (String) -> Unit, on
         Spacer(Modifier.height(12.dp))
     }
 }
+
+/** For tuning the counter with a test video: only written when `adb shell setprop log.tag.EnvArms DEBUG` asks for it. */
+private fun spots(a: Arm?): String = if (a == null) "-" else listOf(a.shoulder.x, a.shoulder.y, a.elbow.x, a.elbow.y, a.wrist.x, a.wrist.y, a.sure * 100).joinToString(",") { "${it.toInt()}" }
 
 /** The button row under a challenge. */
 @Composable

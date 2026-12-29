@@ -666,7 +666,7 @@ class CommandActivity : ComponentActivity() {
                         container.alarms.now { now, zone -> delete(u.id, now, zone) }
                         ui = Ui.Done("Removed")
                         closeSoon(1_200)
-                    }, "Change" to { AlarmEditActivity.open(this, u.id); close() })
+                    }, "Change" to { AlarmEditActivity.open(this@CommandActivity, u.id); close() })
                 }
                 is Ui.Sending -> { CircularProgressIndicator(); Spacer(Modifier.height(16.dp)); Words("Sending to ${u.name}", null) }
                 is Ui.Done -> Words(u.title, u.body)

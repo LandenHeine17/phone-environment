@@ -3,11 +3,14 @@
 # Usage: camera-test.sh old.apk new.apk out-folder, after camera-setup.sh and with the emulator using webcam0 and webcam1
 set -u
 . "$(dirname "$0")/alarm-lib.sh"
-show() { # which camera (front|back), ffmpeg input options...
-  local dev=0; [ "$1" = back ] && dev=1; kill "$(cat cam/$1.pid)" 2>/dev/null; sleep 0.5; local w=$1; shift
-  nohup ffmpeg -loglevel error -re "$@" -an -f v4l2 /dev/video$dev > cam/$w.log 2>&1 < /dev/null & echo $! > cam/$w.pid; sleep 1
+# The emulator doesn't say which webcam it takes for which camera, so both show the same. Held upright it only
+# sees the left 360 of the 640 pixels, so that's where the picture goes.
+FIT="scale=360:480:force_original_aspect_ratio=decrease,pad=360:480:-1:-1:gray,pad=640:480:0:0:black,format=yuyv422,fps=15"
+show() { # ffmpeg input options, then optionally -vf something to do first
+  local first=""; case "$*" in *" -vf "*) first="${*: -1},"; set -- "${@:1:$#-2}" ;; esac
+  kill "$(cat cam/both.pid)" 2>/dev/null; sleep 0.5
+  nohup ffmpeg -loglevel error -re "$@" -an -vf "$first$FIT" -f v4l2 /dev/video0 -an -vf "$first$FIT" -f v4l2 /dev/video1 > cam/both.log 2>&1 < /dev/null & echo $! > cam/both.pid; sleep 1
 }
-FIT="scale=640:480:force_original_aspect_ratio=decrease,pad=640:480:-1:-1,format=yuyv422,fps=15"
 for f in cam/sheet-*.png; do cp "$f" "$OUT/big-$(basename "$f")"; done
 say "--- set up"
 setup
@@ -19,12 +22,12 @@ print=$(printf 'phone-env test code' | sha256sum | cut -d' ' -f1)
 say "--- a code"
 S am force-stop $P; clock 122906592026.40
 alarms '[{"id":1,"hour":7,"minute":0,"on":true,"days":[2],"ramp":0,"challenges":[{"kind":"Scan","level":1,"count":1,"code":1}]}]' "[{\"id\":1,\"name\":\"Shampoo\",\"print\":\"$print\"}]"
-show back -loop 1 -framerate 10 -i cam/other.png -vf "scale=360:360,pad=640:480:140:60:gray,format=yuyv422"
+show -loop 1 -framerate 10 -i cam/other.png -vf "scale=300:300"
 S locksettings set-pin 1234 > /dev/null; S input keyevent KEYCODE_SLEEP
 check "it rings" playing "$(until_is 40 playing sound)"; sleep 3
 tap "Start the challenge"; sleep 6; shot 01-scan-other
 check "another code doesn't turn it off" playing "$(sound)"
-show back -loop 1 -framerate 10 -i cam/qr.png -vf "scale=360:360,pad=640:480:140:60:gray,format=yuyv422"
+show -loop 1 -framerate 10 -i cam/qr.png -vf "scale=300:300"
 check "the saved one does, on the lock screen" quiet "$(until_is 30 quiet sound)"
 [ "$(sound)" = playing ] && shot 02-scan-left
 S input keyevent KEYCODE_WAKEUP; S wm dismiss-keyguard; sleep 1; S input text 1234; S input keyevent KEYCODE_ENTER; sleep 3; S locksettings clear --old 1234 > /dev/null; home
@@ -44,17 +47,15 @@ counted() { # name, seconds, ffmpeg options: what the counter says after watchin
   alarms '[{"id":1,"hour":7,"minute":0,"on":true,"days":[2],"ramp":0,"vibrate":false,"challenges":[{"kind":"PushUps","level":1,"count":50}]}]'
   until_is 40 playing sound > /dev/null; sleep 2; S logcat -c
   local name=$1 secs=$2; shift 2
-  tap "Start the challenge"; show front "$@"; sleep $((secs / 2)); shot "big-push-$name"; sleep $((secs - secs / 2)); shot "push-$name-end"
+  tap "Start the challenge"; show "$@"; sleep $((secs / 2)); shot "big-push-$name"; sleep $((secs - secs / 2)); shot "push-$name-end"
   local n; n=$(adb logcat -d -s EnvAlarms | tr -d '\r' | grep -oE "push-up [0-9]+" | tail -1 | grep -oE "[0-9]+")
   local seen; seen=$(adb logcat -d -s EnvArms | grep -c "arms ")
   say "      $name: ${n:-0} counted, $seen pictures looked at in $secs s"
   adb logcat -d -s EnvArms | tr -d '\r' | grep -oE "arms .*" > "$OUT/arms-$name.txt"
   gzip -c "$OUT/arms-$name.txt" | base64 -w0 | sed "s/^/ARMS $name /"; echo
 }
-counted hrp 90 -ss 20 -i cam/hrp.webm -vf "$FIT"
-counted tpush 80 -i cam/tpush.webm -vf "$FIT"
-counted kettle 60 -stream_loop -1 -i cam/kettle.webm -vf "$FIT"
-counted seals 60 -stream_loop -1 -i cam/seals.ogv -vf "$FIT"
-counted loop 40 -stream_loop -1 -i cam/loop.gif -vf "$FIT"
+# This phone needs about 2 seconds for a picture, so the clips play slowly.
+counted kettle 120 -stream_loop -1 -i cam/kettle.webm -vf "setpts=8*PTS"
+counted seals 150 -ss 58 -t 12 -i cam/seals.ogv -vf "setpts=12*PTS"
 S am force-stop $P
 finish

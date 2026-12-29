@@ -16,6 +16,6 @@ jobs:
         with: { python-version: '3.11' }
       - run: |
           pip install -q mediapipe opencv-python-headless 2>&1 | tail -1
-          sudo apt-get install -y -qq ffmpeg libgles2 libegl1 > /dev/null 2>&1
+          sudo apt-get update -qq > /dev/null; sudo apt-get install -y -qq ffmpeg libgles2 libegl1 > /dev/null 2>&1
           curl -sSfL -o pose.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task
           python scripts/bodies.py

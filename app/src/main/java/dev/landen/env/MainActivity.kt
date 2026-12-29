@@ -40,6 +40,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import dev.landen.env.alarms.AlarmsRoom
+import dev.landen.env.alarms.ring.RingService
 import dev.landen.env.cards.Schedules
 import dev.landen.env.core.EnvSettings
 import dev.landen.env.core.theme.EnvTheme
@@ -171,6 +173,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             delay(5_000)
             runCatching { Schedules.ensure(applicationContext) }
+            // Alarms were already planned at the last change or restart; this only matters if something dropped them.
+            withContext(Dispatchers.IO) { runCatching { RingService.follow(applicationContext, container.alarms.now { at, zone -> plan(at, zone) }) } }
             runCatching { if (container.tasksSync.isOn) TasksSync.schedule(applicationContext) }
         }
 
@@ -262,6 +266,7 @@ class MainActivity : ComponentActivity() {
                 })
                 Room.Notes -> NotesRoom(container, active = screen == Screen.Notes && !camera.overviewOn)
                 Room.Apps -> AppsRoom(container)
+                Room.Alarms -> AlarmsRoom(container.alarms)
             }
         }
     }
@@ -449,6 +454,7 @@ class MainActivity : ComponentActivity() {
             SCREEN_DISMISSED -> screen = Screen.Dismissed
             SCREEN_LEARNED -> screen = Screen.Learned
             SCREEN_FEEDBACK -> openFeedback(Screen.Home)
+            SCREEN_ALARMS -> openAlarms()
         }
     }
 
@@ -457,6 +463,13 @@ class MainActivity : ComponentActivity() {
     private fun openTodo() {
         plans = PlansSide.Todo
         screen = Screen.Todo
+    }
+
+    /** The Alarms bubble. Taken off the map, it comes back when something asks for it. */
+    private fun openAlarms() {
+        val map = RoomLayout.decode(container.settings.current.roomLayout)
+        if (!map.has(Room.Alarms)) map.show(Room.Alarms)?.let { next -> container.settings.update { it.copy(roomLayout = next.encode()) } }
+        screen = Screen.Alarms
     }
 
     private fun openFeedback(from: Screen) {
@@ -469,6 +482,7 @@ class MainActivity : ComponentActivity() {
             SearchShortcut.OpenSettings -> openSettings()
             SearchShortcut.OpenModes -> openSettings(SettingsPage.Modes)
             SearchShortcut.OpenFeedback -> openFeedback(Screen.Search)
+            SearchShortcut.OpenAlarms -> openAlarms()
             SearchShortcut.UnlockPrivateSpace -> if (!container.apps.unlockPrivateSpace()) openSettings(SettingsPage.PrivateSpace)
             is SearchShortcut.AddTodo -> {
                 container.appScope.launch { runCatching { container.todos.addManual(shortcut.text) } }
@@ -545,6 +559,7 @@ class MainActivity : ComponentActivity() {
         const val SCREEN_FEED = "feed"
         const val SCREEN_REVIEW = "review"
         const val SCREEN_FEEDBACK = "feedback"
+        const val SCREEN_ALARMS = "alarms"
     }
 }
 

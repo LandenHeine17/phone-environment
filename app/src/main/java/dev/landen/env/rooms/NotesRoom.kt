@@ -337,7 +337,7 @@ private fun SearchBox(query: String, onChange: (String) -> Unit, onClose: () -> 
 }
 
 @Composable
-private fun Strip(message: String, onUndo: () -> Unit, onHide: () -> Unit) {
+internal fun Strip(message: String, onUndo: () -> Unit, onHide: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(18.dp)).background(scheme.inverseSurface).padding(start = 16.dp),

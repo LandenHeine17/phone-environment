@@ -1,5 +1,7 @@
 package dev.landen.env.backup
 
+import dev.landen.env.alarms.Alarm
+import dev.landen.env.alarms.SavedCode
 import dev.landen.env.feedback.FeedbackEntry
 import dev.landen.env.feedback.FeedbackFormat
 import dev.landen.env.looks.ModeLook
@@ -51,6 +53,9 @@ data class Backup(
     val screens: ScreenPictures? = null,
     /** Apps whose "still running" notification stays out of Samsung's bar (version 8; null in older files). */
     val panelHidden: Set<String>? = null,
+    /** Your alarms and the codes they scan (version 9; empty in older files). A sound of your own stays on the phone. */
+    val alarms: List<Alarm> = emptyList(),
+    val codes: List<SavedCode> = emptyList(),
 )
 
 /**
@@ -59,7 +64,7 @@ data class Backup(
  * is something you can move off the phone.
  */
 object BackupFormat {
-    const val VERSION = 8
+    const val VERSION = 9
 
     fun encode(b: Backup, now: Long): String {
         val o = JSONObject()
@@ -134,6 +139,8 @@ object BackupFormat {
         b.appGrid?.takeIf { it.isNotBlank() }?.let { o.put("appGrid", it) }
         b.background?.let { o.put("background", ModeLookCodec.encode(it)) }
         b.panelHidden?.let { o.put("panelHidden", JSONArray(it.sorted())) }
+        if (b.alarms.isNotEmpty()) o.put("alarms", JSONArray().apply { b.alarms.forEach { put(it.toJson()) } })
+        if (b.codes.isNotEmpty()) o.put("alarmCodes", JSONArray().apply { b.codes.forEach { put(it.toJson()) } })
         return o.toString(2)
     }
 
@@ -230,7 +237,9 @@ object BackupFormat {
         val notes = o.optJSONArray("noteList").objects().mapNotNull { Note.fromJson(it) }
         val screens = if (o.isNull("screens")) null else ScreenPictures.decode(o.optString("screens"))
         val panelHidden = if (o.has("panelHidden")) o.optJSONArray("panelHidden").strings().map { it.take(200) }.toSet() else null
-        return Backup(modes, rules, todos, feedback, learned, roomLayout, notesPage, appGrid, looks, background, notes = notes, screens = screens, panelHidden = panelHidden)
+        val alarms = o.optJSONArray("alarms").objects().mapNotNull { Alarm.fromJson(it) }.take(100)
+        val codes = o.optJSONArray("alarmCodes").objects().mapNotNull { SavedCode.fromJson(it) }.take(100)
+        return Backup(modes, rules, todos, feedback, learned, roomLayout, notesPage, appGrid, looks, background, notes = notes, screens = screens, panelHidden = panelHidden, alarms = alarms, codes = codes)
     }
 
     private fun JSONArray?.objects(): List<JSONObject> =

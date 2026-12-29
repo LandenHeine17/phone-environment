@@ -86,6 +86,14 @@ class TwistWatcher(
             sync()
         }
 
+    /** Set while an alarm's screen is up: shaking the phone is for turning it off then. */
+    @Volatile
+    var alarmShowing = false
+        set(value) {
+            field = value
+            sync()
+        }
+
     val hasGyroscope: Boolean get() = gyro != null
     val canShake: Boolean get() = gyro != null && movement != null
 
@@ -170,7 +178,7 @@ class TwistWatcher(
             safeMode = safeMode.isOn,
             hasGyro = gyro != null,
             screenOn = screenOn,
-            voiceShowing = voiceShowing || commandShowing,
+            voiceShowing = voiceShowing || commandShowing || alarmShowing,
         )
         twistOn = s.voiceTwist
         shakeOn = s.voiceShake && canShake
@@ -228,7 +236,7 @@ class TwistWatcher(
     }
 
     private fun fire(shaken: Boolean = false) {
-        if (voiceShowing || commandShowing || !power.isInteractive) return
+        if (voiceShowing || commandShowing || alarmShowing || !power.isInteractive) return
         // The mic is busy during a call.
         val mode = runCatching { audio.mode }.getOrDefault(AudioManager.MODE_NORMAL)
         if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION || mode == AudioManager.MODE_RINGTONE) return

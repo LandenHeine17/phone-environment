@@ -20,6 +20,7 @@ enum class Room(val title: String, val optional: Boolean = false) {
     Review("Review"),
     Notes("Notes", optional = true),
     Apps("Apps", optional = true),
+    Alarms("Alarms", optional = true),
 }
 
 object PlaneMap {

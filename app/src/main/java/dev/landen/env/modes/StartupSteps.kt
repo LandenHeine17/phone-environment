@@ -10,7 +10,7 @@ import dev.landen.env.looks.ModeLooksStore
  * Changes an update makes to modes you already have. Each happens once and is remembered in [done],
  * so what you change afterwards stays the way you put it.
  */
-class StartupSteps(private val done: SharedPreferences, private val looks: ModeLooksStore, private val showNotes: () -> Unit = {}) {
+class StartupSteps(private val done: SharedPreferences, private val looks: ModeLooksStore, private val showNotes: () -> Unit = {}, private val showAlarms: () -> Unit = {}) {
 
     suspend fun run(db: EnvDatabase) {
         suspend fun modes() = db.modes().modes().map { it.toMode() }
@@ -21,6 +21,8 @@ class StartupSteps(private val done: SharedPreferences, private val looks: ModeL
         once("morning_music") { musicInTheMorning(db) }
         // Notes is a page of real notes now, so it's on the map again even if you took the old one off.
         once("notes_room") { showNotes() }
+        // Alarms are new: their bubble goes on your map, in the free spot nearest Home.
+        once("alarms_room") { showAlarms() }
     }
 
     private suspend fun once(name: String, step: suspend () -> Unit) {

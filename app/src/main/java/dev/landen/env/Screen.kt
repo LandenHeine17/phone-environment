@@ -17,6 +17,7 @@ enum class Screen(
     Review("Review", Room.Review),
     Notes("Notes", Room.Notes),
     Apps("Apps", Room.Apps),
+    Alarms("Alarms", Room.Alarms),
     Dismissed("Recently dismissed"),
     Learned("What I've learned");
 

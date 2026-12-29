@@ -157,7 +157,7 @@ class UpgradeTest {
     fun notesComesBackOnTheMapOnce() = runBlocking {
         oldModes()
         var shown = 0
-        repeat(2) { StartupSteps(prefs("env_one_time"), ModeLooksStore(app)) { shown++ }.run(db()) }
+        repeat(2) { StartupSteps(prefs("env_one_time"), ModeLooksStore(app), showNotes = { shown++ }).run(db()) }
         assertEquals(1, shown)
     }
 

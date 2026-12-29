@@ -7,14 +7,14 @@ data class Cell(val col: Int, val row: Int)
 
 /**
  * Where each room sits on the map. You can move rooms around in the zoomed-out view and add the
- * optional ones (Notes, Apps) from Settings → Rooms. Home always stays in the
+ * optional ones (Notes, Apps, Alarms) from Settings → Rooms. Home always stays in the
  * middle at (0, 0). Plain Kotlin, saved as one short line in Settings.
  *
  * The default:
  *
  *              Review     Feed
  *              Plans      Home      Feedback
- *              Notes      Search
+ *              Notes      Search    Alarms
  */
 data class RoomLayout(private val cells: Map<Room, Cell>) {
 
@@ -109,6 +109,7 @@ data class RoomLayout(private val cells: Map<Room, Cell>) {
                 Room.Feedback to Cell(1, 0),
                 Room.Review to Cell(-1, -1),
                 Room.Notes to Cell(-1, 1),
+                Room.Alarms to Cell(1, 1),
             ),
         )
 

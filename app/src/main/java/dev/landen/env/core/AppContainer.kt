@@ -84,6 +84,8 @@ class AppContainer(context: Context) {
     /** Your notes, and the way from them into Google Keep. */
     val notes: dev.landen.env.rooms.NotesStore by lazy { dev.landen.env.rooms.NotesStore(appContext) }
     val keep: dev.landen.env.rooms.Keep by lazy { dev.landen.env.rooms.Keep(appContext) }
+    /** Your alarms. They ring in a process of their own (":alarm"), which shares this file. */
+    val alarms: dev.landen.env.alarms.AlarmStore by lazy { dev.landen.env.alarms.AlarmStore.get(appContext) }
     val looks: ModeLooksStore by lazy {
         ModeLooksStore(appContext).also { l -> l.pickedForHome = { immich.ready(dev.landen.env.immich.Place.Home) } }
     }
@@ -282,11 +284,12 @@ class AppContainer(context: Context) {
 
     // --- Modes ---
     private val oneTime by lazy { appContext.getSharedPreferences("env_one_time", android.content.Context.MODE_PRIVATE) }
-    private val modeSteps by lazy { dev.landen.env.modes.StartupSteps(oneTime, looks) {
+    private val modeSteps by lazy {
+        fun show(room: dev.landen.env.plane.Room) {
             val map = dev.landen.env.plane.RoomLayout.decode(settings.current.roomLayout)
-            val notes = dev.landen.env.plane.Room.Notes
-            if (!map.has(notes)) map.show(notes)?.let { next -> settings.update { it.copy(roomLayout = next.encode()) } }
+            if (!map.has(room)) map.show(room)?.let { next -> settings.update { it.copy(roomLayout = next.encode()) } }
         }
+        dev.landen.env.modes.StartupSteps(oneTime, looks, showNotes = { show(dev.landen.env.plane.Room.Notes) }, showAlarms = { show(dev.landen.env.plane.Room.Alarms) })
     }
     val modeRepository: ModeRepository by lazy {
         ModeRepository(::database, onReady = modeSteps::run)

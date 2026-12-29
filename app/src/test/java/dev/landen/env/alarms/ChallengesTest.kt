@@ -95,6 +95,31 @@ class ChallengesTest {
         assertEquals(0, c.count)
     }
 
+    /**
+     * Arms a body tracker saw in real clips from Wikimedia Commons, 12 pictures a second: a man seen from the side
+     * (5 push-ups), a trainer filmed from the front with a camera that walks around and zooms (6, and some half
+     * ones that don't count), and the same trainer standing, walking and kneeling down (none).
+     */
+    @Test
+    fun realPushUpsCountAndNothingElse() {
+        fun arm(s: String) = if (s == "-") null else s.split(',').map { it.toFloat() }.let { Arm(Spot(it[0], it[1]), Spot(it[2], it[3]), Spot(it[4], it[5]), it[6]) }
+        fun counted(clip: String, every: Int = 1): Int {
+            val c = PushUpCounter()
+            javaClass.getResourceAsStream("/pushups/$clip.txt")!!.bufferedReader().readLines().filterIndexed { i, _ -> i % every == 0 }.forEach { l ->
+                val p = l.split(' ')
+                c.onArms(p[1].toLong() + 100_000, arm(p[4]), arm(p[5]))
+            }
+            return c.count
+        }
+        assertEquals(5, counted("side"))
+        assertEquals(6, counted("front-and-around"))
+        assertEquals(0, counted("standing-and-kneeling"))
+        // A slow phone, or a dark room: 4 pictures a second.
+        assertTrue(counted("side", 3) >= 4)
+        assertTrue(counted("front-and-around", 3) >= 5)
+        assertEquals(0, counted("standing-and-kneeling", 3))
+    }
+
     @Test
     fun nobodyInThePictureIsSaid() {
         val c = PushUpCounter()

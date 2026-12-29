@@ -1,6 +1,7 @@
 package dev.landen.env.alarms.challenge
 
 import kotlin.math.acos
+import kotlin.math.exp
 import kotlin.math.hypot
 
 /** A point on the picture, right way up: x to the right, y down. */
@@ -53,18 +54,20 @@ class PushUpCounter {
             if (ms - seen > LOST_MS) { hint = Hint.NoBody; up = false; down = false; smooth = false }
             return false
         }
-        if (ms - seen > LOST_MS) { reach = 0f; smooth = false }
+        val gap = (ms - seen).coerceIn(0, 60_000).toFloat()
+        if (gap > LOST_MS) { reach = 0f; smooth = false }
         seen = ms
         // From the side one arm hides the other: go by the surer one, unless both are clear.
         val best = arms.maxOf { it.sure }
         val use = arms.filter { it.sure >= best - 0.15f }
         fun avg(f: (Arm) -> Float) = use.map(f).average().toFloat()
-        reach = maxOf(reach * 0.998f, use.maxOf { it.length })
+        reach = maxOf(reach * exp(-gap / 40_000f), use.maxOf { it.length })
         val a = avg { it.angle }
         val shoulder = avg { it.shoulder.y }
         val wrist = avg { it.wrist.y }
         val l = (wrist - shoulder) / reach
-        if (smooth) { angle += (a - angle) * 0.5f; lift += (l - lift) * 0.5f } else { angle = a; lift = l; smooth = true }
+        val fresh = 1 - exp(-gap / 120f) // by time, so a slow phone doesn't lag behind and a fast one doesn't jitter
+        if (smooth) { angle += (a - angle) * fresh; lift += (l - lift) * fresh } else { angle = a; lift = l; smooth = true }
 
         val straight = angle > STRAIGHT && lift > HIGH
         val bent = angle < BENT || lift < LOW

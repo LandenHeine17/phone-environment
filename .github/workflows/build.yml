@@ -196,6 +196,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download --pattern 'phone-env-[0-9]*.apk' --dir old && ls old out
+      - name: What the app holds
+        if: matrix.test == 'install-test' || matrix.test == 'camera-test'
+        run: for f in old/phone-env-[0-9]*.apk out/phone-env-[0-9]*.apk; do scripts/sizes.sh "$f"; done
       - name: Pretend cameras
         if: matrix.test == 'camera-test'
         run: scripts/camera-setup.sh

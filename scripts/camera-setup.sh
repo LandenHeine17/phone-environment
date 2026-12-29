@@ -1,8 +1,16 @@
 #!/bin/bash
 # Two pretend webcams for the emulator (front: /dev/video0, back: /dev/video1), so the camera challenges can be tried for real.
 set -u
-sudo apt-get update -qq > /dev/null; sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" "linux-headers-$(uname -r)" v4l2loopback-dkms v4l-utils ffmpeg qrencode 2>&1 | tail -2
-sudo modprobe videodev; sudo modprobe v4l2loopback video_nr=0,1 card_label=front,back exclusive_caps=1,1 || { sudo dmesg | tail -5; exit 1; }
+sudo apt-get update -qq > /dev/null
+sudo apt-get install -y -qq v4l-utils ffmpeg qrencode 2>&1 | tail -1
+for p in "linux-headers-$(uname -r)" "linux-modules-extra-$(uname -r)" v4l2loopback-dkms; do sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$p" 2>&1 | tail -2; done
+sudo modprobe videodev
+if ! sudo modprobe v4l2loopback video_nr=0,1 card_label=front,back exclusive_caps=1,1; then
+  tail -30 /var/lib/dkms/v4l2loopback/*/build/make.log 2>/dev/null
+  # The packaged one may be older than the kernel: build the newest from its own repository.
+  git clone -q --depth 1 https://github.com/v4l2loopback/v4l2loopback /tmp/loopback && make -C /tmp/loopback 2>&1 | tail -15
+  sudo insmod /tmp/loopback/v4l2loopback.ko video_nr=0,1 card_label=front,back exclusive_caps=1,1 || { sudo dmesg | tail -5; exit 1; }
+fi
 sudo chmod 666 /dev/video0 /dev/video1
 mkdir -p cam && cd cam
 get() { curl -sSfL -A "phone-env-ci-test" -o "$1" "https://commons.wikimedia.org/wiki/Special:FilePath/$2" && ls -la "$1" || echo "couldn't get $2"; }

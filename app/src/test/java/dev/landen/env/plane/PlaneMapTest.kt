@@ -29,7 +29,7 @@ class PlaneMapTest {
     fun emptySpotsAreWalls() {
         assertNull(PlaneMap.neighbor(map, Room.Feed, 0, -1)) // nothing above the Feed
         assertNull(PlaneMap.neighbor(map, Room.Home, 0, 0))
-        assertEquals(7, PlaneMap.neighbors(map, Room.Home).size)
+        assertEquals(8, PlaneMap.neighbors(map, Room.Home).size) // Alarms took the last free corner
     }
 
     @Test

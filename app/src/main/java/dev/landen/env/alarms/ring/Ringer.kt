@@ -77,8 +77,8 @@ class Ringer(private val context: Context, private val store: AlarmStore) {
             if (own != null) p.setDataSource(own.path)
             else context.resources.openRawResourceFd(Sounds.builtIn(sound).raw).use { p.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
             p.isLooping = true
-            p.setOnErrorListener { _, what, extra ->
-                Log.w(TAG, "the sound broke off ($what, $extra)")
+            p.setOnErrorListener { _, kind, extra ->
+                Log.w(TAG, "the sound broke off ($kind, $extra)")
                 if (player === p) { p.release(); player = if (sound != Sounds.DEFAULT) open(Sounds.DEFAULT) else null; loudness = -1f }
                 true
             }

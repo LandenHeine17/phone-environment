@@ -196,10 +196,11 @@ class FeedRepository(
         }
         // 5. Canvas due dates go straight on To-do. Never allowed to break saving: a failure is noted in the Raw log.
         val chatter = draft.handler == StatusNote.BATCH
-        if (todos != null && c.packageName == TodoDetector.CANVAS && merged.newMessages.isNotEmpty() && !draft.passThrough && !skipTodos(c.packageName)) {
+        val list = todos
+        if (list != null && c.packageName == TodoDetector.CANVAS && merged.newMessages.isNotEmpty() && !draft.passThrough && !skipTodos(c.packageName)) {
             runCatching {
                 val body = c.bigText?.takeIf { it.isNotBlank() } ?: c.text ?: draft.preview
-                todos.addCanvasDue(c.title ?: draft.title, body, c.postTime, id)
+                list.addCanvasDue(c.title ?: draft.title, body, c.postTime, id)
             }.onFailure { e ->
                 Log.w(TAG, "to-do check failed for ${c.packageName}: ${e.javaClass.simpleName}")
                 problems?.add("to-do check (${c.packageName})", e)

@@ -1,7 +1,7 @@
 # Made-up chats for testing Review. Nobody real wrote any of these.
 # Each starts on Wednesday, December 16, 2026 at 10:00. "+90 Sam: hi" = Sam, 90 minutes later. "Me" = the phone's owner.
 # want todo|plan|either "words the card should have" [day or day and time]; no want line = nothing should be asked.
-# "tune", "fresh" and "late" chats were looked at while writing the rules. "last" ones were written after, and only counted.
+# "tune", "fresh", "late" and "seen" chats were looked at while writing the rules. "last" ones were written after, and only counted.
 
 === tune | People | Messages | Jamie | one
 +0 Jamie: the final was so hard today
@@ -433,6 +433,7 @@ want todo "venmo|pay"
 
 === late | People | Messages | Grandma | one
 +0 Grandma: Are you coming home for Christmas? We are planning dinner on the 25th.
+want plan "dinner" 2026-12-25
 
 === late | People | Messages | Grandma | one
 +0 Grandma: Please send me a picture of your dorm room when you can.
@@ -452,6 +453,7 @@ want todo "hours" 2026-12-16
 === late | People | Snapchat | Ivy | one
 +0 Ivy: come over
 +1 Ivy: we're watching the game at 7
+want plan "game" 2026-12-16T19:00
 
 === late | People | GroupMe | Cousins | group
 +0 Will: who's bringing dessert on christmas eve
@@ -585,3 +587,181 @@ want plan "lunch" 2026-12-19T12:00
 +0 Sam: lunch tomorrow at 11am?
 +20 Sam: actually there's 4 of us now
 want plan "lunch" 2026-12-17T11:00
+
+=== seen | People | Messages | Kendra | one
++0 Kendra: omg did you see what coach posted
++1 Kendra: he's making us run stairs all of next week
++3 Me: lol good luck
+
+=== seen | People | Messages | Kendra | one
++0 Kendra: are you still coming to the movie tomorrow? it's at 7:15
+want plan "movie" 2026-12-17T19:15
+
+=== seen | People | Messages | Dad | one
++0 Dad: Your car insurance card is in the glovebox btw
++2 Dad: And please call your grandma sometime this week, she asked about you
+want todo "grandma|call"
+
+=== seen | People | Messages | Dad | one
++0 Dad: What time does your last final end on Friday?
++30 Me: noon
++31 Dad: Ok I'll pick you up at 1 then
+want either "pick" 2026-12-18T13:00
+
+=== seen | People | Messages | Mom | one
++0 Mom: Aunt Carol is coming Tuesday so clean your room when you get home
+want todo "room|clean"
+
+=== seen | People | Messages | Mom | one
++0 Mom: I made your favorite soup tonight, wish you were here
++1 Mom: Your sister ate three bowls
+
+=== seen | People | Snapchat | Dev | one
++0 Dev: bro I've been in the library since 9
++1 Dev: this paper is due at midnight and I have two pages
+
+=== seen | People | Snapchat | Dev | one
++0 Dev: u trying to lift later
++1 Dev: like 5ish
+want plan "lift" 2026-12-16T17:00
+
+=== seen | People | Messages | Ruth | one
++0 Ruth: hey can I borrow your calc notes
++1 Ruth: before thursday if possible
+want todo "notes" 2026-12-17
+
+=== seen | People | Messages | Ruth | one
++0 Ruth: the calc review thursday was actually super helpful, you should've come
+
+=== seen | People | GroupMe | Floor 6 | group
++0 Kai: whose laundry is in the third dryer
++2 Bo: not mine
++9 Kai: moving it at 4 if nobody gets it
+
+=== seen | People | GroupMe | Floor 6 | group
++0 RA Tess: Hey everyone! Mandatory floor meeting Thursday at 9pm in the lounge
+want plan "meeting" 2026-12-17T21:00
+
+=== seen | People | GroupMe | Floor 6 | group
++0 Bo: anyone want to split a pizza
++1 Kai: me
++2 Sol: same
++5 Bo: ok ordering at 7
+want plan "pizza" 2026-12-16T19:00
+
+=== seen | People | GroupMe | Floor 6 | group
++0 Sol: secret santa is sunday at 6, bring your gift to the lounge
+want plan "santa" 2026-12-20T18:00
+
+=== seen | Clubs | GroupMe | Lunabotics | group
++0 Imani: Wheels are printed! They look sick
++1 Theo: lets gooo
++3 Imani: gonna test them on the sand tomorrow
+
+=== seen | Clubs | GroupMe | Lunabotics | group
++0 Theo: Everyone needs to finish the shop safety training by Friday or you can't come to build days
+want todo "training" 2026-12-18
+
+=== seen | Clubs | GroupMe | Lunabotics | group
++0 Imani: Build day Saturday 10-3 in the shop, lunch provided
++4 Theo: 👍
+want plan "build" 2026-12-19T10:00
+
+=== seen | Clubs | GroupMe | Lunabotics | group
++0 Theo: Landen could you order the bearings today? link is in the doc
+want todo "bearings" 2026-12-16
+
+=== seen | Clubs | GroupMe | Lunabotics | group
++0 Theo: Imani could you order the bearings today?
++2 Imani: yep on it
+
+=== seen | Clubs | GroupMe | Battlebots | group
++0 Marco: Meeting tonight is cancelled, I'm sick
++1 Jo: feel better!!
+
+=== seen | Clubs | GroupMe | Battlebots | group
++0 Jo: does anyone have a spare 4s battery
++3 Marco: I think there's one in the red bin
+
+=== seen | Clubs | GroupMe | Battlebots | group
++0 Marco: we're driving down to the competition Jan 23, leaving at 6am from the union. let me know if you need a ride
+want plan "competition" 2027-01-23
+
+=== seen | School | Outlook | Course evaluations closing | email
++0 Registrar: Student course evaluations close Friday, December 18 at 11:59 PM. Please complete your evaluations for each course.
+want todo "evaluation" 2026-12-18T23:59
+
+=== seen | School | Outlook | CSCE 155 grades | email
++0 Prof. Ortiz: Hi all, homework 9 grades are posted. The average was 87. Nice work this semester.
+
+=== seen | School | Outlook | Final exam room change | email
++0 Prof. Ortiz: Please note the CSCE 155 final on Thursday, December 17 at 1:00 PM has moved to Burnett 115.
+want plan "final|exam" 2026-12-17T13:00
+
+=== seen | School | Outlook | Library hours over break | email
++0 University Libraries: Love Library will be open 8am to 5pm December 21 through December 23 and closed December 24 to January 3.
+
+=== seen | School | Outlook | TA hours for spring | email
++0 Dr. Hahn: Hi Landen, could you send me your spring schedule by Monday so I can assign lab sections? Thanks!
+want todo "schedule" 2026-12-21
+
+=== seen | Updates | Gmail | Your order has shipped | email
++0 Digi-Key: Your order has shipped and should arrive by Saturday, December 19. Track your package online.
+
+=== seen | Updates | Gmail | Last chance: 40% off | email
++0 Outdoor Shop: Ends tonight! Take 40% off jackets until midnight. Shop now.
+
+=== seen | Updates | Gmail | Your appointment | email
++0 Panhandle Dental: Reminder: you have a cleaning appointment on Tuesday, December 22 at 9:30 AM. Reply C to confirm.
+want plan "appointment|cleaning" 2026-12-22T09:30
+
+=== seen | People | Messages | Owen | one
++0 Owen: happy birthday man!!
++1 Owen: we gotta celebrate when you're back
+
+=== seen | People | Messages | Owen | one
++0 Owen: you around over break?
++4 Me: yeah get home the 19th
++6 Owen: sick lets go sledding the 21st
+want plan "sled" 2026-12-21
+
+=== seen | People | Messages | Owen | one
++0 Owen: my flight got delayed again, landing at 11 now
++1 Owen: hate this airport
+
+=== seen | People | Messages | Priya | one
++0 Priya: can you send me the pic from last night
++2 Me: sent
++3 Priya: ty
+
+=== seen | People | Messages | Priya | one
++0 Priya: study session at my place at 6, bring snacks
+want plan "study" 2026-12-16T18:00
+
+=== seen | People | Instagram | Cam | one
++0 Cam: this reel is so you
++1 Cam: you have to go here someday
+
+=== seen | Clubs | Slack | #mentors | group
++0 Nadia: Reminder to submit your mentor hours by end of day Friday
+want todo "hours" 2026-12-18
+
+=== seen | Clubs | Slack | #mentors | group
++0 Nadia: I'll be out tomorrow, ping Reese if anything comes up
+
+=== seen | Clubs | Slack | #mentors | group
++0 Reese: Can we meet for 15 min tomorrow at 2 to plan spring orientation?
+want plan "meet|orientation" 2026-12-17T14:00
+
+=== seen | People | Messages | Roommate Jay | one
++0 Roommate Jay: rent is due on the 1st, venmo me 450
+want todo "venmo|rent" 2027-01-01
+
+=== seen | People | Messages | Roommate Jay | one
++0 Roommate Jay: did you eat my leftovers
++1 Me: no??
++2 Roommate Jay: they were for lunch tomorrow
+
+=== seen | People | Messages | Roommate Jay | one
++0 Roommate Jay: we're out of toilet paper, can you grab some on your way back
+want todo "toilet|paper"

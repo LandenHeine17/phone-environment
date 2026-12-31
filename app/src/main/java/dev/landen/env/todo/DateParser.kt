@@ -62,6 +62,7 @@ object DateParser {
     private val relDayRegex = Regex("(?i)\\b(today|tonight|tonite|tomorrow|tmrw|tmr|tomm?orow)\\b")
     private val eodRegex = Regex("(?i)\\b(end of (the )?day|eod|by midnight)\\b")
     private val inDaysRegex = Regex("(?i)\\bin\\s+(\\d{1,2}|one|two|three|four|five|six|seven)\\s+days?\\b")
+    private val dayOfMonthRegex = Regex("(?i)\\bthe (\\d{1,2})(?:st|nd|rd|th)\\b(?!\\s+(time|floor|one|grade|place|of|street|st|ave|person|day|week|year|anniversary|birthday|edition|chapter|round))")
     private val numericDateRegex = Regex("(?<![\\d/.:])(\\d{1,2})/(\\d{1,2})(?:/(\\d{2}|\\d{4}))?(?![\\d/])")
     private val monthDayRegex = Regex(
         "(?i)\\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\\.?\\s+(\\d{1,2})(st|nd|rd|th)?\\b",
@@ -130,6 +131,12 @@ object DateParser {
             val day = m.groupValues[2].toInt()
             val year = m.groupValues[3].takeIf { it.isNotEmpty() }?.toInt()?.let { if (it < 100) 2000 + it else it }
             resolveMonthDay(month, day, year, base)?.let { return DatePart(it, m.value, false, m.range.first) }
+        }
+        dayOfMonthRegex.find(text)?.let { m ->
+            // "the 21st": the next one there is.
+            val day = m.groupValues[1].toInt()
+            generateSequence(base.withDayOfMonth(1)) { it.plusMonths(1) }.take(4).mapNotNull { runCatching { it.withDayOfMonth(day) }.getOrNull() }.firstOrNull { !it.isBefore(base) }
+                ?.let { return DatePart(it, m.value, false, m.range.first) }
         }
         dayRegex.findAll(text).forEach { m ->
             val prefix = m.groupValues[1].lowercase().trim()

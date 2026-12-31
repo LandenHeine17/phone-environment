@@ -75,7 +75,7 @@ class AiCheckTest {
         for (r in rows) {
             arr.put(JSONObject().put("name", r.sample.name).put("system", ModelPrompt.SYSTEM).put("prompt", ModelPrompt.full(r.sample.input)))
         }
-        for (q in questions) arr.put(JSONObject().put("name", q.name).put("system", ModelPrompt.CHECK).put("prompt", q.prompt))
+        for (q in questions) arr.put(JSONObject().put("name", q.name).put("system", if (q.name.startsWith("note")) ModelPrompt.RULES else ModelPrompt.CHECK).put("prompt", q.prompt))
         File(out!!).apply { parentFile?.mkdirs() }.writeText(arr.toString(2))
         println("Wrote ${arr.length()} prompts to $out")
     }
@@ -153,13 +153,18 @@ class AiCheckTest {
                     if (ext.kind == IdeaKind.None || !seen.add(ext.topic)) return@forEach
                     val r = Resolve.resolve(ext, input.postTime, ext.kind, zone)
                     val w = r?.let { ReviewText.whenText(it.start, it.hasTime, input.postTime, zone) }
-                    out += Question("keep-$n-$i", "real", ModelPrompt.check(input, ext.what, ext.kind == IdeaKind.Task, w, emptyList()), true, ext.sort.name)
+                    out += Question("keep-$n-$i", "real", ModelPrompt.check(input, ext.what, ext.kind == IdeaKind.Task, w), true, ext.sort.name)
                 }
             } else chat.baits.forEach { b ->
-                out += Question("drop-$n-${b.line}", "junk", ModelPrompt.check(chat.input(b.line), b.title, b.isTask, null, emptyList()), false, null)
+                out += Question("drop-$n-${b.line}", "junk", ModelPrompt.check(chat.input(b.line), b.title, b.isTask, null), false, null)
             }
         }
-        notes.forEachIndexed { n, c -> out += Question("note-$n", if (c.keep) "note says fine" else "note says no", ModelPrompt.check(c.input, c.title, c.isTask, null, listOf(c.note)), c.keep, null) }
+        val others = listOf("I don't have a car so no driving stuff", "skip anything for the marching band")
+        notes.forEachIndexed { n, c ->
+            val group = if (c.keep) "your words are about something else" else "your words say no"
+            out += Question("note-$n", group, ModelPrompt.rules(c.input, null, listOf(c.note)), c.keep, null)
+            out += Question("note3-$n", "$group (among three)", ModelPrompt.rules(c.input, null, listOf(others[0], c.note, others[1])), c.keep, null)
+        }
         out
     }
 
@@ -179,12 +184,20 @@ class AiCheckTest {
         NoteCase("Theo handles all the ordering, not me", "Lunabotics", "Imani", "Can someone sweep the shop by Friday?", "Sweep the shop", true, true),
         NoteCase("I quit the band", "Friends", "Ana", "Band practice tomorrow at 5", "Band practice", false, false),
         NoteCase("I quit the band", "Friends", "Ana", "Dinner tomorrow at 5?", "Dinner", false, true),
+        NoteCase("don't suggest things more than an hour away", "Friends", "Leo", "Concert in Denver Friday night, who's in?", "Concert", false, false),
+        NoteCase("don't suggest things more than an hour away", "Friends", "Leo", "Concert on campus Friday night, who's in?", "Concert", false, true),
+        NoteCase("I'm not in the Tuesday lab section", "CSCE 155", "TA Morgan", "Tuesday lab section meets in Avery 21 tomorrow at 2", "Lab", false, false),
+        NoteCase("I'm not in the Tuesday lab section", "CSCE 155", "TA Morgan", "Thursday lab section meets in Avery 21 at 2", "Lab", false, true),
+        NoteCase("stuff for freshmen only is fine, nothing for seniors", "Honors", "Gwen", "Senior thesis workshop Friday at 3", "Workshop", false, false),
+        NoteCase("stuff for freshmen only is fine, nothing for seniors", "Honors", "Gwen", "Freshman game night Friday at 7", "Game night", false, true),
+        NoteCase("too many study things, I study alone", "Dorm Floor", "Kai", "Anyone want to study for calc tonight?", "Study", false, false),
+        NoteCase("too many study things, I study alone", "Dorm Floor", "Kai", "Anyone want to get tacos tonight?", "Tacos", false, true),
     )
 
     private fun questionReport(outputs: Map<String, JSONObject>): String = buildString {
         appendLine("### Is this worth asking?")
         appendLine()
-        val answers = questions.associateWith { q -> ModelPrompt.answer(outputs[q.name]?.optString("output")) }
+        val answers = questions.associateWith { q -> outputs[q.name]?.optString("output").let { o -> if (q.name.startsWith("note")) ModelPrompt.hides(o)?.not() else ModelPrompt.answer(o) } }
         for ((group, qs) in questions.groupBy { it.group }) {
             val right = qs.count { answers[it] == it.keep }
             appendLine("- $group: right about **$right of ${qs.size}** (no clear answer: ${qs.count { answers[it] == null }})")

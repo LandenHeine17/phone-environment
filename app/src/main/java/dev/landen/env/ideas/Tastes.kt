@@ -60,11 +60,13 @@ data class Taste(
     /** What you typed. */
     val said: String,
     val at: Long,
+    /** A part of it only the on-phone AI can follow ("on weekends"). */
+    val missed: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().put("id", id).put("wish", wish.name).put("where", where.name)
         .put("place", place ?: JSONObject.NULL).put("placeName", placeName ?: JSONObject.NULL)
         .put("words", JSONArray(words)).put("sorts", JSONArray(sorts.map { it.name })).put("need", need?.name ?: JSONObject.NULL)
-        .put("said", said).put("at", at)
+        .put("said", said).put("at", at).put("missed", missed ?: JSONObject.NULL)
 
     companion object {
         const val MAX_SAID = 300
@@ -80,7 +82,7 @@ data class Taste(
                 wish = Wish.entries.firstOrNull { it.name == o.optString("wish") } ?: return null,
                 where = where, place = place, placeName = str("placeName"),
                 words = list("words").take(12), sorts = list("sorts").mapNotNull { Sort.parse(it) }.toSet(),
-                need = Need.entries.firstOrNull { it.name == str("need") }, said = str("said").orEmpty(), at = o.optLong("at"),
+                need = Need.entries.firstOrNull { it.name == str("need") }, said = str("said").orEmpty(), at = o.optLong("at"), missed = str("missed"),
             )
         }
     }
@@ -124,8 +126,8 @@ object Tastes {
         return Verdict(quiet, if (quiet) "You said no to ${kindName(f.sort, f.topic)} from ${f.placeName}" else null, kind)
     }
 
-    /** Your own words that fit where this message came from, for the AI. */
-    fun notes(tastes: List<Taste>, input: IdeaInput): List<String> = tastes.sortedByDescending { it.at }.filter { t ->
+    /** Your own words that fit where this message came from and that the rules can't (fully) follow, for the AI. */
+    fun notes(tastes: List<Taste>, input: IdeaInput): List<String> = tastes.sortedByDescending { it.at }.filter { it.wish == Wish.Note || it.missed != null }.filter { t ->
         when (t.where) {
             Where.Everywhere -> true
             Where.Chat -> t.place == input.placeKey

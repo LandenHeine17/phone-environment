@@ -50,18 +50,28 @@ class ModelRunner(
             return 0
         }
         val pending = db().ideas().pendingForModel(room)
-        val inputs = pending.mapNotNull { idea -> ideas.message(idea)?.let { idea to it } }
+        val found = pending.mapNotNull { idea -> ideas.message(idea)?.let { idea to it } }
         // The message is gone, so there's nothing to look at.
-        (pending - inputs.map { it.first }.toSet()).forEach { ideas.pass(it.id) }
+        (pending - found.map { it.first }.toSet()).forEach { ideas.pass(it.id) }
+        // One question a card, and one more when you wrote something the app itself can't follow. What doesn't fit waits for the next round.
+        var left = room
+        val inputs = found.takeWhile { (_, input) -> left -= if (notes(input).isEmpty()) 1 else 2; left >= 0 }
         if (inputs.isEmpty()) return 0
         val rules = settings().rules
-        // One question each, and a second one for plans the rules couldn't name or place.
+        // And one for plans the rules couldn't name or place.
         val gaps = inputs.map { (idea, input) -> idea.kind == IdeasRepository.KIND_EVENT && (idea.location == null || idea.title.startsWith("Plans") || idea.title == "Meet up") && !input.isSelf }
         val prompts = ArrayList<String>()
         val systems = ArrayList<String>()
         inputs.forEach { (idea, input) ->
-            prompts += ModelPrompt.check(input, idea.title, idea.kind == IdeasRepository.KIND_TASK, ReviewText.whenText(idea.startAt, idea.hasTime, input.postTime), notes(input))
+            prompts += ModelPrompt.check(input, idea.title, idea.kind == IdeasRepository.KIND_TASK, ReviewText.whenText(idea.startAt, idea.hasTime, input.postTime))
             systems += ModelPrompt.CHECK
+        }
+        val ruled = HashMap<Int, Int>()
+        inputs.forEachIndexed { i, (idea, input) ->
+            val n = notes(input).ifEmpty { return@forEachIndexed }
+            ruled[i] = prompts.size
+            prompts += ModelPrompt.rules(input, ReviewText.whenText(idea.startAt, idea.hasTime, input.postTime), n)
+            systems += ModelPrompt.RULES
         }
         val second = HashMap<Int, Int>()
         inputs.forEachIndexed { i, (_, input) ->
@@ -79,7 +89,8 @@ class ModelRunner(
             val ext = second[i]?.let { ModelPrompt.parse(batch.outputs.getOrNull(it), input, fallback) }
             val answer = ModelPrompt.answer(batch.outputs.getOrNull(i))
             if (answer != null) readable++
-            ideas.refine(idea.id, input, ext, keep = answer != false || !ModelPrompt.mayDrop(idea.sort, input, notes(input).isNotEmpty()))
+            val hidden = ruled[i]?.let { ModelPrompt.hides(batch.outputs.getOrNull(it)) } == true
+            ideas.refine(idea.id, input, ext, keep = answer != false && !hidden, why = if (hidden) "The AI thinks you don't want this, from what you wrote" else null)
         }
         // Say so in Settings when the model ran but none of its answers were in the app's format
         // (a model file this LiteRT-LM can't fully read answers with chit-chat): the rules' guesses stand.

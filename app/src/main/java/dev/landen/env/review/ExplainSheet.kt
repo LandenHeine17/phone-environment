@@ -141,7 +141,7 @@ internal fun ExplainMenu(
                     }
                 }
             }
-            Button(onClick = { save?.let(onSave) }, enabled = save != null, modifier = Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 48.dp)) { Text("Save") }
+            Button(onClick = { save?.let { onSave(it.copy(missed = heard.missed.takeIf { taste != null })) } }, enabled = save != null, modifier = Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 48.dp)) { Text("Save") }
         }
         Spacer(Modifier.height(14.dp))
         HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))

@@ -154,14 +154,14 @@ class IdeasRepository(
      * The model looked at a waiting card. [keep] = false puts it under Skipped instead; otherwise it shows
      * in Review, with whatever [ext] could add (a name, a place). Null [ext] = the rules' reading stays.
      */
-    suspend fun refine(id: Long, input: IdeaInput, ext: Extraction?, now: Long = System.currentTimeMillis(), keep: Boolean = true) {
+    suspend fun refine(id: Long, input: IdeaInput, ext: Extraction?, now: Long = System.currentTimeMillis(), keep: Boolean = true, why: String? = null) {
         var shown: CalendarIdeaEntity? = null
         mutex.withLock {
             val dao = db().ideas()
             val old = dao.get(id) ?: return@withLock
             if (old.status != IdeaStatus.REVIEW && old.status != IdeaStatus.CHECKING) return@withLock
             if (!keep) {
-                dao.update(old.copy(status = IdeaStatus.SKIPPED, reason = "The AI didn't think it's for you", byModel = true, decidedAt = now))
+                dao.update(old.copy(status = IdeaStatus.SKIPPED, reason = why ?: "The AI didn't think it's for you", byModel = true, decidedAt = now))
                 return@withLock
             }
             val seen = old.copy(status = IdeaStatus.REVIEW, byModel = true)

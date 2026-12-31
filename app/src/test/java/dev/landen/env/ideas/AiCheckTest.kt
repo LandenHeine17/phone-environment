@@ -21,6 +21,10 @@ import java.time.ZoneId
  *    the phone would: the answer is checked by [ModelPrompt.parse], then runs through the same
  *    calendar rules, dedupe and decision as on the phone. Times are graded against the samples'
  *    own "at" (the right answer), not against the rules.
+ *
+ * It also asks the second question the phone asks, "is this worth asking?", about every card the
+ * made-up chats give now (should be kept), what the old reading made of the chats with nothing in
+ * them (should go), and a few with your own words from holding a card.
  */
 class AiCheckTest {
     private val zone = ZoneId.of(CalendarRules.ZONE)
@@ -71,6 +75,7 @@ class AiCheckTest {
         for (r in rows) {
             arr.put(JSONObject().put("name", r.sample.name).put("system", ModelPrompt.SYSTEM).put("prompt", ModelPrompt.full(r.sample.input)))
         }
+        for (q in questions) arr.put(JSONObject().put("name", q.name).put("system", ModelPrompt.CHECK).put("prompt", q.prompt))
         File(out!!).apply { parentFile?.mkdirs() }.writeText(arr.toString(2))
         println("Wrote ${arr.length()} prompts to $out")
     }
@@ -125,9 +130,73 @@ class AiCheckTest {
             appendLine("| Sample | Expected | Got | Model JSON used | | Raw answer |")
             appendLine("|---|---|---|---|---|---|")
             lines.forEach { appendLine(it) }
+            appendLine()
+            appendLine(questionReport(outputs))
         }
         println(report)
         System.getenv("AI_REPORT")?.takeIf { it.isNotBlank() }?.let { File(it).apply { parentFile?.mkdirs() }.writeText(report) }
+    }
+
+    // --- "Worth asking?" ---
+
+    /** [keep] = what the answer should be. */
+    private data class Question(val name: String, val group: String, val prompt: String, val keep: Boolean, val sort: String?)
+
+    private val questions: List<Question> by lazy {
+        val out = ArrayList<Question>()
+        ReviewChats.all.forEachIndexed { n, chat ->
+            if (chat.wants.isNotEmpty()) {
+                val seen = HashSet<String>()
+                chat.lines.indices.filter { chat.lines[it].who != "Me" }.forEach { i ->
+                    val input = chat.input(i)
+                    val ext = RuleExtractor.extract(input, rules, zone)
+                    if (ext.kind == IdeaKind.None || !seen.add(ext.topic)) return@forEach
+                    val r = Resolve.resolve(ext, input.postTime, ext.kind, zone)
+                    val w = r?.let { ReviewText.whenText(it.start, it.hasTime, input.postTime, zone) }
+                    out += Question("keep-$n-$i", "real", ModelPrompt.check(input, ext.what, ext.kind == IdeaKind.Task, w, emptyList()), true, ext.sort.name)
+                }
+            } else chat.baits.forEach { b ->
+                out += Question("drop-$n-${b.line}", "junk", ModelPrompt.check(chat.input(b.line), b.title, b.isTask, null, emptyList()), false, null)
+            }
+        }
+        notes.forEachIndexed { n, c -> out += Question("note-$n", if (c.keep) "note says fine" else "note says no", ModelPrompt.check(c.input, c.title, c.isTask, null, listOf(c.note)), c.keep, null) }
+        out
+    }
+
+    private class NoteCase(val note: String, chat: String, who: String, text: String, val title: String, val isTask: Boolean, val keep: Boolean) {
+        val input = IdeaInput("com.groupme.android", "GroupMe", Section.Clubs, who, chat, text, 0L, true, true)
+    }
+
+    /** Your own words that the rules can't follow, with a message they're about and one they aren't. */
+    private val notes = listOf(
+        NoteCase("I never go to anything that starts before 9am", "Lunabotics", "Theo", "Build day Saturday at 7am in the shop", "Build day", false, false),
+        NoteCase("I never go to anything that starts before 9am", "Lunabotics", "Theo", "Build day Saturday at 1pm in the shop", "Build day", false, true),
+        NoteCase("nothing on weekends", "Climbing Club", "Paige", "Trip to the gym Saturday at 10am, who's in?", "Trip to the gym", false, false),
+        NoteCase("nothing on weekends", "Climbing Club", "Paige", "Climbing tonight at 7, who's in?", "Climbing", false, true),
+        NoteCase("I don't care about stuff that costs money", "Dorm Floor", "Bo", "Ski trip Jan 9, it's $120 each, who's coming?", "Ski trip", false, false),
+        NoteCase("I don't care about stuff that costs money", "Dorm Floor", "Bo", "Free pizza in the lounge at 6, come by", "Pizza", false, true),
+        NoteCase("Theo handles all the ordering, not me", "Lunabotics", "Imani", "Can someone order more bearings by Friday?", "Order more bearings", true, false),
+        NoteCase("Theo handles all the ordering, not me", "Lunabotics", "Imani", "Can someone sweep the shop by Friday?", "Sweep the shop", true, true),
+        NoteCase("I quit the band", "Friends", "Ana", "Band practice tomorrow at 5", "Band practice", false, false),
+        NoteCase("I quit the band", "Friends", "Ana", "Dinner tomorrow at 5?", "Dinner", false, true),
+    )
+
+    private fun questionReport(outputs: Map<String, JSONObject>): String = buildString {
+        appendLine("### Is this worth asking?")
+        appendLine()
+        val answers = questions.associateWith { q -> ModelPrompt.answer(outputs[q.name]?.optString("output")) }
+        for ((group, qs) in questions.groupBy { it.group }) {
+            val right = qs.count { answers[it] == it.keep }
+            appendLine("- $group: right about **$right of ${qs.size}** (no clear answer: ${qs.count { answers[it] == null }})")
+        }
+        questions.filter { it.sort != null }.groupBy { it.sort }.forEach { (sort, qs) -> appendLine("  - real, $sort: kept ${qs.count { answers[it] != false }} of ${qs.size}") }
+        val ms = questions.mapNotNull { outputs[it.name]?.optLong("ms") }
+        if (ms.isNotEmpty()) appendLine("- Average time per question on this runner's CPU: ${ms.sum() / ms.size} ms")
+        appendLine()
+        appendLine("Wrong ones:")
+        questions.filter { answers[it] != it.keep }.forEach { q ->
+            appendLine("- ${q.group}: " + q.prompt.substringAfterLast("\nChat: ").replace("\n", " / ").replace("|", "/").take(260))
+        }
     }
 
     private fun status(r: Row, ext: Extraction): String {

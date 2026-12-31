@@ -28,9 +28,9 @@ object RuleExtractor {
         "team meeting", "general meeting", "club meeting", "board meeting", "all-hands meeting", "meeting", "workday", "work day", "work night", "build night",
         "practice", "rehearsal", "recital", "build day", "work party", "game night", "movie night", "trivia night", "game", "match", "dinner", "supper", "lunch", "breakfast", "brunch",
         "coffee", "drinks", "party", "exam", "final exam", "final", "midterm", "quiz", "lab", "lecture", "recitation", "office hours", "review session",
-        "study session", "study group", "study night", "service", "church", "hangout", "movie", "concert", "show", "interview", "appointment", "shift", "TA hours",
+        "study session", "study group", "study night", "service", "church", "hangout", "movie", "concert", "show", "interview", "appointment", "dentist appointment", "dentist", "doctor", "haircut", "checkup", "check-up", "eye exam", "flight", "track meet", "swim meet", "alumni meet", "shift", "TA hours",
         "competition", "tournament", "scrimmage", "tryouts", "kickoff", "retreat", "social", "small group", "bible study", "worship", "gathering",
-        "town hall", "banquet", "workshop", "info session", "orientation", "ceremony", "graduation", "wedding", "potluck", "bbq", "cookout", "bonfire",
+        "town hall", "banquet", "workshop", "info session", "design review", "peer review", "code review", "critique", "demo day", "demo", "orientation", "ceremony", "graduation", "wedding", "potluck", "bbq", "cookout", "bonfire",
         "fundraiser", "standup", "stand-up", "sync", "launch", "test flight", "hike", "road trip", "field trip", "reservation", "webinar", "trip", "visit", "clinic", "outing", "tour", "gift exchange", "exchange", "presentation", "ceremony", "event", "class", "call",
     )
     private val nounRegex = words(eventNouns)
@@ -47,28 +47,34 @@ object RuleExtractor {
         "bring|send|email|e-mail|text|call|message|submit|turn in|hand in|fill out|fill in|complete|finish|sign up|signup|sign|register|rsvp|apply|enroll|" +
             "pay|venmo|zelle|order|buy|get|grab|pick up|pick me up|pick|drop off|drop|print|upload|share|post|review|proofread|look over|look at|look into|check|fix|update|" +
             "turn (?:it|them|this|that|those|your [a-z]+) in|pick (?:it|them|this|that|those) up|drop (?:it|them|this|that|those) off|fill (?:it|this) out|unplug|run|lead|teach|host|present|sub|handle|do|write|make|bake|cook|book|reserve|schedule|set up|clean|wash|take out|take|feed|water|walk|move|help|cover|remind|ask|tell|let|return|give|lend|" +
-            "charge|install|download|test|build|order|find|put|reply|respond|confirm|vote|read|prepare|prep|mail|renew|cancel|come get|come pick|come help|drive|watch the|watch my|save|add|edit"
+            "lock up|lock|empty|clear|thank|3d print|rebase|merge|approve|restart|plug in|charge|install|download|test|build|order|find|put|reply|respond|confirm|vote|read|prepare|prep|mail|renew|cancel|come get|come pick|come help|drive|watch the|watch my|save|add|edit"
     /** The ones that make a request all by themselves at the start of a sentence ("Bring your laptops"). */
     private const val DO_FIRST =
-        "bring|send|email|text|submit|turn in|hand in|turn (?:it|them|this|that|those|your [a-z]+) in|pick (?:it|them|this|that|those) up|drop (?:it|them|this|that|those) off|fill (?:it|this) out|fill out|complete|finish|sign up|signup|register|rsvp|apply|enroll|pay|venmo|zelle|order|buy|grab|" +
+        "vacuum|empty|clean|wash|take out|lock up|bring|send|email|text|submit|turn in|hand in|turn (?:it|them|this|that|those|your [a-z]+) in|pick (?:it|them|this|that|those) up|drop (?:it|them|this|that|those) off|fill (?:it|this) out|fill out|complete|finish|sign up|signup|register|rsvp|apply|enroll|pay|venmo|zelle|order|buy|grab|" +
             "pick up|drop off|print|upload|return|renew|remind|reply by|respond by|vote|proofread"
 
     private const val POLITE = "(?:please |pls |plz |just |also |maybe |possibly |quickly )*"
     private val canYou = Regex("(?i)\\b(?:can|could|would|will|might|think) (?:(you guys|you all|you|u|ya|yall|y'all|everyone|everybody|each of you|all of you)|(someone|anyone|somebody|anybody|one of you|any of you))(?: be able to)? $POLITE($DO)\\b(?! (?:it on|believe|not|crazy))")
+    private val anyChance = Regex("(?i)\\b(?:any chance|any way|possible|think|wondering if|hoping|be great if|appreciate it if) (?:that )?(?:you|u) (?:can|could|would|might) $POLITE($DO)\\b")
+    private val dontForget = Regex("(?i)\\b(?:don'?t forget|do not forget|remember|you'?ll need) ((?:the|your|a|an) [^,.!?]{3,50})")
+    private val fromYou = Regex("(?i)\\bneeds? (?:a |an |your |some )?(?:quick |final )?(review|approval|look|signature|answer|reply|input|feedback|ok|sign-?off)(?: from (?:@?landen|you|u))\\b")
+    private val youCan = Regex("(?i)\\b(?:you|u) can (?:still |just )?($DO)\\b")
+    private val whoCan = Regex("(?i)\\b(?:who can|who could|who'?s able to|who is able to|who wants to|(?:^|[,.;!] |\\band )(?:someone|somebody|one of you)(?: please| pls)?) $POLITE($DO)\\b")
     private val wouldYouMind = Regex("(?i)\\b(?:would|do) (?:you|u) mind ([a-z]+ing)\\b")
     private val please = Regex("(?i)\\b(?:please|pls|plz) (?:just |also |remember to |make sure to |make sure you |don't forget to )*($DO)\\b")
     private val youNeed = Regex("(?i)\\b(?:(?:you|u|everyone|everybody|yall|y'all|you guys|you all) (?:guys |all )?(?:need to|needs to|have to|has to|must|gotta|should|are supposed to|'?re supposed to)|need (?:you|u|everyone|yall|y'all) to|want (?:you|u) to) $POLITE($DO)\\b")
     private val remember = Regex("(?i)\\b(?:don'?t forget to|do not forget to|remember to|make sure to|make sure (?:you|u|everyone|yall|y'all)|be sure to|reminder to) $POLITE($DO)\\b")
     private val first = Regex("(?i)^(?:hey|hi|also|and|so|ok|okay|yo|then|reminder|everyone|everybody|all|guys|yall|y'all|team|landen|\\W)*[,:!\\s]*($DO_FIRST)\\b(?! (?:it on|it back to|for (?:more|details)))")
-    private val soDo = Regex("(?i)\\b(?:so|and|then|also),? (?:please |just )*($DO) your\\b")
+    private val soDo = Regex("(?i)\\b(?:(?:so|and|then|also),? (?:please |just )*($DO) your|so (?:please |just )*($DO) the(?! (?:bus|train|elevator|stairs|day|time|night)))\\b")
+    private val getItDone = Regex("(?i)\\bget (?:it|this|that|them|these) (?:done|fixed|checked|in|sorted|taken care of)\\b")
     /** "can I borrow your notes" */
     private val canI = Regex("(?i)\\b(?:can|could|may|mind if) i (?:please |maybe |just )*(borrow|have|get|use|see|copy|steal) ((?:your|the|a|an|some|that|those) [^,.!?]{2,50})")
     private val needYour = Regex("(?i)\\b(?:i |we |still |i still |we still )?need your ([a-z][a-z' -]{2,40}?)(?= (?:by|before|asap|today|tonight|tomorrow|end of|on|for)\\b|[.!?,]|$)")
     private val needBy = Regex("(?i)\\b(?:i|we) (?:still |also )?need (?:the |all |a |an |everyone'?s |all of your )([a-z][a-z' -]{2,40}?)(?= (?:by|before|asap|no later)\\b)")
-    private val owe = Regex("(?i)\\b(?:you|u) (?:still )?owe (?:me|us)\\b ?([^,.!?]*)")
+    private val owe = Regex("(?i)\\b(?:you|u|everyone|everybody|yall|y'all) (?:still |all )?owes? (?:me|us)\\b ?([^,.!?]*)")
     private val closing = Regex("(?i)\\b(application|registration|sign-?ups?|form|survey|poll|rsvps?|enrollment|voting|submissions?|evaluations?|nominations?)s?\\b.*\\b(closes?|ends?|(is|are) open (until|till|through))\\b(.*)")
     private val needHelp = Regex("(?i)\\b(?:need|could use|want) (?:some |your |a )?(?:help|hand)\\b(?: with)? ?([a-z][a-z' -]{2,40})?")
-    private val due = Regex("(?i)\\b(?:is|are|'s|'re|being|be)? ?due\\b(?! (?:for|to)\\b)|\\bdeadline\\b|\\b(?:needs?|has|have) to be (?:done|in|finished|submitted|turned in)\\b")
+    private val due = Regex("(?i)\\b(?:is|are|'s|'re|being|be)? ?due\\b(?! (?:for|to)\\b)|\\bdeadline\\b|\\b(?:(?:needs?|has|have) to|must) be (?:done|in|finished|submitted|turned in|signed|paid|completed|returned|renewed)\\b")
     private val noTask = Regex(
         "(?i)\\b(call (us|me crazy)|send it$|save (me |us )?(a |some )?(seat|spot|food)|let me know (when|if|what|how)|tell me about|get (home|better|some rest|some sleep|well|over it)|" +
             "make it\\b|(confirm|verify|update|reset) your (email|e-mail|account|address|password|identity|info|information|payment)|log ?in|sign in|rate (your|us|this)|review your (order|purchase|stay|trip|visit)|give me a (sec|second|minute|min)|take (care|your time|it easy)|(have|get) (a|some) (sec|second|minute|min|word|ride|bite|refill|hug|amen|picture)|help yourself|look at (this|that|him|her|them|you)|check (this|it) out|get this|make sure (someone|somebody))",
@@ -76,20 +82,20 @@ object RuleExtractor {
 
     private val invited = Regex(
         "(?i)(are (you|u|yall|y'all) (guys )?(still )?(coming|going|in\\b|down|joining|gonna be there|able to make)|(you|u) (guys )?(coming|down)\\b|can (you|u) (guys )?(come|make it|join|play)|" +
-            "\\b(you|u) (guys |all )?in\\?|can (you|u|we) (guys )?(all )?meet\\b|who'?s (in|coming|going|down|playing|free)|who is (in|coming|going|down)|\\b(you|u) (tryna|trying to|tryin to)\\b|who (wants|all wants)|(anyone|anybody|yall|y'all|you guys) (want|wanna|down|coming|free|up for)|" +
-            "wanna\\b|(do )?(you|u) (guys )?(want|wanna|wannna)\\b|(^|[,.!?] |hey |hi |yo )want to\\b|join (us|me)\\b(?! in\\b)|come (with|over|hang|to|out|by|watch|join)|invited?\\b|you'?re invited|rsvp|let me know if you (can|want|'re|are)|" +
-            "let us know if you can|hope to see you|need (at least )?(\\d+|a few|some|one|two|three|more) (more )?(people|players|subs?)|looking for (volunteers|people|players|subs?|helpers)|let'?s\\b(?! (you|me|us|him|her|them|see|go+\\W*$|get it|f\\w+ go))|up for|(should we|shall we|how about|what about))",
+            "\\b(you|u) (guys |all )?in( or| ?$|\\?)|(would|are|will) (you|u) (be )?(free|available|around|up for|down) (to|for)\\b|what (time|day) works|when works|can (you|u|we) (guys )?(all )?meet\\b|who'?s (in|coming|going|down|playing|free)|who is (in|coming|going|down)|\\b(you|u) (tryna|trying to|tryin to)\\b|who (wants|all wants)|(anyone|anybody|yall|y'all|you guys) (want|wanna|down|coming|free|up for)|" +
+            "wanna\\b|(do )?(you|u) (guys )?(want|wanna|wannna)\\b|(^|[,.!?] |hey |hi |yo )want to\\b|join (us|me)\\b(?! in\\b)|come (with|over|hang|to|out|by|watch|join)|meet (me|us)\\b|welcome to (come|join)|(does|would|will) [^.!?]{3,40} work\\b[^.!]*\\?|if (you|u) (want|wanna|want to) (come|join|go|my extra|the extra|an extra|a ticket)|extra ticket|invited?\\b|you'?re invited|rsvp|let me know if you (can|want|'re|are)|" +
+            "let us know if you can|hope to see you|(having|hosting) (everyone|everybody|people|friends|the family|family|some people|you|yall|y'all|the team|a few people) (over|for)\\b|love to have (you|u)|love for (you|u) to|(you|u) should (come|join|stop by)|hope (you|u) can (come|make)|come (see|visit)\\b|need (at least )?(\\d+|a few|some|one|two|three|more) (more )?(people|players|subs?)|looking for (volunteers|people|players|subs?|helpers)|let'?s\\b(?! (you|me|us|him|her|them|see|go+\\W*$|get it|f\\w+ go))|up for|(should we|shall we|how about|what about))",
     )
     /** What comes after "wanna", "let's go", "coming to": the plan's own words when no event word is there. */
     private val activity = Regex(
         "(?i)(?:wanna|want to|tryna|trying to|tryin to|let'?s|down to|up for|coming to|going to|come to|invited to|how about|join (?:us|me) (?:for|at)|should we)\\s+(?:please\\s+)?" +
             "(?:go to|go get|go|come to|come|get|grab|do|have|watch|see|play|hit|try|meet for|meet|hang out|hang)?\\s*(?:out |over )?(?:(?:to|for|the|a|an|my|our|some|your) )*([a-z][a-z'&-]*(?: [a-z][a-z'&-]*){0,3})",
     )
-    private val meetAt = Regex("(?i)\\b(meet(?:ing)?(?: up)?|be|show up|arrive|leave|leaving|heading out) (?:at|by|in|around|@|outside)\\b")
+    private val meetAt = Regex("(?i)\\b(meet(?:ing)?(?: (?:me|us))?(?: up)?|be|show up|arrive|leave|leaving|heading out) (?:at|by|in|around|@|outside)\\b")
 
     private val going = Regex(
-        "(?i)(see you (there|then|at)|you'?re (on|signed up|registered|confirmed|scheduled)|your (\\w+ )?(shift|appointment|interview|reservation|exam|flight|booking) (is|has been|on|at|time)|" +
-            "confirmed|is scheduled for|you have been scheduled)",
+        "(?i)(see you (there|then|at)|you'?re (all set|booked|on|signed up|registered|confirmed|scheduled)|your (\\w+ )?(shift|appointment|interview|reservation|exam|flight|booking) (is|has been|on|at|time)|" +
+            "confirmed|is scheduled for|you have been scheduled|(moved|scheduled|rescheduled|booked|signed|put|got) (you|u) (to|for|in|up|down|at)\\b|your flight( [a-z]{0,2} ?\\d{1,4})? (departs|leaves|is|on|to)\\b)",
     )
     private val reminder = Regex("(?i)\\b(don'?t forget|do not forget|remember|reminder)\\b")
 
@@ -101,7 +107,7 @@ object RuleExtractor {
     )
     private val praise = Regex(
         "(?i)(^\\W*(great|good|nice|fun|awesome|amazing|solid|crazy|insane|wild|happy|merry|congrats|omg|wow|love|loved|proud|shout ?out|gg)\\b(?! (time|day) to\\b)(?!,)|" +
-            "\\b(so (fun|good|hard|dumb|boring|long|bad|nervous|excited|tired|mad|sick)|looks (so |really |kinda )?(dumb|fun|bad|good|boring|cool)|imagine|i hate|i love|pray for|wish me luck|kill(ed|ing)? me|can'?t wait to be done))",
+            "\\b(so (fun|good|hard|dumb|boring|long|bad|nervous|excited|tired|mad|sick)|looks (so |really |kinda )?(dumb|fun|bad|good|boring|cool)|imagine|good luck|hope (your|the|that|it|things|everything)\\b|i hate|i love|pray for|wish me luck|kill(ed|ing)? me|can'?t wait to be done))",
     )
     /** It's their thing, not yours: "I have a final tomorrow", "your mom has a meeting", "my recital is Sunday". */
     private val theirs = Regex(
@@ -109,9 +115,9 @@ object RuleExtractor {
             "\\b(i'?m|i am|i'?ll|i will|i should|i might|i can|i could|i was|i just|im gonna|i'?m gonna|he'?s|she'?s|they'?re)\\b|" +
             "(^|[,;] |\\b(and|but|so|because|since) )my (\\w+ ){0,2}(is|are|starts|got|'s)\\b",
     )
-    private val off = Regex("(?i)\\b(cancell?ed|cancell?ing|called off|scrubbed|postponed|rained out|not happening|no longer|no (meeting|practice|class|game|workday|rehearsal|service|lecture|lab)|(is|are) off\\b)")
+    private val off = Regex("(?i)\\b(cancell?ed|cancell?ing|called off|scrubbed|postponed|rained out|(isn'?t|not|wasn'?t) (even )?due|no rush|not happening|no longer|no (meeting|practice|class|game|workday|rehearsal|service|lecture|lab)|(is|are) off\\b)")
     private val digest = Regex("(?i)(this week at|happening this week|upcoming events|event calendar|newsletter|new this month|this month at|weekly (digest|update|roundup)|follow us|view in browser|in this issue|series starts)")
-    private val condition = Regex("(?i)\\b(whoever|if (you|anyone|anybody|u|interested|not)\\b|anyone who|for those who|in case)")
+    private val condition = Regex("(?i)\\b(whoever|if (you(?!'?re (going|coming))|anyone|anybody|u|interested|not)\\b|anyone who|for those who|in case)")
 
     private val repeatRegex = Regex(
         "(?i)\\b(every (other )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|day|morning|night|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)s?|weekly|each week|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays)\\b",
@@ -184,7 +190,7 @@ object RuleExtractor {
     private val symbols = Regex("[\\p{So}\\p{Sk}\\p{Cs}\\x{FE0F}\\x{200D}\\x{1F000}-\\x{1FAFF}]+")
     private val slang = listOf(
         Regex("(?i)\\br (?=u\\b|you\\b|yall\\b)") to "are ", Regex("(?i)(?<![\\p{L}.])u(?![\\p{L}.])") to "you", Regex("(?i)\\bur\\b") to "your",
-        Regex("(?i)\\btysm\\b") to "thank you", Regex("(?i)\\bw/ ?") to "with ", Regex("(?i)\\bb4\\b") to "before", Regex("(?i)(?<=\\d) ?-?ish\\b") to "",
+        Regex("(?i)\\btn\\b") to "tonight", Regex("(?i)^(\\W*(?:(?:perfect|ok|okay|cool|sure|great|nice|yeah|yes|lets do|let's do|how about|say)[, ]+)?)(\\d{1,2}(?::\\d\\d)?)(?= (?:at |works|is good|sounds good|then)\\b| ?\\?*$)") to "\$1at \$2", Regex("(?i)\\btysm\\b") to "thank you", Regex("(?i)\\bw/ ?") to "with ", Regex("(?i)\\bb4\\b") to "before", Regex("(?i)(?<!at |around |like |by |:)\\b(\\d{1,2}(:\\d\\d)?) ?-?ish\\b") to "around \$1", Regex("(?i)(?<=\\d) ?-?ish\\b") to "",
     )
 
     private fun nothing(text: String) = Extraction(
@@ -200,14 +206,26 @@ object RuleExtractor {
         return safe.split(Regex("(?<=[.!?])\\s+|\\n+")).map { it.replace('\u0001', '.').trim() }.filter { it.isNotEmpty() }
     }
 
-    private fun parse(s: Said, zone: ZoneId) = DateParser.parse(s.text, ZonedDateTime.ofInstant(Instant.ofEpochMilli(s.at), zone))
+    private fun parse(s: Said, zone: ZoneId): DateParser.Parsed? {
+        val sent = ZonedDateTime.ofInstant(Instant.ofEpochMilli(s.at), zone)
+        // "Move our 2pm meeting tomorrow to 3pm": the second time is the one that counts.
+        val text = moves.find(s.text)?.let { m -> s.text.removeRange(m.groups[1]!!.range) } ?: s.text
+        val d = DateParser.parse(text, sent) ?: return null
+        // "Pushed to 4:30 today", said at noon, isn't this morning.
+        if (d.hasTime && d.at.isBefore(sent)) twelveHour.find(d.phrase)?.let { m ->
+            if (d.at.plusHours(12).isAfter(sent)) return d.copy(at = d.at.plusHours(12), phrase = d.phrase.replace(m.value, m.value + "pm"))
+        }
+        return d
+    }
+    private val moves = Regex("(?i)\\b(?:move|moving|moved|push|pushed|change|changed|bump|bumped|reschedule|rescheduled)\\b.*?(\\d{1,2}(?::\\d\\d)? ?(?:[ap]m)?)\\b.*?\\bto \\d{1,2}(?::\\d\\d)? ?(?:[ap]m)?\\b")
+    private val twelveHour = Regex("(?i)(?<![\\d:])([1-9]|1[01]):[0-5]\\d(?!\\d| ?[ap]\\.?m)")
 
     /** "@Marcus can you", "Priya will you": somebody else is being asked. */
     private fun toSomeoneElse(s: String): Boolean {
         val name = Regex("^\\W*@([\\p{L}]+)").find(s)?.groupValues?.get(1)
             ?: Regex("^(?:[Hh]ey |[Hh]i |[Yy]o )?([A-Z][a-z]+),? (?:can|could|will|would|please|pls) ").find(s)?.groupValues?.get(1)
             ?: return false
-        return name.lowercase() !in you && name.lowercase() !in setOf("hey", "hi", "yo", "also", "ok", "okay", "so", "and", "please", "channel", "here")
+        return name.lowercase() !in you && name.lowercase() !in setOf("hey", "hi", "yo", "also", "ok", "okay", "so", "and", "please", "channel", "here", "who", "what", "anyone", "someone", "somebody")
     }
 
     private fun noun(s: String): String? =
@@ -224,7 +242,8 @@ object RuleExtractor {
     private fun read(s: Said, input: IdeaInput, rules: CalendarRules, zone: ZoneId): Found? =
         read(s, input, rules, zone, bringToo = false) ?: if (bringWord.containsMatchIn(s.text)) read(s, input, rules, zone, bringToo = true) else null
 
-    private val bringWord = Regex("(?i)\\bbring\\b")
+    private val bringWord = Regex("(?i)\\b(bring|forget|remember|need)\\b")
+    private val extras = setOf("bring", "remember")
 
     /** [bringToo] = false: "bring snacks" at the end of a plan is part of it, so look for the plan first. */
     private fun read(s: Said, input: IdeaInput, rules: CalendarRules, zone: ZoneId, bringToo: Boolean): Found? {
@@ -237,12 +256,14 @@ object RuleExtractor {
         val email = !input.isConversation
 
         // Something is due, or somebody asks. "Trip Jan 16, sign up by Jan 5": each part of the sentence has its own day.
-        for (part in clauses(t)) duty(part, t, s, date, asks, formal, input, rules, zone)?.takeIf { bringToo || it.topic != "bring" || date == null || isBy(t, date) || !Regex("(?i)[,.;&]|\\band\\b").containsMatchIn(t.substringBefore("bring", "")) }?.let { return it }
+        for (part in clauses(t)) duty(part, t, s, date, asks, formal, input, rules, zone)?.takeIf { bringToo || it.topic !in extras || date == null || isBy(t, date) || !Regex("[,.;&]|(?i:\\band\\b)").containsMatchIn(t.take(bringWord.find(t)?.range?.first ?: 0)) }?.let { return it }
 
+        // "Can I pick it up Thursday at noon", "can I come by later": they need you there.
+        if (date != null && comeBy.containsMatchIn(t)) askedBy(input.sender)?.let { who -> return Found(IdeaKind.Event, Sort.Invite, "visit", "Visit from $who", s, date, invited = true, sure = 0.1) }
         rideFrom(t, input)?.let { who ->
             // "I'll pick you up at 1": the day is this one, or the one the chat was about.
             val day = date?.takeIf { hasDay(t) } ?: recent(input).lastOrNull { hasDay(it.text) && !past.containsMatchIn(it.text) }?.let { d -> parse(d, zone)?.let { p -> bareHour.find(t)?.let { h -> DateParser.parse("${clockWords.replace(p.phrase, " ").trim()} ${h.groupValues[1]}:${h.groupValues[2].ifEmpty { "00" }}${if (h.groupValues[1].toInt() in 7..11) "am" else "pm"}", ZonedDateTime.ofInstant(Instant.ofEpochMilli(d.at), zone)) } ?: p } } ?: date
-            if (day != null) return Found(IdeaKind.Event, Sort.Invite, "ride", "$who picks you up", s, day, invited = true, sure = 0.1)
+            if (day != null) return Found(IdeaKind.Event, Sort.Invite, "ride", "Ride from $who", s, day, invited = true, sure = 0.1)
         }
 
         // A plan.
@@ -257,17 +278,21 @@ object RuleExtractor {
             // "Wanna study for the calc final": studying, not the final.
             val goal = noun != null && doing != null && !doing.contains(noun, ignoreCase = true) &&
                 Regex("(?i)\\bfor (the |our |my |your )?([a-z0-9]+ )?" + Regex.escape(noun)).containsMatchIn(t)
-            val what = noun.takeIf { !goal } ?: doing ?: (if (meet || Regex("(?i)\\bmeet\\b").containsMatchIn(t)) "meet up" else null) ?: leading(t, date)
+            val over = if (hosting.containsMatchIn(t)) date?.phrase?.takeIf { p -> Regex("(?i)(eve|christmas|xmas|new year|halloween)").containsMatchIn(p) }?.replace(Regex("(?i) ?\\d.*$"), "") ?: "Get-together" else null
+            val what = noun.takeIf { !goal } ?: over ?: doing ?: (if (meet || Regex("(?i)\\bmeet\\b|what (time|day) works|when works").containsMatchIn(t)) "meet up" else null) ?: leading(t, date)
             if (what != null) return Found(IdeaKind.Event, Sort.Invite, topicOf(what), what, s, date, noun = noun, invited = true, sure = 0.1)
             return null
         }
         // "Exchange is Dec 24 at 3pm": what's in front of the day, in a chat that tells you things.
         if (noun == null && date != null && (date.hasTime || bareHour.containsMatchIn(t)) && input.isConversation && (yours || formal || input.isGroup)) {
-            val m = Regex("(?i)(?:^|[,:] )(?:the |our )?([a-z][a-z' ]{2,30}?) (?:is|are) (?:now |on |at |moved to |this |next )*" + Regex.escape(date.phrase.substringBefore(' '))).find(t)
+            val m = Regex("(?i)(?:^|[,:] )(?:the |our )?([a-z][a-z' -]{2,30}?) (?:is|are) (?:now |on |at |moved to |this |next )*" + Regex.escape(date.phrase.substringBefore(' '))).find(t)
             val name = m?.groupValues?.get(1)?.trim()
             if (name != null && name.lowercase().substringBefore(' ') !in setOf("it", "he", "she", "they", "we", "there", "this", "that", "who", "what")) {
                 return Found(IdeaKind.Event, Sort.Notice, name.lowercase(), name, s, date, sure = 0.05)
             }
+        }
+        if (noun == null && date != null && input.isConversation && t.length < 40 && t.trimEnd().endsWith("?")) spot(t)?.let { what ->
+            return Found(IdeaKind.Event, Sort.Invite, what.lowercase(), what, s, date, invited = true)
         }
         if (noun == null && !(meet && date?.hasTime == true) && rules.orgIn(t) == null) return null
         // Announced, not asked: it has to read like an announcement, and be the kind of place that announces things to you.
@@ -290,11 +315,22 @@ object RuleExtractor {
     private fun laterToday(s: Said, input: IdeaInput, zone: ZoneId): DateParser.Parsed? {
         if (!input.isConversation) return null
         val h = bareHour.find(s.text) ?: return null
+        if (Regex("(?i)\\b(closes?|closed|opens?|open|until|till|off work|starts serving)\\b").containsMatchIn(s.text)) return null
         val hour = h.groupValues[1].toInt()
         val sent = ZonedDateTime.ofInstant(Instant.ofEpochMilli(s.at), zone)
         if (hour !in 1..12 || (hour % 12) + 12 <= sent.hour) return null
         return DateParser.parse("today", sent)
     }
+
+    /** "rec center at 9?" · "tacos tonight?": what's in front, when nothing else is said. */
+    private fun spot(t: String): String? {
+        val w = t.split(Regex("(?i) (at|around|tonight|today|tomorrow|this|on|by|mon|tue|wed|thu|fri|sat|sun)[a-z]*\\b")).first().trim(' ', '?', ',')
+        val words = w.lowercase().split(' ')
+        val not = setOf("i", "you", "he", "she", "they", "we", "it", "is", "are", "am", "was", "were", "did", "do", "does", "what", "who", "when", "where", "why", "how", "which", "there", "that", "this", "ready", "still", "still", "not", "and", "so", "ok", "really", "for", "home", "back", "free", "u", "im", "i'm", "like")
+        return w.takeIf { words.size in 1..3 && it.length >= 3 && words.none { x -> x in not } && it.all { c -> c.isLetter() || c == ' ' || c == '\'' } }?.replaceFirstChar { it.uppercase() }
+    }
+    private val hosting = Regex("(?i)\\b(having|hosting) \\w+( \\w+)? over\\b")
+    private val comeBy = Regex("(?i)\\b(?:can|could|may|mind if) i (?:please |maybe |just )*(pick (?:it|them|this|that|those) up|pick up|come (?:by|over|get|grab|pick)|stop by|swing by|drop (?:it|them|this|that|those) off|drop by)\\b")
 
     private fun rideFrom(t: String, input: IdeaInput): String? =
         if (Regex("(?i)\\b(i'?ll|i will|i can|we'?ll|gonna) (come )?(pick (you|u) up|get (you|u) (at|from)|come get (you|u))\\b").containsMatchIn(t) && !Regex("(?i)\\bif\\b").containsMatchIn(t)) askedBy(input.sender) else null
@@ -330,7 +366,7 @@ object RuleExtractor {
         val email = !input.isConversation
 
         val isDue = due.containsMatchIn(part) && own != null && !Regex("(?i)\\b(was|were) due\\b").containsMatchIn(part) && !t.trimEnd().endsWith("?") &&
-            !Regex("(?i)\\b(i|we|he|she|they) (have|has|had|got)\\b|\\bmy \\w+|^(did|do|does|have|has) (you|u|he|she|they)\\b").containsMatchIn(part) &&
+            !Regex("(?i)\\b(i|we|he|she|they) (have|has|had|got)\\b|\\bmy \\w+|^(is|are|when|what|was)\\b|^(did|do|does|have|has) (you|u|he|she|they)\\b").containsMatchIn(part) &&
             // "Two exams and a paper due Friday" is a friend's bad week; "rent is due Friday" is for you.
             (formal || email || Regex("(?i)\\b(is|are|'s) due\\b|\\bdeadline\\b").containsMatchIn(part))
         if (isDue) return Found(IdeaKind.Task, Sort.Deadline, "due", dueTitle(part, own!!, input), s, own, sure = 0.3)
@@ -340,13 +376,15 @@ object RuleExtractor {
             return Found(IdeaKind.Task, Sort.Deadline, "due", "Due: " + name.replaceFirstChar { it.uppercase() }, s, end, sure = 0.25)
         }
 
-        val (sort, verb, what) = ask(part, input) ?: return null
+        // "You can turn it in by Sunday": leave with a last day is a deadline.
+        val (sort, verb, what) = ask(part, input)
+            ?: youCan.find(part)?.takeIf { date != null && isBy(part, date) }?.let { m -> Triple(Sort.Ask, m.groupValues[1].lowercase(), part.substring(m.groups[1]!!.range.first)) } ?: return null
         val conditional = condition.find(part)?.let { it.range.first < part.length / 3 } == true || condition.find(t)?.range?.first == 0
         if (conditional || noTask.matchesAt(what, 0)) return null
         // A question to the room is only yours to weigh when it has a day on it, or it's your club.
         if (sort == Sort.GroupAsk && date == null && !formal) return null
         // "Someone left clothes in the dryer, please move them": that someone isn't you.
-        if (input.isGroup && date == null && Regex("(?i)^[a-z ]+ (it|them|that|those)( back)?\\W*$").containsMatchIn(what)) return null
+        if (input.isGroup && date == null && !t.contains("landen", ignoreCase = true) && Regex("(?i)^[a-z ]+ (it|them|that|those)( back)?\\W*$").containsMatchIn(what)) return null
         // "Bring a snack" next to a time and a place is part of the plan.
         if (verb == "bring" && (date?.hasTime == true || date != null && bareHour.containsMatchIn(t)) && (noun(t) != null || rules.orgIn(t) != null || meetAt.containsMatchIn(t)) && !isBy(t, date!!)) return null
         // "RSVP for the banquet by Sunday" is a deadline; "RSVP, dinner Friday at 6" is a dinner.
@@ -357,6 +395,8 @@ object RuleExtractor {
             val subject = input.title?.replace(Regex("(?i)^((re|fwd?|aw): *)+"), "")?.trim().orEmpty()
             if (subject.isNotEmpty()) title = "$subject: ${title.replaceFirstChar { it.lowercase() }}"
         }
+        // "Truck needs an oil change, get it done": what's in front says what.
+        if (getItDone.containsMatchIn(title)) t.substringBefore(part, "").trim(' ', ',', '.').takeIf { it.length in 4..70 }?.let { title = it.replaceFirstChar { c -> c.uppercase() } }
         // "We're out of toilet paper, can you grab some": some what?
         Regex("(?i)^(grab|get|buy|pick up|bring|order) (some|more|one|it|them)( more)?\\b").find(title)?.let { m ->
             Regex("(?i)\\b(?:out of|low on|need|no more) (?:more |some |a |the )?([a-z][a-z ]{2,24}?)(?=,|\\.|!| can\\b| could\\b| and\\b| so\\b|$)").find(t)?.let { of -> title = m.groupValues[1] + " " + of.groupValues[1] + title.substring(m.range.last + 1) }
@@ -371,9 +411,9 @@ object RuleExtractor {
     /** "poker saturday night at my place, you in?": the words before the day. */
     private fun leading(t: String, date: DateParser.Parsed?): String? {
         date ?: return null
-        val i = t.indexOf(date.phrase.substringBefore(' '), ignoreCase = true)
+        val i = t.indexOf(date.phrase.substringBefore(' '), ignoreCase = true).takeIf { it >= 0 } ?: bareHour.find(t)?.range?.first ?: -1
         if (i <= 1) return null
-        val w = t.substring(0, i).split(Regex("(?i) (at|in|on|with|for|from) ")).first().split(' ').map { it.trim(',', ':', '-') }.filter { it.isNotEmpty() && it.lowercase() !in setOf("on", "this", "the", "a", "hey", "yo", "at", "next", "so", "ok") }
+        val w = t.substring(0, i).replace(Regex("(?i) (is|are|will be|'s)( now| on| going to be)? *$"), " ").split(Regex("(?i) (at|in|on|with|for|from) ")).first().split(' ').map { it.trim(',', ':', '-') }.filter { it.isNotEmpty() && it.lowercase() !in setOf("on", "this", "the", "a", "hey", "yo", "at", "next", "so", "ok") }
         val talk = setOf("i", "you", "he", "she", "they", "we", "it", "is", "are", "am", "free", "around", "what", "who", "when", "how", "want", "wanna", "coming", "going", "there", "in", "hi", "hello", "all", "everyone", "everybody", "guys", "dear", "please", "reminder", "yes", "no", "our", "your")
         return w.joinToString(" ").takeIf { w.size in 1..3 && it.length >= 3 && it.all { c -> c.isLetter() || c == ' ' || c == '\'' } && w.none { x -> x.lowercase() in talk } }
     }
@@ -385,17 +425,22 @@ object RuleExtractor {
             val sort = if (m.groupValues[2].isNotEmpty()) Sort.GroupAsk else Sort.Ask
             return Triple(sort, m.groupValues[3].lowercase(), rest(m.groups[3]!!.range.first))
         }
+        whoCan.find(t)?.let { m -> return Triple(Sort.GroupAsk, m.groupValues[1].lowercase(), rest(m.groups[1]!!.range.first)) }
+        anyChance.find(t)?.let { m -> return Triple(Sort.Ask, m.groupValues[1].lowercase(), rest(m.groups[1]!!.range.first)) }
+        fromYou.find(t)?.let { m -> return Triple(Sort.Ask, "review", m.groupValues[1].replaceFirstChar { it.uppercase() } + " for ${askedBy(input.sender) ?: "them"}") }
         wouldYouMind.find(t)?.let { m -> return Triple(Sort.Ask, m.groupValues[1].lowercase().removeSuffix("ing"), rest(m.groups[1]!!.range.first)) }
         for (r in listOf(remember, please, youNeed)) r.find(t)?.let { m -> return Triple(Sort.Ask, m.groupValues[1].lowercase(), rest(m.groups[1]!!.range.first)) }
         first.find(t)?.let { m ->
             if (!t.trimEnd().endsWith("?")) return Triple(Sort.Ask, m.groupValues[1].lowercase(), rest(m.groups[1]!!.range.first))
         }
-        soDo.find(t)?.let { m -> if (!Regex("(?i)\\b(you|u) (can|could) .*$").containsMatchIn(t.substring(0, m.range.first))) return Triple(Sort.Ask, m.groupValues[1].lowercase(), rest(m.groups[1]!!.range.first)) }
+        soDo.find(t)?.let { m -> if (!Regex("(?i)\\b(you|u) (can|could) .*$").containsMatchIn(t.substring(0, m.range.first))) return (m.groups[1] ?: m.groups[2])!!.let { g -> Triple(Sort.Ask, g.value.lowercase(), rest(g.range.first)) } }
+        getItDone.find(t)?.let { m -> if (!Regex("(?i)\\b(i|we|i'?ll|we'?ll|gotta|to|they|he|she) (just |should |need to |will )*$").containsMatchIn(t.substring(0, m.range.first))) return Triple(Sort.Ask, "get", rest(m.range.first)) }
         canI.find(t)?.let { m ->
             val lend = m.groupValues[1].lowercase() !in setOf("see", "copy", "have", "get")
             val who = askedBy(input.sender)
             return Triple(Sort.Ask, if (lend) "lend" else "send", (if (lend) "Lend " else "Send ") + (who ?: "them") + " " + m.groupValues[2] + rest(m.range.last + 1))
         }
+        if (!t.trimEnd().endsWith("?")) dontForget.find(t)?.takeIf { m -> noun(m.groupValues[1]) == null }?.let { m -> return Triple(Sort.Ask, "remember", "Don't forget " + m.groupValues[1]) }
         needYour.find(t)?.let { m -> return Triple(Sort.Ask, "send", "Send ${m.groupValues[1].trim()}" + rest(m.range.last + 1)) }
         needBy.find(t)?.let { m -> return Triple(Sort.Ask, "send", "Send ${m.groupValues[1].trim()}" + rest(m.range.last + 1)) }
         owe.find(t)?.let { m -> return Triple(Sort.Ask, "pay", "Pay me ${m.groupValues[1].trim()}") }
@@ -416,7 +461,8 @@ object RuleExtractor {
         }.map { f -> dayFromChat(f, input, zone) }
         // Something with a day that's still ahead; then an ask that's fine without one.
         val ready = dated.filter { it.date != null && !it.isOver(input.postTime) }
-        val event = ready.firstOrNull { it.kind == IdeaKind.Event }
+        // The subject says "Your flight on Dec 19", the mail says when: the one with the time.
+        val event = ready.firstOrNull { it.kind == IdeaKind.Event }?.let { e -> if (e.date!!.hasTime) e else ready.firstOrNull { it.kind == IdeaKind.Event && it.date!!.hasTime && it.date.at.toLocalDate() == e.date.at.toLocalDate() } ?: e }
         val task = ready.firstOrNull { it.kind == IdeaKind.Task }
         // "Lab moved to 3pm. Bring your notebook." is the plan; "Exam Friday. Register by Wednesday." is the deadline.
         return if (event != null && task != null) (if (event.date?.hasTime == true || task.date == null) event else task)
@@ -432,7 +478,7 @@ object RuleExtractor {
             val next = listOfNotNull(all.getOrNull(i + 1), all.getOrNull(i - 1)).firstOrNull { n -> !hasDay(n.text) && isWhen(n, zone) && parse(n, zone)?.hasTime == true } ?: return@map f
             f.copy(date = DateParser.parse("${f.date.phrase} ${parse(next, zone)!!.phrase}", ZonedDateTime.ofInstant(Instant.ofEpochMilli(f.said.at), zone)) ?: f.date)
         }
-        if (timed.isNotEmpty() || all.none { it.text.length < 30 && invited.containsMatchIn(it.text) }) return timed
+        if (timed.isNotEmpty() || all.none { it.text.length < 45 && invited.containsMatchIn(it.text) }) return timed
         val dated = all.firstOrNull { parse(it, zone) != null && !past.containsMatchIn(it.text) && !theirs.containsMatchIn(it.text) && !off.containsMatchIn(it.text) } ?: return timed
         val what = leading(dated.text, parse(dated, zone)) ?: return timed
         return listOf(Found(IdeaKind.Event, Sort.Invite, topicOf(what), what, dated, parse(dated, zone), invited = true, sure = 0.05))
@@ -467,7 +513,7 @@ object RuleExtractor {
         val both = DateParser.parse("${said.phrase} ${d.phrase}", ZonedDateTime.ofInstant(Instant.ofEpochMilli(day.at), zone)) ?: return f
         return f.copy(date = both, said = f.said.copy(at = day.at))
     }
-    private val available = Regex("(?i)\\b(are |r )?(you|u|y'all|yall) (guys )?(still )?(free|around|busy|doing anything|available|down)\\b|\\bu around\\b|what are you (doing|up to)")
+    private val available = Regex("(?i)\\b(are |r )?(you|u|y'all|yall) (guys )?(still )?(free|around|busy|doing anything|available|down)\\b|\\b(still )?(on|good|set) for\\b|\\bu around\\b|what are you (doing|up to)")
 
     private fun recent(input: IdeaInput): List<Said> =
         input.before.filter { input.postTime - it.at in 0..TALK && it.text.isNotBlank() }.takeLast(6)
@@ -489,9 +535,12 @@ object RuleExtractor {
         val date = DateParser.parse(phrase, ZonedDateTime.ofInstant(Instant.ofEpochMilli(from), zone)) ?: return null
         return open.copy(date = date, said = open.said.copy(at = from), changes = true)
     }
+    private val movedTo = Regex("(?i)\\b(moved|changed|switched|pushed|bumped|rescheduled) (it )?(back |up )?to\\b|\\binstead\\b")
     private val change = Regex("(?i)\\b(actually|make it|make that|let'?s do|moved? (it )?(back |up )?to|(changed|switched|pushed|bumped) (it )?(back |up )?to|now at|instead|\\*\\d)\\b|^\\*?\\d{1,2}(:\\d\\d)? ?([ap]m)?\\*$")
     private val clock = Regex("(?i)(?<![\\d/:$#-])(\\d{1,2}(?::[0-5]\\d)?) ?([ap]m)?\\b(?! ?(people|of|ppl|min|mins|minutes|hours|hrs|bucks|dollars|%|/|weeks?|days?|more|st|nd|rd|th))")
     private val clockWords = Regex("(?i)(,? ?\\b(at|by|around|from)|@)? ?\\b\\d{1,2}(:\\d\\d)? ?([ap]\\.?m\\.?)?\\b(?!/|(st|nd|rd|th))( ?(-|to) ?\\d{1,2}(:\\d\\d)? ?([ap]m)?)?$")
+
+    private val askWhen = Regex("(?i)\\b(when|what (time|day))( is|'s|s| are| does| do)?\\b")
 
     /** "tomorrow at 7" by itself: what was it about? */
     private fun followUp(now: List<Said>, input: IdeaInput, rules: CalendarRules, zone: ZoneId): Found? {
@@ -500,10 +549,14 @@ object RuleExtractor {
         val back = recent(input)
         // "concert in omaha, starts at 8pm" after "are you free saturday": the time is here, the day is there.
         val open = back.asReversed().firstNotNullOfOrNull { l ->
-            if (l.who == "\u0000you") null else split(l.text).firstNotNullOfOrNull { read(Said(it, l.at, l.who), input, rules, zone) }?.takeIf { it.date == null || !it.date.hasTime }
+            val asked = askWhen.find(l.text)?.let { m -> noun(l.text.substring(m.range.first)) }
+            if (asked != null) Found(IdeaKind.Event, Sort.Notice, topicOf(asked), asked, Said(l.text, l.at, input.sender), null, noun = asked)
+            else if (l.who == "\u0000you") null else split(l.text).firstNotNullOfOrNull { read(Said(it, l.at, l.who), input, rules, zone) }?.takeIf { it.date == null || !it.date.hasTime }
         } ?: return null
         val here = parse(timed, zone) ?: laterToday(timed, input, zone)!!
         if (!isWhen(timed, here)) return null
+        // "What time works tomorrow?" · "4 at the mill": the hour is read with the day from before.
+        if (open.date != null && !open.date.hasTime && !here.hasTime && !hasDay(timed.text)) return open.copy(sure = open.sure - 0.05)
         // A day from before and a time from now belong together.
         val joined = if (open.date != null && here.hasTime && !hasDay(timed.text)) DateParser.parse("${open.date.phrase} ${here.phrase}", ZonedDateTime.ofInstant(Instant.ofEpochMilli(open.said.at), zone)) else here
         return open.copy(date = joined ?: here, said = open.said.copy(at = timed.at), sure = open.sure - 0.05)
@@ -534,7 +587,7 @@ object RuleExtractor {
             .map { m -> m.groupValues[1].trim().split(Regex("\\s+")).takeWhile { it.lowercase().trim(',', '.') !in timeWords }.joinToString(" ").trimEnd(',', '.') }
             .firstOrNull { w -> w.isNotEmpty() && !w.first().isDigit() && w.length <= 40 }
         val date = f.date
-        val guess = date?.takeIf { f.kind == IdeaKind.Event && !it.hasTime }?.let { guessHour(f, text, zone) }
+        val guess = date?.takeIf { (f.kind == IdeaKind.Event || (it.phrase == "today" && !hasDay(f.said.text))) && (!it.hasTime || it.phrase.lowercase() in setOf("tonight", "tonite")) }?.let { guessHour(f, text, zone) }
         // "Movie tomorrow, it's at 7:15": evening, unless it's a morning thing or the clock runs to 24.
         val half = date?.takeIf { f.kind == IdeaKind.Event && it.hasTime }?.let { d ->
             Regex("(?i)(?<![\\d:])([1-9]|1[0-2]):[0-5]\\d(?!\\d| ?[ap]\\.?m)").find(d.phrase)?.takeIf { m ->
@@ -572,7 +625,7 @@ object RuleExtractor {
             topic = f.topic,
             saidAt = f.said.at.takeIf { it != input.postTime },
             guessedTime = guess != null || half != null,
-            changes = f.changes,
+            changes = f.changes || (f.kind == IdeaKind.Event && movedTo.containsMatchIn(f.said.text)),
         )
     }
 
@@ -613,11 +666,12 @@ object RuleExtractor {
 
     private fun trimActivity(a: String): String =
         a.split(' ').takeWhile { it.lowercase() !in timeWords && it.lowercase() !in setOf("at", "on", "in", "with", "and", "or", "if", "after", "before", "sometime", "later", "soon", "when", "but", "so", "because", "for", "am", "pm", "tonight", "tmrw", "it", "that", "there", "out", "over", "know") }
-            .joinToString(" ").trim()
+            .joinToString(" ").trim().takeIf { it.lowercase() !in setOf("come", "go", "join", "do", "be", "meet") }.orEmpty()
 
     /** The title of a deadline: "HW3", "Club dues", "Rent". */
     private fun dueTitle(t: String, date: DateParser.Parsed, input: IdeaInput): String {
-        val before = Regex("(?i)^(.*?)\\b(?:(?:is|are|'s|'re|will be|being)\\s+)?(?:due|needs? to be|has to be|have to be)\\b").find(t)?.groupValues?.get(1)?.trim()
+        val before = Regex("(?i)^(.*?)\\b(?:(?:is|are|'s|'re|will be|being)\\s+)?(?:due|needs? to be|has to be|have to be|must be)\\b").find(t)?.groupValues?.get(1)?.trim()
+            ?.replace(Regex("(?i) (is|are|will be)( now| still| also| officially)?$"), "")
             ?.replace(Regex("(?i)^(reminder:?|hey|hi|also|just|remember)\\b[ ,:]*(that )?"), "")?.replace(Regex("(?i)^(the|your|our|that) "), "")?.trim(' ', ',', ':', '-').orEmpty()
         val name = if (before.length in 2..50 && !before.lowercase().let { it == "it" || it == "this" || it == "they" }) before else input.title.takeIf { !input.isConversation } ?: strip(t, date)
         return ("Due: " + name.replaceFirstChar { it.uppercase() }).take(80)

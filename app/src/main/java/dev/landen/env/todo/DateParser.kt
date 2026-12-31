@@ -62,6 +62,8 @@ object DateParser {
     private val relDayRegex = Regex("(?i)\\b(today|tonight|tonite|tomorrow|tmrw|tmr|tomm?orow)\\b")
     private val eodRegex = Regex("(?i)\\b(end of (the )?day|eod|by midnight)\\b")
     private val inDaysRegex = Regex("(?i)\\bin\\s+(\\d{1,2}|one|two|three|four|five|six|seven)\\s+days?\\b")
+    /** Only as a day: "on Christmas", "New Year's Eve at 9", never "Christmas shopping". */
+    private val holidayRegex = Regex("(?i)\\b((?:christmas|xmas|new year[’']?s) eve|nye|new year[’']?s day|christmas day|valentine[’']?s day|(?<=\\b(?:on|by|before|this|until) )(?:christmas|xmas|halloween|new year[’']?s))\\b(?!\\s+(party|break|shopping|gifts?|presents?|cards?|lights?|music|movies?|sweaters?|list|tree|costumes?|eve)\\b)")
     private val dayOfMonthRegex = Regex("(?i)\\bthe (\\d{1,2})(?:st|nd|rd|th)\\b(?!\\s+(time|floor|one|grade|place|of|street|st|ave|person|day|week|year|anniversary|birthday|edition|chapter|round))")
     private val numericDateRegex = Regex("(?<![\\d/.:])(\\d{1,2})/(\\d{1,2})(?:/(\\d{2}|\\d{4}))?(?![\\d/])")
     private val monthDayRegex = Regex(
@@ -131,6 +133,19 @@ object DateParser {
             val day = m.groupValues[2].toInt()
             val year = m.groupValues[3].takeIf { it.isNotEmpty() }?.toInt()?.let { if (it < 100) 2000 + it else it }
             resolveMonthDay(month, day, year, base)?.let { return DatePart(it, m.value, false, m.range.first) }
+        }
+        holidayRegex.find(text)?.let { m ->
+            val w = m.groupValues[1].lowercase().replace("’", "").replace("'", "")
+            val (month, day) = when {
+                w.startsWith("christmas eve") || w == "xmas eve" -> 12 to 24
+                w.startsWith("christmas") || w == "xmas" -> 12 to 25
+                w.endsWith("eve") || w == "nye" -> 12 to 31
+                w.startsWith("new") -> 1 to 1
+                w == "halloween" -> 10 to 31
+                else -> 2 to 14
+            }
+            val d = LocalDate.of(base.year, month, day).let { if (it.isBefore(base)) it.plusYears(1) else it }
+            return DatePart(d, m.groupValues[1], false, m.groups[1]!!.range.first)
         }
         dayOfMonthRegex.find(text)?.let { m ->
             // "the 21st": the next one there is.

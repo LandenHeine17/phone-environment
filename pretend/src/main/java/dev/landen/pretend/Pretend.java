@@ -3,6 +3,7 @@ package dev.landen.pretend;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.Person;
 import android.app.Service;
 import android.content.Intent;
 import android.media.MediaMetadata;
@@ -39,6 +40,22 @@ public class Pretend extends Service {
                 return START_NOT_STICKY;
             case "directions":
                 startForeground(1, b.setOngoing(true).setCategory(Notification.CATEGORY_NAVIGATION).build());
+                return START_NOT_STICKY;
+            case "chat": // --es title Lunabotics --ez group true --esa lines "Sam: hi","Ana: hello". One chat keeps its id.
+                Notification.MessagingStyle chat = new Notification.MessagingStyle(new Person.Builder().setName("Me").build());
+                boolean group = intent.getBooleanExtra("group", false);
+                if (group) chat.setConversationTitle(title).setGroupConversation(true);
+                String[] lines = intent.getStringArrayExtra("lines");
+                long at = System.currentTimeMillis() - 1000L * lines.length;
+                for (String line : lines) {
+                    int cut = line.indexOf(": ");
+                    String who = line.substring(0, cut);
+                    chat.addMessage(line.substring(cut + 2), at += 1000, who.equals("Me") ? null : new Person.Builder().setName(who).build());
+                }
+                startForeground(99, new Notification.Builder(this, "quiet").setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("Starting").build());
+                nm.notify(title.hashCode(), b.setStyle(chat).setCategory(Notification.CATEGORY_MESSAGE).build());
+                stopForeground(STOP_FOREGROUND_REMOVE);
+                stopSelf();
                 return START_NOT_STICKY;
             case "music":
                 music(b, title, text, true);

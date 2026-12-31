@@ -17,6 +17,7 @@ android {
     productFlavors {
         create("vpn") { dimension = "as"; applicationId = "com.tailscale.ipn"; resValue("string", "app_name", "Pretend VPN") }
         create("snaps") { dimension = "as"; applicationId = "com.snapchat.android"; resValue("string", "app_name", "Pretend Snaps") }
+        create("chats") { dimension = "as"; applicationId = "com.groupme.android"; resValue("string", "app_name", "Pretend GroupMe") }
         create("maps") { dimension = "as"; applicationId = "dev.landen.pretend.maps"; resValue("string", "app_name", "Pretend Maps") }
         create("tunes") { dimension = "as"; applicationId = "dev.landen.pretend.tunes"; resValue("string", "app_name", "Pretend Tunes") }
     }

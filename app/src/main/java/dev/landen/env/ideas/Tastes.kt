@@ -233,11 +233,11 @@ object Tastes {
             Where.App -> if (t.place == MAIL) "from email" else "from ${t.placeName ?: "that app"}"
             else -> "from ${t.placeName ?: "that chat"}"
         }
-        val oneKind = t.sorts.size == 1 && t.words.size == 1 && t.wish != Wish.Always
+        val oneKind = t.sorts.size == 1 && t.words.size == 1
         val what = when {
             oneKind -> kindName(t.sorts.first(), t.words.first())
-            t.words.isNotEmpty() && t.sorts.isEmpty() -> "anything about ${orList(t.words.flatMap { relatives(it).take(4) }.distinct())}"
-            t.words.isNotEmpty() -> "${sortsName(t.sorts)} about ${orList(t.words.flatMap { relatives(it).take(4) }.distinct())}"
+            t.words.isNotEmpty() && t.sorts.isEmpty() -> "anything about ${orList(t.words.flatMap { relatives(it).take(4) }.distinctBy { it.replace(" ", "") })}"
+            t.words.isNotEmpty() -> "${sortsName(t.sorts)} about ${orList(t.words.flatMap { relatives(it).take(4) }.distinctBy { it.replace(" ", "") })}"
             t.sorts.isNotEmpty() -> sortsName(t.sorts)
             else -> "anything"
         }

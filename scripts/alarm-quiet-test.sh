@@ -6,21 +6,21 @@ set -u
 one() { echo "[{\"id\":1,\"hour\":7,\"minute\":0,\"on\":true,\"days\":[1,2,3,4,5,6,7],\"ramp\":0,\"vibrate\":true,\"snooze\":5,\"snoozes\":3,\"label\":\"$1\",\"challenges\":$2}]"; }
 ring() { S am force-stop $P; clock 123006592026.50; alarms "$(one "$1" "$2")"; check "it rings" playing "$(until_is 30 playing sound)"; until_is 8 up screen > /dev/null; sleep 2; }
 keep() { local n=$1; shift; for _ in $(seq "$n"); do [ "$(sound)" = quiet ] || { echo playing; return; }; sleep 1; done; echo quiet; }
-buzzing() { S dumpsys vibrator_manager | grep -A3 -iE "mCurrentVibration|CurrentVibration" | grep -q "$P" && echo yes || echo no; }
+buzzing() { S dumpsys vibrator_manager | grep -A3 "CurrentVibration:" | grep -q "opPkg=$P,.*ALARM" && echo yes || echo no; }
 MATH='{"kind":"Math","level":0,"count":2}'
 say "--- set up"
 setup
 
 say "--- math, then shaking"
 ring Morning "[$MATH,{\"kind\":\"Shake\",\"level\":1,\"count\":10}]"
-say "      buzzing while it rings: $(buzzing)"; S dumpsys vibrator_manager | grep -iE "vibrating|current|$P|vibratorIds|capabilities" | cut -c1-260 | head -14
+check "it buzzes while it rings" yes "$(until_is 5 yes buzzing)"
 tap "Start the challenge"
 check "silent as soon as the challenge is open" quiet "$(until_is 2 quiet sound)"
 check "it doesn't buzz either" no "$(buzzing)"
 check "and stays silent while you think" quiet "$(keep 20)"
 solve wrong; check "also after a wrong answer" "quiet on" "$(sound) $(rings)"; sleep 1
 solve; check "and on the next problem" "quiet on" "$(sound) $(rings)"
-S input keyevent KEYCODE_BACK; check "out of the challenge: it rings" playing "$(until_is 3 playing sound)"
+S input keyevent KEYCODE_BACK; check "out of the challenge: it rings and buzzes" "playing yes" "$(until_is 3 playing sound) $(until_is 3 yes buzzing)"
 sleep 2; tap "Start the challenge"; check "back in: silent" quiet "$(until_is 2 quiet sound)"
 S input keyevent KEYCODE_POWER; check "screen off: it rings" playing "$(until_is 4 playing sound)"
 S input keyevent KEYCODE_WAKEUP; S wm dismiss-keyguard; sleep 2; until_is 6 up screen > /dev/null

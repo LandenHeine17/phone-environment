@@ -6,7 +6,7 @@ set -u
 one() { echo "[{\"id\":1,\"hour\":7,\"minute\":0,\"on\":true,\"days\":[1,2,3,4,5,6,7],\"ramp\":0,\"vibrate\":true,\"snooze\":5,\"snoozes\":3,\"label\":\"$1\",\"challenges\":$2}]"; }
 ring() { S am force-stop $P; clock 123006592026.50; alarms "$(one "$1" "$2")"; check "it rings" playing "$(until_is 30 playing sound)"; until_is 8 up screen > /dev/null; sleep 2; }
 keep() { local n=$1; shift; for _ in $(seq "$n"); do [ "$(sound)" = quiet ] || { echo playing; return; }; sleep 1; done; echo quiet; }
-buzzing() { S dumpsys vibrator_manager | grep -A3 "CurrentVibration:" | grep -q "opPkg=$P,.*ALARM" && echo yes || echo no; }
+buzzing() { S dumpsys vibrator_manager | tr -d '\r' | sed -n '/CurrentVibration:/,/CurrentExternalVibration:/p' | grep -q "opPkg=$P,.*ALARM" && echo yes || echo no; }
 MATH='{"kind":"Math","level":0,"count":2}'
 say "--- set up"
 setup

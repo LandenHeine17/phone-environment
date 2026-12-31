@@ -13,7 +13,7 @@ setup
 
 say "--- math, then shaking"
 ring Morning "[$MATH,{\"kind\":\"Shake\",\"level\":1,\"count\":10}]"
-say "      buzzing while it rings: $(buzzing)"; S dumpsys vibrator_manager | grep -iE "vibrating|current" | head -6
+say "      buzzing while it rings: $(buzzing)"; S dumpsys vibrator_manager | grep -iE "vibrating|current|$P|vibratorIds|capabilities" | cut -c1-260 | head -14
 tap "Start the challenge"
 check "silent as soon as the challenge is open" quiet "$(until_is 2 quiet sound)"
 check "it doesn't buzz either" no "$(buzzing)"

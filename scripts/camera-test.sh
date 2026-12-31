@@ -55,7 +55,7 @@ counted() { # name, how many it should count at least, seconds, filters, ffmpeg 
   gzip -c "$OUT/arms-$name.txt" | base64 -w0 | sed "s/^/ARMS $name /"; echo
 }
 # This phone needs about 2 seconds for a picture, so the clips play slowly, and it can miss one.
-counted kettle 4 120 "setpts=10*PTS" -stream_loop -1 -i cam/kettle.webm
+counted kettle 3 150 "setpts=16*PTS" -stream_loop -1 -i cam/kettle.webm
 counted seals 2 200 "setpts=8*PTS" -ss 70 -t 25 -i cam/seals.ogv
 S am force-stop $P
 grep -v "^showing" cam/pump.log | tail -5

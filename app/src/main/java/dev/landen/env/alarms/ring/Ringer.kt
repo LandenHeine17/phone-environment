@@ -35,6 +35,8 @@ class Ringer(private val context: Context, private val store: AlarmStore) {
     private var buzzing = false
     private var usage = AudioAttributes.USAGE_ALARM
     private var loudness = -1f
+    /** Silent on purpose. */
+    private var hushed = false
 
     val playing: Boolean get() = runCatching { player?.isPlaying == true }.getOrDefault(false) || tone != null
 
@@ -46,12 +48,7 @@ class Ringer(private val context: Context, private val store: AlarmStore) {
         usage = audibleUsage()
         focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attributes()).build().also { runCatching { audio.requestAudioFocus(it) } }
         player = open(a.sound) ?: open(Sounds.DEFAULT)
-        if (player == null) {
-            // Not even our own sound plays: the phone's plainest beep, which needs no file and no decoder.
-            Log.w(TAG, "no sound file plays, using a tone")
-            tone = runCatching { ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME).also { it.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD) } }.getOrNull()
-        }
-        level(1f)
+        if (player == null) beep()
     }
 
     private fun attributes() = AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
@@ -95,7 +92,7 @@ class Ringer(private val context: Context, private val store: AlarmStore) {
     }
 
     /**
-     * Called every second or so. [share] turns it down while you're doing a challenge or on a call (0 = silent).
+     * Called twice a second. [share] turns it down on a call; 0 is silent, while you're doing a challenge.
      * Also puts the volume back up if it was turned down, and starts the sound again if something stopped it.
      */
     fun level(share: Float, buzz: Boolean = true) {
@@ -109,8 +106,29 @@ class Ringer(private val context: Context, private val store: AlarmStore) {
             loudness = v
             runCatching { player?.setVolume(v, v) }
         }
-        player?.let { p -> if (runCatching { !p.isPlaying }.getOrDefault(false)) runCatching { p.start() } }
+        if (share <= 0f) {
+            if (!hushed) {
+                hushed = true
+                runCatching { player?.pause() }
+                runCatching { tone?.stopTone() }
+            }
+        } else {
+            val back = hushed
+            hushed = false
+            // Anything can have happened to a player that was waiting: one that won't go on is replaced.
+            player?.let { p -> if (!goes(p)) { runCatching { p.release() }; player = open(a.sound) ?: open(Sounds.DEFAULT); runCatching { player?.setVolume(v, v) } } }
+            if (player == null && (tone == null || back)) beep()
+        }
         buzz(a.vibrate && buzz)
+    }
+
+    private fun goes(p: MediaPlayer): Boolean = runCatching { if (!p.isPlaying) p.start(); p.isPlaying }.getOrDefault(false)
+
+    /** Not even our own sound plays: the phone's plainest beep, which needs no file and no decoder. */
+    private fun beep() {
+        Log.w(TAG, "no sound file plays, using a tone")
+        runCatching { tone?.release() }
+        tone = runCatching { ToneGenerator(AudioManager.STREAM_ALARM, ToneGenerator.MAX_VOLUME).also { it.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD) } }.getOrNull()
     }
 
     private fun buzz(on: Boolean) {
@@ -135,6 +153,7 @@ class Ringer(private val context: Context, private val store: AlarmStore) {
         focus = null
         alarm = null
         loudness = -1f
+        hushed = false
         giveVolumeBack()
     }
 
@@ -167,11 +186,10 @@ object Loudness {
         return 10f.pow((-26f * (1f - t)) / 20f)
     }
 
-    /** While you're busy with a challenge. */
-    const val BUSY = 0.25f
+    /** Back after a silence: up over a few seconds, so it doesn't make you drop the phone. */
+    fun back(ms: Long): Float = (0.2f + 0.8f * ms / BACK_MS).coerceIn(0.2f, 1f)
+    const val BACK_MS = 4_000L
     /** During a call, for the first [CALL_QUIET_MS]; a call you fell asleep on shouldn't keep it quiet. */
     const val CALL = 0.08f
     const val CALL_QUIET_MS = 60_000L
-    /** You stopped working on the challenge this long ago: full volume again. */
-    const val BUSY_FOR_MS = 20_000L
 }

@@ -48,6 +48,7 @@ class RingService : Service() {
         audio = getSystemService(AudioManager::class.java)
         power = getSystemService(PowerManager::class.java)
         running = true
+        RingState.follow = { tick() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -85,24 +86,45 @@ class RingService : Service() {
         AlarmNotes.update(this, b)
         if (ring == now) return
         val sameOne = now?.id == ring.id
+        val fresh = now == null
+        // You were already turning it off while it was snoozed: it stays silent and you go on where you are.
+        val going = Challenges.isFor(ring.id) && RingState.quiet()
         now = ring
         Log.i(TAG, "ringing ${ring.id}, round ${ring.rounds + 1}, ${b.ringing.size} in line")
         if (wake == null) wake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "phoneenv:alarm").apply { setReferenceCounted(false) }
-        wake?.acquire(AlarmBook.ROUND + 60_000)
-        if (!sameOne) Challenges.reset(ring.id)
-        RingState.busyUntil = 0
+        wake?.acquire(WAKE_MS)
+        if (!going) {
+            if (!sameOne) Challenges.reset(ring.id)
+            RingState.hush.reset()
+        }
+        // Android ended this process in the middle: how long it had been silent is lost, so it rings for a bit at least.
+        val over = System.currentTimeMillis() - ring.since - AlarmBook.ROUND
+        silence = if (fresh && over in -AT_LEAST..5 * AT_LEAST) over + AT_LEAST else 0
+        lastTick = 0
+        wasQuiet = false
+        backAt = 0
         ringer.start(alarm)
         AlarmNotes.post(this, AlarmNotes.RINGING, note(b))
         AlarmScheduler.keepRinging(this, true)
         RingActivity.show(this)
         awaySince = 0
+        tick()
     }
 
     private fun tick() {
         val ring = now ?: return
         val at = System.currentTimeMillis()
         val clock = SystemClock.elapsedRealtime()
-        if (at - ring.since > AlarmBook.ROUND && RingState.busyUntil < clock) {
+        val quiet = RingState.quiet()
+        // Its turn of ringing doesn't run out while you do a challenge.
+        if (quiet && lastTick != 0L) silence += clock - lastTick
+        lastTick = clock
+        if (quiet != wasQuiet) {
+            wasQuiet = quiet
+            backAt = if (quiet) 0 else clock
+            Log.i(TAG, if (quiet) "silent for a challenge" else "sound back")
+        }
+        if (at - ring.since - silence > AlarmBook.ROUND && !quiet) {
             Log.i(TAG, "nobody there")
             store.now { t, _ -> nobodyThere(ring.id, t) }
             return
@@ -110,6 +132,7 @@ class RingService : Service() {
         if (clock - lastKept > 20_000) {
             lastKept = clock
             AlarmScheduler.keepRinging(this, true)
+            wake?.acquire(WAKE_MS)
         }
         val calling = when (audio.mode) {
             AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_RINGTONE -> true
@@ -119,11 +142,12 @@ class RingService : Service() {
         val emergency = RingState.emergencyUntil > clock
         val share = when {
             emergency -> 0f
+            quiet -> 0f
             calling && clock - callSince < Loudness.CALL_QUIET_MS -> Loudness.CALL
-            RingState.busyUntil > clock -> Loudness.BUSY
+            backAt != 0L -> Loudness.back(clock - backAt)
             else -> 1f
         }
-        ringer.level(share, buzz = share == 1f || (calling && !emergency))
+        ringer.level(share, buzz = !emergency && !quiet)
         if (RingState.showing && !under) AlarmNotes.post(this, AlarmNotes.RINGING, note(store.book.value))
         // You went somewhere else on the phone: the alarm comes back up. Not over a call or the emergency dialer, and not with the screen off (it's still there when the screen comes on).
         val away = !RingState.showing && power.isInteractive && !calling && !emergency
@@ -136,6 +160,11 @@ class RingService : Service() {
     }
 
     private var lastKept = 0L
+    /** How long this ring has been silent for challenges, in ms. */
+    private var silence = 0L
+    private var lastTick = 0L
+    private var wasQuiet = false
+    private var backAt = 0L
 
     private fun end() {
         ringer.stop()
@@ -149,6 +178,7 @@ class RingService : Service() {
 
     override fun onDestroy() {
         running = false
+        RingState.follow = null
         scope.cancel()
         ringer.stop()
         wake?.let { if (it.isHeld) it.release() }
@@ -160,6 +190,9 @@ class RingService : Service() {
     companion object {
         private const val TAG = "EnvAlarms"
         private const val TICK = 500L
+        private const val AT_LEAST = 2 * 60_000L
+        /** Renewed every 20 seconds while it rings. */
+        private const val WAKE_MS = 5 * 60_000L
         @Volatile private var running = false
 
         /** Rings if something should, and brings the quiet notifications (snoozed, missed) up to date. From any process. */
@@ -182,12 +215,26 @@ class RingService : Service() {
 object RingState {
     /** The ringing screen is up. */
     @Volatile var showing = false
-    /** You're working on a challenge (elapsed time). */
-    @Volatile var busyUntil = 0L
+        set(on) { field = on; if (!on) hiddenAt = SystemClock.elapsedRealtime() }
+    @Volatile private var hiddenAt = 0L
+    /** Silence for a challenge. */
+    val hush = Hush()
+    /** Set by the service, to follow right away instead of at its next look. */
+    var follow: (() -> Unit)? = null
     /** You opened the emergency dialer (elapsed time). */
     @Volatile var emergencyUntil = 0L
 
-    fun busy() { busyUntil = SystemClock.elapsedRealtime() + Loudness.BUSY_FOR_MS }
+    /** Silent now? Only with the challenge on the screen; the moment it takes to turn the phone sideways doesn't count. */
+    fun quiet(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        return (showing || now - hiddenAt < 1_000) && hush.quiet(now)
+    }
+
+    fun change(change: Hush.(Long) -> Unit) {
+        val before = quiet()
+        hush.change(SystemClock.elapsedRealtime())
+        if (quiet() != before) follow?.invoke()
+    }
 }
 
 /** How far you are with the ringing alarm's challenges. Kept while its screen comes and goes. */
@@ -200,5 +247,6 @@ object Challenges {
 
     fun reset(ring: Int) { id = ring; finished = 0; swapped.clear() }
     fun of(ring: Int) { if (id != ring) reset(ring) }
+    fun isFor(ring: Int) = id == ring
     fun finish() { finished++ }
 }

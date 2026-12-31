@@ -107,13 +107,15 @@ class ChallengesTest {
             val c = PushUpCounter()
             javaClass.getResourceAsStream("/pushups/$clip.txt")!!.bufferedReader().readLines().filterIndexed { i, _ -> i % every == 0 }.forEach { l ->
                 val p = l.split(' ')
-                c.onArms(p[1].toLong() + 100_000, arm(p[4]), arm(p[5]))
+                c.onArms(p[1].toLong() % 100_000_000 + 100_000, arm(p[4]), arm(p[5]))
             }
             return c.count
         }
         assertEquals(5, counted("side"))
         assertEquals(6, counted("front-and-around"))
         assertEquals(0, counted("standing-and-kneeling"))
+        // What the app itself saw on a test phone that needs 2 seconds for each picture, the side clip ten times slower.
+        assertEquals(7, counted("slow-phone"))
         // A slow phone, or a dark room: 4 pictures a second.
         assertTrue(counted("side", 3) >= 4)
         assertTrue(counted("front-and-around", 3) >= 5)

@@ -45,7 +45,7 @@ S svc power stayon true > /dev/null
 S settings put global auto_time 0 > /dev/null
 S settings put global auto_time_zone 0 > /dev/null # or the pretend network puts the zone back to UTC now and then
 S setprop persist.sys.timezone America/Chicago
-S date 121512002026.00 > /dev/null   # Tuesday noon
+S date "$(TZ=America/Chicago date -d "next tuesday 12:00" +%m%d%H%M%Y.%S)" > /dev/null   # Tuesday noon, ahead of today: a certificate renewed since then would be refused as not valid yet
 
 FROM=$(basename "$OLD" .apk); FROM=${FROM##*-}
 say "--- build $FROM, set up like the phone"
@@ -149,7 +149,7 @@ if [ -n "$wx" ]; then
   has "the weather opens from next to the clock" "Updated" "$(texts)"
   tap Collapse
   has "and folds up" "Expand" "$(texts)"
-else say "FAIL  no weather next to the clock"; fails=$((fails + 1)); fi
+else echo | openssl s_client -connect api.open-meteo.com:443 -servername api.open-meteo.com 2>/dev/null | openssl x509 -noout -dates; say "FAIL  no weather next to the clock"; fails=$((fails + 1)); fi
 S am force-stop com.google.android.keep
 
 say "--- pictures behind the other screens"

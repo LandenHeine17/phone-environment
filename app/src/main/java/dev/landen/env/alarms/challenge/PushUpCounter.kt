@@ -45,17 +45,22 @@ class PushUpCounter {
     private var wristUp = 0f
     private var changed = 0L
     private var seen = 0L
+    /** The last picture, with you in it or not. */
+    private var looked = 0L
     private var smooth = false
 
     /** One picture. Returns true when it finished a push-up. */
     fun onArms(ms: Long, left: Arm?, right: Arm?): Boolean {
+        // A slow phone looks less often. That's not you leaving the picture.
+        val gone = ms - seen > LOST_MS && (looked > seen || ms - seen > SLOWEST_MS)
+        looked = ms
         val arms = listOfNotNull(left, right).filter { it.sure >= SURE && it.length > 0 }
         if (arms.isEmpty()) {
-            if (ms - seen > LOST_MS) { hint = Hint.NoBody; up = false; down = false; smooth = false }
+            if (gone) { hint = Hint.NoBody; up = false; down = false; smooth = false }
             return false
         }
         val gap = (ms - seen).coerceIn(0, 60_000).toFloat()
-        if (gap > LOST_MS) { reach = 0f; smooth = false }
+        if (gone) { reach = 0f; smooth = false }
         seen = ms
         // From the side one arm hides the other: go by the surer one, unless both are clear.
         val best = arms.maxOf { it.sure }
@@ -118,5 +123,6 @@ class PushUpCounter {
         const val DROP = 0.18f
         const val FASTEST_MS = 200L
         const val LOST_MS = 1_500L
+        const val SLOWEST_MS = 6_000L
     }
 }

@@ -54,19 +54,9 @@ check "it carries on after the update" playing "$(until_is 60 playing sound)"
 check "with its screen" up "$(until_is 10 up screen)"
 
 say "--- math turns it off"
-solve() { # answers whatever is on the screen; $1 = wrong first
-  local q a k; q=$(texts | grep -oE 'text="[0-9]+ [+×][^"]*="' | head -1 | sed 's/text="//; s/ ="//')
-  a=$(python3 -c "print(eval('''$q'''.replace('×','*')))" 2>/dev/null); [ -z "$a" ] && { bad "no problem on the screen"; return; }
-  [ "${1:-}" = wrong ] && a=$((a + 1))
-  local page; page=$(texts); for k in $(echo "$a" | grep -o .); do S input tap $(echo "$page" | python3 -c "
-import re,sys
-n=[m for m in re.findall(r'<node [^>]*>',sys.stdin.read()) if ' text=\"$k\"' in m][-1]
-a,b,c,d=map(int,re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n).groups());print((a+c)//2,(b+d)//2)"); sleep 0.4; done
-  S input tap $(at Check "$page"); sleep 2
-}
-tap "Start the challenge"; shot 03-math
-solve wrong; check "a wrong answer doesn't turn it off" playing "$(sound)"; sleep 1
-solve; check "the right one does" quiet "$(until_is 5 quiet sound)"
+tap "Start the challenge"; check "silent for the challenge" quiet "$(until_is 3 quiet sound)"; shot 03-math
+solve wrong; check "a wrong answer doesn't turn it off" on "$(rings)"; sleep 1
+solve; check "the right one does" off "$(until_is 5 off rings)"; check "and it's quiet" quiet "$(sound)"
 check "the screen goes away" no "$(until_is 5 no screen)"
 check "the phone's own alarm volume is back" 3 "$(volume)"
 sleep 1; shot 04-after
@@ -148,7 +138,7 @@ check "after 15 minutes it rests" quiet "$(until_is 5 quiet sound)"
 clock 123007202026.45
 check "and rings again" playing "$(until_is 15 playing sound)"
 S am force-stop $P
-check "force stop ends it (Android's rule)" quiet "$(sound)"
+check "force stop ends it (Android's rule)" quiet "$(until_is 3 quiet sound)"
 home; sleep 9
 check "and opening Phone Env brings it back" playing "$(until_is 15 playing sound)"
 tap "Turn off"

@@ -56,6 +56,7 @@ object AlarmHealth {
         "Force stop in Android's app info stops every alarm until you open Phone Env again. Uninstalling it does too.",
         "Holding the power button can still turn the phone off while one rings. If you turn it back on within an hour, it carries on.",
         "It plays on the phone's own speaker at the volume you picked, also on silent, on vibrate and with headphones in.",
+        "It's silent while you do a challenge. Do nothing for a while (15 seconds of shaking, up to 2 minutes for a code) and the sound comes back until you go on.",
         "On a call it's quiet for the first minute, then full volume.",
         "A challenge can always be swapped for math, and nobody turning it off for 15 minutes gives it a 5 minute rest. After four rounds it gives up and leaves a note.",
         "The camera's picture for scanning and push-ups stays on the phone and is never saved.",

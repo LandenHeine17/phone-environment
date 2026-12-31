@@ -119,15 +119,18 @@ If Home is broken or crashing:
   Phone Env snoozes them an hour at a time: the app keeps running, and without Phone Env they come back.
 - **Pulling the Feed down:** a small strip just under the status bar in every app. Drag it to peek,
   keep going for the whole Feed. Dragging from the very top still opens Samsung's panel.
-- **To-do:** typed, spoken or suggested from messages. Can sync with one Google Tasks list.
+- **To-do:** typed, spoken or picked from Review. Can sync with one Google Tasks list.
 - **Modes:** Normal, Morning (6 to 10 AM: weather, the whole day on your calendar, to-dos) and Wind-down (11 PM to 6 AM). Make your own
   too. A mode turns on by time, a calendar event, Wi-Fi, a place or a Bluetooth device, and changes your
   pins, cards and Feed sections.
   It can also turn the whole phone gray (Wind-down does), which needs the laptop command below.
-- **Plans from messages:** texts, GroupMe, Outlook, Slack and Gmail notifications are read on the
-  phone, and anything that looks like a plan becomes a question in Review. Your answer puts it in
-  Google Calendar through the phone's own calendar sync. An optional on-phone model (Gemma 3 1B)
-  reads what the rules can't.
+- **Review:** texts, GroupMe, Outlook, Slack and Gmail notifications are read on the phone, a few messages of the
+  chat together. When someone needs something from you or there's a plan you might join, it's one card with three
+  answers: To-do, Calendar (through the phone's own calendar sync) or No. A No quiets that kind of message from that
+  chat. Hold a card to say it in your own words ("don't suggest stuff like this", "only if they ask me", "no practices
+  from anyone"); it reads back what it understood before you save, and Settings → Feed → What I've learned can
+  forget it. An optional on-phone model (Gemma 3 1B) looks at each card before you do and reads the words the app
+  itself can't follow.
 - **Voice:** twist your wrist twice (or double-press the side key) and say an app's name to open it.
   Chop the phone twice for commands: "add milk to my list", "set a timer for 5 minutes", "make a note:
   the gate code is 4417", "call mom", "text Sam I'm on my way". To-dos, notes and timers happen right
@@ -210,8 +213,8 @@ app/src/main/java/dev/landen/env/
   feed/           Feed screen, cards and view model, Recently dismissed
   handle/         the strip and pulling the Feed down, the quick-panel tile
   todo/, tasks/   To-do, and its Google Tasks sync
-  ideas/          plans from messages: rules, the on-phone model, calendar writing
-  review/         the Review room
+  ideas/          suggestions from messages: reading chats, what you taught it, the on-phone model, calendar writing
+  review/         the Review room, its cards and the hold view
   immich/         your Immich album: address and key, sync, picks, the lock screen
   modes/, looks/  mode engine, sensors and screens; what each mode looks like
   extras/         SystemLook: gray screen, quiet status bar, animations; KeepDark: dark mode

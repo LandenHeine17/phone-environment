@@ -47,7 +47,7 @@ object RuleExtractor {
         "bring|send|email|e-mail|text|call|message|submit|turn in|hand in|fill out|fill in|complete|finish|sign up|signup|sign|register|rsvp|apply|enroll|" +
             "pay|venmo|zelle|order|buy|get|grab|pick up|pick me up|pick|drop off|drop|print|upload|share|post|review|proofread|look over|look at|look into|check|fix|update|" +
             "turn (?:it|them|this|that|those|your [a-z]+) in|pick (?:it|them|this|that|those) up|drop (?:it|them|this|that|those) off|fill (?:it|this) out|unplug|run|lead|teach|host|present|sub|handle|do|write|make|bake|cook|book|reserve|schedule|set up|clean|wash|take out|take|feed|water|walk|move|help|cover|remind|ask|tell|let|return|give|lend|" +
-            "lock up|lock|empty|clear|thank|3d print|rebase|merge|approve|restart|plug in|charge|install|download|test|build|order|find|put|reply|respond|confirm|vote|read|prepare|prep|mail|renew|cancel|come get|come pick|come help|drive|watch the|watch my|save|add|edit"
+            "be (?:home|there|here|ready|back|at)|lock up|lock|empty|clear|thank|3d print|rebase|merge|approve|restart|plug in|charge|install|download|test|build|order|find|put|reply|respond|confirm|vote|read|prepare|prep|mail|renew|cancel|come get|come pick|come help|drive|watch the|watch my|save|add|edit"
     /** The ones that make a request all by themselves at the start of a sentence ("Bring your laptops"). */
     private const val DO_FIRST =
         "vacuum|empty|clean|wash|take out|lock up|bring|send|email|text|submit|turn in|hand in|turn (?:it|them|this|that|those|your [a-z]+) in|pick (?:it|them|this|that|those) up|drop (?:it|them|this|that|those) off|fill (?:it|this) out|fill out|complete|finish|sign up|signup|register|rsvp|apply|enroll|pay|venmo|zelle|order|buy|grab|" +
@@ -59,7 +59,7 @@ object RuleExtractor {
     private val dontForget = Regex("(?i)\\b(?:don'?t forget|do not forget|remember|you'?ll need) ((?:the|your|a|an) [^,.!?]{3,50})")
     private val fromYou = Regex("(?i)\\bneeds? (?:a |an |your |some )?(?:quick |final )?(review|approval|look|signature|answer|reply|input|feedback|ok|sign-?off)(?: from (?:@?landen|you|u))\\b")
     private val youCan = Regex("(?i)\\b(?:you|u) can (?:still |just )?($DO)\\b")
-    private val whoCan = Regex("(?i)\\b(?:who can|who could|who'?s able to|who is able to|who wants to|(?:^|[,.;!] |\\band )(?:someone|somebody|one of you)(?: please| pls)?) $POLITE($DO)\\b")
+    private val whoCan = Regex("(?i)\\b(?:who can|who could|who'?s able to|who is able to|who wants to|(?:^|[,.;!] |\\band )(?:someone|somebody|one of you)(?: please| pls)?) $POLITE($DO|play|come|go|stay|volunteer|join|work|host)\\b")
     private val wouldYouMind = Regex("(?i)\\b(?:would|do) (?:you|u) mind ([a-z]+ing)\\b")
     private val please = Regex("(?i)\\b(?:please|pls|plz) (?:just |also |remember to |make sure to |make sure you |don't forget to )*($DO)\\b")
     private val youNeed = Regex("(?i)\\b(?:(?:you|u|everyone|everybody|yall|y'all|you guys|you all) (?:guys |all )?(?:need to|needs to|have to|has to|must|gotta|should|are supposed to|'?re supposed to)|need (?:you|u|everyone|yall|y'all) to|want (?:you|u) to) $POLITE($DO)\\b")
@@ -83,7 +83,7 @@ object RuleExtractor {
     private val invited = Regex(
         "(?i)(are (you|u|yall|y'all) (guys )?(still )?(coming|going|in\\b|down|joining|gonna be there|able to make)|(you|u) (guys )?(coming|down)\\b|can (you|u) (guys )?(come|make it|join|play)|" +
             "\\b(you|u) (guys |all )?in( or| ?$|\\?)|(would|are|will) (you|u) (be )?(free|available|around|up for|down) (to|for)\\b|what (time|day) works|when works|can (you|u|we) (guys )?(all )?meet\\b|who'?s (in|coming|going|down|playing|free)|who is (in|coming|going|down)|\\b(you|u) (tryna|trying to|tryin to)\\b|who (wants|all wants)|(anyone|anybody|yall|y'all|you guys) (want|wanna|down|coming|free|up for)|" +
-            "wanna\\b|(do )?(you|u) (guys )?(want|wanna|wannna)\\b|(^|[,.!?] |hey |hi |yo )want to\\b|join (us|me)\\b(?! in\\b)|come (with|over|hang|to|out|by|watch|join)|meet (me|us)\\b|welcome to (come|join)|(does|would|will) [^.!?]{3,40} work\\b[^.!]*\\?|if (you|u) (want|wanna|want to) (come|join|go|my extra|the extra|an extra|a ticket)|extra ticket|invited?\\b|you'?re invited|rsvp|let me know if you (can|want|'re|are)|" +
+            "wanna\\b|(do )?(you|u) (guys )?(want|wanna|wannna)\\b|(^|[,.!?] |hey |hi |yo )want to\\b|join (us|me)\\b(?! in\\b)|come (with|over|hang|to|out|by|watch|join)|meet (me|us)\\b|welcome to (come|join)|(does|would|will) [^.!?]{3,40} work\\b[^.!]*\\?|if (you|u) (want|wanna|want to) (come|join|go|my extra|the extra|an extra|a ticket)|if (you|u) (came|could come)|mean a lot if|extra ticket|invited?\\b|you'?re invited|rsvp|let me know if you (can|want|'re|are)|" +
             "let us know if you can|hope to see you|(having|hosting) (everyone|everybody|people|friends|the family|family|some people|you|yall|y'all|the team|a few people) (over|for)\\b|love to have (you|u)|love for (you|u) to|(you|u) should (come|join|stop by)|hope (you|u) can (come|make)|come (see|visit)\\b|need (at least )?(\\d+|a few|some|one|two|three|more) (more )?(people|players|subs?)|looking for (volunteers|people|players|subs?|helpers)|let'?s\\b(?! (you|me|us|him|her|them|see|go+\\W*$|get it|f\\w+ go))|up for|(should we|shall we|how about|what about))",
     )
     /** What comes after "wanna", "let's go", "coming to": the plan's own words when no event word is there. */
@@ -166,6 +166,7 @@ object RuleExtractor {
         val text = plain(Prefilter.combined(input))
         val now = sentences(input, text)
         val hits = join(now.mapNotNull { read(it, input, rules, zone) }, now, input, zone)
+        if (!input.isConversation && !input.fromShare && nothingToDo.containsMatchIn(text)) return nothing(text)
         // An email that lists lots of things to do on campus is a bulletin, not a plan of yours.
         if (!input.isConversation && !input.fromShare && (digest.containsMatchIn(text) || hits.count { it.kind == IdeaKind.Event && it.date != null } >= 3)) return nothing(text)
         val found = pick(hits, now, input, zone)
@@ -180,7 +181,15 @@ object RuleExtractor {
     private fun plain(t: String): String = hours(slang.fold(t.replace('’', '\'').replace(symbols, " ")) { acc, (r, w) -> r.replace(acc, w) })
     /** "Saturday 10-3" = 10am-3pm; "tomorrow 6-8" = 6pm-8pm. */
     private val range = Regex("(?i)\\b((?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?|today|tonight|tomorrow|tmrw|\\d(?:st|nd|rd|th)?|from)(,? )(\\d{1,2})(:\\d\\d)? ?[-–] ?(\\d{1,2})(:\\d\\d)?(?! ?[ap]\\.?m|[/\\d:%-])\\b")
-    private fun hours(t: String): String = range.replace(t) { m ->
+    /** "9-11am": the 9 is in the morning too. */
+    private val halfRange = Regex("(?i)(?<![\\d:/-])(\\d{1,2})(:\\d\\d)? ?[-–] ?(\\d{1,2})(:\\d\\d)? ?([ap])\\.?m\\b")
+    private fun hours(t: String): String = range.replace(halfRange.replace(t) { m ->
+        val a = m.groupValues[1].toInt(); val b = m.groupValues[3].toInt(); val pm = m.groupValues[5].equals("p", ignoreCase = true)
+        if (a !in 1..12 || b !in 1..12) return@replace m.value
+        // 11-1pm starts in the morning, 1-3pm doesn't.
+        val first = if (a % 12 <= b % 12) pm else !pm
+        "$a${m.groupValues[2]}${if (first) "pm" else "am"}-$b${m.groupValues[4]}${if (pm) "pm" else "am"}"
+    }) { m ->
         val a = m.groupValues[3].toInt(); val b = m.groupValues[5].toInt()
         if (a !in 1..12 || b !in 1..12) return@replace m.value
         val first = if (a in 7..11 && (a > b || b == 12 || (a >= 8 && a < b))) "am" else "pm"
@@ -192,6 +201,8 @@ object RuleExtractor {
         Regex("(?i)\\br (?=u\\b|you\\b|yall\\b)") to "are ", Regex("(?i)(?<![\\p{L}.])u(?![\\p{L}.])") to "you", Regex("(?i)\\bur\\b") to "your",
         Regex("(?i)\\btn\\b") to "tonight", Regex("(?i)^(\\W*(?:(?:perfect|ok|okay|cool|sure|great|nice|yeah|yes|lets do|let's do|how about|say)[, ]+)?)(\\d{1,2}(?::\\d\\d)?)(?= (?:at |works|is good|sounds good|then)\\b| ?\\?*$)") to "\$1at \$2", Regex("(?i)\\btysm\\b") to "thank you", Regex("(?i)\\bw/ ?") to "with ", Regex("(?i)\\bb4\\b") to "before", Regex("(?i)(?<!at |around |like |by |:)\\b(\\d{1,2}(:\\d\\d)?) ?-?ish\\b") to "around \$1", Regex("(?i)(?<=\\d) ?-?ish\\b") to "",
     )
+
+    private val nothingToDo = Regex("(?i)\\b(auto-?pay (is|has been) (on|set|scheduled|enabled)|no (further )?action (is |was )?(needed|required)|nothing (else )?(to do|you need to do)|you don'?t (need|have) to do anything)\\b")
 
     private fun nothing(text: String) = Extraction(
         kind = IdeaKind.None, what = "", going = if (invited.containsMatchIn(text)) Going.Invited else Going.Unknown, confidence = 0.35,
@@ -401,6 +412,8 @@ object RuleExtractor {
         Regex("(?i)^(grab|get|buy|pick up|bring|order) (some|more|one|it|them)( more)?\\b").find(title)?.let { m ->
             Regex("(?i)\\b(?:out of|low on|need|no more) (?:more |some |a |the )?([a-z][a-z ]{2,24}?)(?=,|\\.|!| can\\b| could\\b| and\\b| so\\b|$)").find(t)?.let { of -> title = m.groupValues[1] + " " + of.groupValues[1] + title.substring(m.range.last + 1) }
         }
+        // "Bring your student ID" at the end of a mail to everyone, with no day: not a to-do.
+        if (email && date == null && verb in extras) return null
         if (title.length < 3) return null
         return Found(IdeaKind.Task, sort, verb, title, s, date, sure = if (sort == Sort.Ask) 0.25 else 0.15, okUndated = sort == Sort.Ask && (!email || formal))
     }
@@ -438,6 +451,7 @@ object RuleExtractor {
         canI.find(t)?.let { m ->
             val lend = m.groupValues[1].lowercase() !in setOf("see", "copy", "have", "get")
             val who = askedBy(input.sender)
+            if (Regex("(?i)^(a|the) (ride|lift)\\b").containsMatchIn(m.groupValues[2])) return Triple(Sort.Ask, "drive", "Give ${who ?: "them"} " + m.groupValues[2] + rest(m.range.last + 1))
             return Triple(Sort.Ask, if (lend) "lend" else "send", (if (lend) "Lend " else "Send ") + (who ?: "them") + " " + m.groupValues[2] + rest(m.range.last + 1))
         }
         if (!t.trimEnd().endsWith("?")) dontForget.find(t)?.takeIf { m -> noun(m.groupValues[1]) == null }?.let { m -> return Triple(Sort.Ask, "remember", "Don't forget " + m.groupValues[1]) }

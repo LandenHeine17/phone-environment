@@ -2,7 +2,7 @@
 # Each starts on Wednesday, December 16, 2026 at 10:00. "+90 Sam: hi" = Sam, 90 minutes later. "Me" = the phone's owner.
 # want todo|plan|either "words the card should have" [day or day and time]; no want line = nothing should be asked.
 # bait = what the old reading suggested there from which message (0 = the first), for checking that the AI throws it out.
-# All of them were looked at while writing the rules in the end. How it did on the last 40 before that is in DATA_MODEL.md.
+# All of them were looked at while writing the rules in the end. How it did on the last 65 before that is in DATA_MODEL.md.
 
 === tune | People | Messages | Jamie | one
 +0 Jamie: the final was so hard today
@@ -1307,3 +1307,85 @@ want todo "rebase"
 === seen | People | Messages | Roommate Jay | one
 +0 Roommate Jay: i left my key, can you let me in around 10
 want either "let|key" 2026-12-16T22:00
+
+=== seen | People | Messages | Gabe | one
++0 Gabe: dude the wifi is so bad in here
+
+=== seen | People | Messages | Gabe | one
++0 Gabe: can you bring back my drill whenever you get a chance
+want todo "drill"
+
+=== seen | People | Messages | Gabe | one
++0 Gabe: chipotle at 6?
++2 Me: down
+want plan "chipotle" 2026-12-16T18:00
+
+=== seen | People | Messages | Mom | one
++0 Mom: We're picking up the ham Wednesday so don't worry about it
+
+=== seen | People | Messages | Mom | one
++0 Mom: Can you be home by 5 on Sunday? We're taking family pictures
+want either "home|picture" 2026-12-20
+
+=== seen | People | Messages | Mom | one
++0 Mom: Please call the insurance place about your card tomorrow
+want todo "insurance" 2026-12-17
+
+=== seen | People | Messages | Dad | one
++0 Dad: Snow Friday, leave early if you can
+
+=== seen | People | Messages | Iris | one
++0 Iris: my recital is saturday at 3 at kimball, would mean a lot if you came
+want plan "recital" 2026-12-19T15:00
+
+=== seen | People | Messages | Iris | one
++0 Iris: my recital went so well omg
+
+=== seen | People | Snapchat | Omar | one
++0 Omar: yo can i get a ride to the airport friday morning
+want either "ride|airport" 2026-12-18
+
+=== seen | People | Snapchat | Omar | one
++0 Omar: got a ride already nvm
+
+=== seen | People | GroupMe | Intramural Soccer | group
++0 Lena: Game time changed to 8:15pm Thursday, field 2
+want plan "game" 2026-12-17T20:15
+
+=== seen | People | GroupMe | Intramural Soccer | group
++0 Lena: good game everybody, same time next season
+
+=== seen | People | GroupMe | Intramural Soccer | group
++0 Lena: who can play goalie thursday
+want either "goalie|play" 2026-12-17
+
+=== seen | Clubs | GroupMe | Robotics Outreach | group
++0 Cody: we need 3 volunteers for the elementary school demo Friday 9-11am
+want either "demo|volunteer" 2026-12-18
+
+=== seen | Clubs | GroupMe | Robotics Outreach | group
++0 Cody: demo went great, kids loved the arm
+
+=== seen | School | Outlook | CSCE 101 grading | email
++0 Prof. Ortiz: Landen, please finish grading homework 9 by Thursday at noon. Thanks for your help this semester.
+want todo "grading" 2026-12-17T12:00
+
+=== seen | School | Outlook | Bookstore buyback | email
++0 Bookstore: Sell your books back December 14 through 18, 9 AM to 5 PM. Bring your student ID.
+
+=== seen | Updates | Gmail | Interview confirmation | email
++0 Hudson Labs: Your interview is scheduled for Tuesday, January 12 at 1:00 PM Central on Zoom.
+want plan "interview" 2027-01-12T13:00
+
+=== seen | Updates | Gmail | Your January bill | email
++0 Allo Fiber: Your bill of $65 is due January 3. AutoPay is on, so there's nothing to do.
+
+=== seen | Clubs | Slack | #arm | group
++0 Vik: standup moved to 9:30 tomorrow
+want plan "standup|meeting" 2026-12-17T09:30
+
+=== seen | Clubs | Slack | #arm | group
++0 Vik: finally got the encoder working, only took 6 hours
+
+=== seen | People | Instagram | noel.w | one
++0 noel.w: are you guys doing the polar plunge again this year?

@@ -153,4 +153,15 @@ class TastesTest {
         }
         assertNull(Taste.fromJson(org.json.JSONObject("{\"id\":\"x\",\"wish\":\"Never\",\"where\":\"Chat\"}")))
     }
+
+    @Test fun moreWaysPeopleSayIt() {
+        assertEquals("Only suggest anything about lunch from Lunabotics.", does("dont show me these unless its about lunch"))
+        assertEquals("Never suggest practice announcements from Lunabotics.", does("not for me"))
+        assertEquals("Never suggest asks from Lunabotics.", does("dont suggest when random people ask for stuff"))
+        assertTrue(does("no more food stuff").startsWith("Never suggest anything about food, dinner, lunch"))
+        assertEquals("no dinners leaves lunch alone", listOf("dinner", "supper"), Tastes.relatives("dinners"))
+        assertTrue(Tastes.relatives("dues").let { "venmo" in it && "homework" !in it })
+        assertNotNull(hear("it got the time wrong").hint)
+        assertNull(hear("only tell me if it's due soon").taste)
+    }
 }

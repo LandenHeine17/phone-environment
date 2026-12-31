@@ -182,11 +182,11 @@ object Tastes {
     /** Words you'd mean together. Saying one means all of them; the preview says so. */
     private val families = listOf(
         listOf("practice", "rehearsal", "training"),
-        listOf("dinner", "lunch", "breakfast", "brunch", "supper", "food", "meal"),
+        listOf("dinner", "supper"),
         listOf("exam", "final", "midterm", "quiz", "test"),
-        listOf("homework", "assignment", "hw", "due"),
+        listOf("homework", "assignment", "hw"),
         listOf("party", "kickback", "pregame"),
-        listOf("game", "match", "scrimmage", "tournament", "intramural"),
+        listOf("game", "match", "scrimmage"),
         listOf("meeting", "sync", "standup", "town hall"),
         listOf("workday", "work day", "build night", "work night"),
         listOf("church", "worship", "bible study", "small group", "service"),
@@ -198,8 +198,17 @@ object Tastes {
         listOf("appointment", "dentist", "doctor", "clinic", "checkup"),
         listOf("workshop", "webinar", "info session", "seminar", "career fair"),
     )
+    /** Saying the big word means everything in it; not the other way around ("no dinners" leaves lunch alone). */
+    private val wide = mapOf(
+        "food" to listOf("food", "dinner", "lunch", "breakfast", "brunch", "supper", "meal", "pizza", "tacos", "snack", "potluck", "bbq"),
+        "meal" to listOf("meal", "dinner", "lunch", "breakfast", "brunch", "supper"),
+        "sport" to listOf("sports", "basketball", "football", "volleyball", "soccer", "hockey", "baseball", "softball", "intramural", "tournament", "scrimmage", "game", "match"),
+        "school" to listOf("school", "exam", "final", "midterm", "quiz", "homework", "assignment", "class", "lecture", "lab", "recitation"),
+        "money" to listOf("money", "payment", "pay", "venmo", "zelle", "dues", "rent", "bill", "statement", "invoice", "owe"),
+    )
     fun relatives(word: String): List<String> {
         val w = word.lowercase().trim()
+        wide[stem(w)]?.let { return it }
         return families.firstOrNull { fam -> fam.any { stem(it) == stem(w) } } ?: listOf(w)
     }
 

@@ -37,6 +37,10 @@ object TasteParser {
 
     /** Things the rules have no way to check, so they say so instead of guessing. */
     private val tooFine = Regex("\\b(weekends?|weekdays?|weeks?|months?|hours?|minutes?|nights?|mornings?|evenings?|afternoons?|(too )?(far|early|late|soon)|more than|less than|\\d+|away)\\b")
+    private val wrong = Regex("\\b((got|has|have) .{0,20}wrong|(is|was|are|its|it's) (wrong|incorrect|off by)|wrong (time|day|date|name|chat|place)|duplicates?|(was|is|its|it's|here) (here |in here )?twice|same (one|thing) (again|twice))\\b")
+    private val aboutOnly = Regex("\\b(?:only\\b.*?\\b(?:if|when)|unless|except(?: if| when| for)?) (?:(?:it'?s |they'?re |it is |they are |that'?s |its )(?:about |for |an? |the |some )*|about |for )(?:an? |the |some )*([a-z][a-z' /]{2,40}?)\\W*$")
+    /** The whole of it: "not for me", "this isn't for me". */
+    private val shortNo = Regex("^\\W*(this|that|these|those|it)?('?s| is| are)? ?(not|isn'?t|aren'?t) (really )?(for me|my thing|my job|relevant( to me)?)\\W*$")
     private val done = Regex("\\b(already (have|had|on|in|there|added|got|know)|(on|in) my calendar already)\\b")
     private val talk = Regex("\\b(already happened|happened|in the past|is over|talking|chatting|joking|a joke|(isn'?t|not|aren'?t) (even )?(a |an |real |actual )*(plans?|events?|tasks?|to-?dos?))\\b")
     private val makeTodo = Regex("\\b(make|turn) (it|this|that|these|those|them|stuff like this) (into )?(a |an )?(to-?dos?|tasks?)\\b")
@@ -45,6 +49,7 @@ object TasteParser {
     private val sortWords = listOf(
         Regex("\\b(invit(e|es|ation|ations)|asking if i'?m (coming|going|free))\\b") to setOf(Sort.Invite),
         Regex("\\b(announcements?)\\b") to setOf(Sort.Notice),
+        Regex("\\b(when |if )?(random |other )?(people|someone|somebody) (just )?(ask|asks|asking|want|wants|need|needs)(?! me)( for)?( (stuff|things|help|favors|something))?\\b") to setOf(Sort.Ask, Sort.GroupAsk),
         Regex("\\b(deadlines?|due dates?)\\b") to setOf(Sort.Deadline),
         Regex("\\b(requests?|favou?rs?|chores?|errands?)\\b") to setOf(Sort.Ask, Sort.GroupAsk),
         Regex("\\b(to-?dos?|to dos?|tasks?)\\b") to setOf(Sort.Ask, Sort.GroupAsk, Sort.Deadline),
@@ -87,6 +92,13 @@ object TasteParser {
         if (done.containsMatchIn(s)) return Heard(null, hint = "Tap “Already on my calendar” below for that one.")
         if (talk.containsMatchIn(s)) return Heard(null, hint = "That one shouldn't have been here. I can't make a rule out of it, but No counts it against this kind.")
 
+        if (wrong.containsMatchIn(s)) return Heard(null, hint = "You can tap the card to fix its name or day. I can't learn from that kind of mistake yet.")
+
+        // "Only show these if it's a meeting", "nothing unless it's about lunch".
+        val onlyIf = aboutOnly.find(s)?.groupValues?.get(1)?.trim()?.split(' ', '/')?.filter { it.length >= 3 && it !in empty && it != "or" }.orEmpty()
+
+        if (onlyIf.isNotEmpty() && tooFine.containsMatchIn(aboutOnly.find(s)!!.value)) return Heard(null, aboutOnly.find(s)!!.groupValues[1].trim())
+
         // Which way it goes.
         val needs = when {
             notToYou.containsMatchIn(s) -> Need.ToYou
@@ -99,7 +111,9 @@ object TasteParser {
         val wish = when {
             makeTodo.containsMatchIn(s) -> Wish.AsTodo
             makePlan.containsMatchIn(s) -> Wish.AsPlan
+            shortNo.containsMatchIn(s) -> Wish.Never
             needs != null -> Wish.OnlyIf
+            onlyIf.isNotEmpty() -> Wish.OnlyAbout
             // "Only tell me about exams and homework."
             only.find(s)?.let { it.value == "only" && it.range.first < 12 } == true && Regex("\\b(about|show|suggest|want|care about|for|recommend)\\b").containsMatchIn(s) && !Regex("\\bif\\b|\\bwhen\\b").containsMatchIn(s) -> Wish.OnlyAbout
             asPlan.containsMatchIn(s) && !Regex("\\b(don'?t|never|stop)\\b").containsMatchIn(s) -> Wish.AsPlan
@@ -129,12 +143,13 @@ object TasteParser {
         val sorts = if (wish == Wish.AsTodo || wish == Wish.AsPlan) emptySet() else sortWords.filter { it.first.containsMatchIn(rest) }.flatMap { it.second }.toSet()
         sortWords.forEach { rest = it.first.replace(rest, " ") }
         if (tooFine.containsMatchIn(rest)) return Heard(null, tooFine.find(rest)!!.value)
-        val own = rest.split(Regex("[^\\p{L}\\p{N}'-]+")).map { it.trim('\'', '-') }.filter { it.length >= 3 && it !in empty }.distinct()
+        val own = if (wish == Wish.OnlyAbout && onlyIf.isNotEmpty()) onlyIf.take(4) else rest.split(Regex("[^\\p{L}\\p{N}'-]+")).map { it.trim('\'', '-') }.filter { it.length >= 3 && it !in empty }.distinct()
         // "stuff like this" with a word from the card narrows it to that word; words of its own stand by themselves.
         val points = likeThis.containsMatchIn(everywhere.replace(chat.replace(sender.replace(main, " "), " "), " "))
         val fromCard = own.filter { Tastes.hears(it, f) }
         val about = when {
             own.isEmpty() -> emptyList()
+            wish == Wish.OnlyAbout && onlyIf.isNotEmpty() -> own
             points && fromCard.isNotEmpty() -> fromCard
             points -> { missed = missed ?: own.joinToString(" "); emptyList() }
             else -> own.take(4)

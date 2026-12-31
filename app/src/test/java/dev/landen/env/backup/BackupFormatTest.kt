@@ -65,6 +65,13 @@ class BackupFormatTest {
         assertEquals(listOf(note), back.notes)
         assertEquals(screens, back.screens)
         val old = BackupFormat.decode(BackupFormat.encode(Backup(listOf(free), emptyList(), emptyList()), 5L).replace("\"version\": ${BackupFormat.VERSION}", "\"version\": 3"))
+        assertEquals(emptyList<dev.landen.env.ideas.Taste>(), old.tastes)
+        val taste = dev.landen.env.ideas.Taste(
+            "t1", dev.landen.env.ideas.Wish.OnlyIf, dev.landen.env.ideas.Where.Chat, "gm|c:luna", "Lunabotics", listOf("practice"), setOf(dev.landen.env.ideas.Sort.Notice),
+            dev.landen.env.ideas.Need.ToYou, "only if they ask me", 9,
+        )
+        val everywhere = taste.copy(id = "t2", where = dev.landen.env.ideas.Where.Everywhere, place = null, placeName = null, need = null, words = emptyList(), sorts = emptySet())
+        assertEquals(listOf(taste, everywhere), BackupFormat.decode(BackupFormat.encode(Backup(listOf(free), emptyList(), emptyList(), tastes = listOf(taste, everywhere)), 5L)).tastes)
         assertNull(old.roomLayout)
         assertEquals(emptyList<dev.landen.env.rooms.Note>(), old.notes)
         assertNull(old.screens)

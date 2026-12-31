@@ -11,7 +11,7 @@ if ! sudo modprobe v4l2loopback video_nr=0,1 card_label=front,back exclusive_cap
   git clone -q --depth 1 https://github.com/v4l2loopback/v4l2loopback /tmp/loopback && make -C /tmp/loopback 2>&1 | tail -15
   sudo insmod /tmp/loopback/v4l2loopback.ko video_nr=0,1 card_label=front,back exclusive_caps=1,1 || { sudo dmesg | tail -5; exit 1; }
 fi
-sudo chmod 666 /dev/video0 /dev/video1
+sudo udevadm settle; sleep 2; sudo chmod 666 /dev/video0 /dev/video1; ls -la /dev/video0 /dev/video1
 mkdir -p cam && cd cam
 get() { curl -sSfL -A "phone-env-ci-test" -o "$1" "https://commons.wikimedia.org/wiki/Special:FilePath/$2" && ls -la "$1" || echo "couldn't get $2"; }
 # Public domain (US military) and freely licensed clips from Wikimedia Commons, only for this test.

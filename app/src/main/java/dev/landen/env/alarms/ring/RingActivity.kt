@@ -129,38 +129,35 @@ class RingActivity : ComponentActivity() {
         val book by store.book.collectAsStateWithLifecycle()
         val ring = book.ringing.firstOrNull()
         val tried = trying
+        // The alarm this is about: the one that rings, or one you're turning off while it's snoozed.
+        val about = ring?.id ?: nap.takeIf { tried == null && book.nap(it) != null }
         when {
-            ring != null -> {
-                val alarm = book.alarm(ring.id)
-                // The next one in line starts from its own first screen.
-                LaunchedEffect(ring.id) { Challenges.of(ring.id); if (Challenges.finished == 0 && !RingState.quiet()) started = false }
+            about != null -> {
+                val alarm = book.alarm(about)
+                // The next one in line starts from its own first screen. A snooze that ends while you're at it changes nothing.
+                if (ring != null) LaunchedEffect(about) { Challenges.of(about); if (Challenges.finished == 0 && !RingState.quiet()) started = false }
+                else LaunchedEffect(about) { Challenges.reset(about); RingState.change { reset() } }
                 // Its first screen is never silent, however you got back to it.
                 LaunchedEffect(started) { if (!started) RingState.change { close() } }
-                BackHandler { started = false }
-                if (alarm != null) key(ring.id) {
-                    if (started) Steps(alarm, book.codes, onOver = { store.now { now, _ -> done(ring.id, now) } })
-                    else Ringing(
-                        alarm, due = ring.due, more = book.ringing.size - 1, test = ring.test,
-                        snoozeLeft = if (!book.canSnooze(ring)) null else if (alarm.snoozes == 0) "" else " · ${alarm.snoozes - ring.snoozes} left",
-                        onSnooze = { store.now { now, _ -> snooze(ring.id, now) } },
-                        onOff = { if (alarm.challenges.isEmpty()) store.now { now, _ -> done(ring.id, now) } else started = true },
-                        onEmergency = ::emergency,
-                    )
+                BackHandler { if (ring != null) started = false else finish() }
+                when {
+                    alarm == null -> if (ring == null) LaunchedEffect(Unit) { finish() }
+                    started && alarm.challenges.isNotEmpty() -> key(about) { Steps(alarm, book.codes, onOver = { store.now { now, _ -> done(about, now) } }) }
+                    ring != null -> key(about) {
+                        Ringing(
+                            alarm, due = ring.due, more = book.ringing.size - 1, test = ring.test,
+                            snoozeLeft = if (!book.canSnooze(ring)) null else if (alarm.snoozes == 0) "" else " · ${alarm.snoozes - ring.snoozes} left",
+                            onSnooze = { store.now { now, _ -> snooze(about, now) } },
+                            onOff = { if (alarm.challenges.isEmpty()) store.now { now, _ -> done(about, now) } else started = true },
+                            onEmergency = ::emergency,
+                        )
+                    }
+                    else -> Snoozed(alarm, book.nap(about)?.until ?: 0, onOff = { if (alarm.challenges.isEmpty()) store.now { now, _ -> done(about, now) } else started = true }, onBack = ::finish)
                 }
             }
             tried != null -> {
                 BackHandler { finish() }
                 key(tried) { One(tried, book.codes, title = "Trying it out", swapFor = null, onSwap = {}, closing = "Close" to ::finish) { Toast.makeText(this, "Done. That's how it turns off.", Toast.LENGTH_SHORT).show(); finish() } }
-            }
-            nap != 0 && book.nap(nap) != null -> {
-                BackHandler { finish() }
-                val alarm = book.alarm(nap)
-                LaunchedEffect(nap) { Challenges.reset(nap); RingState.change { reset() } }
-                when {
-                    alarm == null -> finish()
-                    started && alarm.challenges.isNotEmpty() -> Steps(alarm, book.codes, onOver = { store.now { now, _ -> done(alarm.id, now) } })
-                    else -> Snoozed(alarm, book.nap(nap)!!.until, onOff = { if (alarm.challenges.isEmpty()) store.now { now, _ -> done(alarm.id, now) } else started = true }, onBack = ::finish)
-                }
             }
             else -> LaunchedEffect(Unit) { finish() }
         }
@@ -199,7 +196,7 @@ class RingActivity : ComponentActivity() {
         LaunchedEffect(stuck) { stuck?.let { if (live) RingState.change { now -> this.stuck(now) }; Log.i("EnvAlarms", "challenge ${c.kind.name} can't run here") } }
         Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = if (live) 2.dp else 12.dp))
-            if (live) SoundBack(ringing)
+            if (live) SoundBack(ringing, if (stuck == null) "Keep going and it goes quiet again." else "Do the math and it goes quiet again.")
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val why = stuck
                 if (why == null) ChallengeScreen(c, codes, onBusy = { if (live) RingState.change { now -> progress(c.kind, now) } }, onStuck = { stuck = it }, onDone = onDone)
@@ -289,14 +286,14 @@ private fun sky(): Brush = Brush.verticalGradient(
 
 /** Says that the sound is about to come back, and how to keep it away. Keeps its line when there's nothing to say, so nothing jumps. */
 @Composable
-private fun SoundBack(ringing: Boolean) {
+private fun SoundBack(ringing: Boolean, back: String) {
     var left by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(Unit) { while (true) { left = RingState.hush.left(SystemClock.elapsedRealtime()); delay(250) } }
     val ms = left
     Text(
         when {
             !ringing || ms == null || ms > Hush.WARN -> ""
-            ms == 0L -> "Keep going and it goes quiet again."
+            ms == 0L -> back
             else -> "Still there? The sound comes back in ${(ms + 999) / 1000}."
         },
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, minLines = 1, maxLines = 1,

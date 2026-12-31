@@ -86,6 +86,7 @@ class RingService : Service() {
         AlarmNotes.update(this, b)
         if (ring == now) return
         val sameOne = now?.id == ring.id
+        val fresh = now == null
         // You were already turning it off while it was snoozed: it stays silent and you go on where you are.
         val going = Challenges.isFor(ring.id) && RingState.quiet()
         now = ring
@@ -96,7 +97,9 @@ class RingService : Service() {
             if (!sameOne) Challenges.reset(ring.id)
             RingState.hush.reset()
         }
-        silence = 0
+        // Android ended this process in the middle: how long it had been silent is lost, so it rings for a bit at least.
+        val over = System.currentTimeMillis() - ring.since - AlarmBook.ROUND
+        silence = if (fresh && over in -AT_LEAST..5 * AT_LEAST) over + AT_LEAST else 0
         lastTick = 0
         wasQuiet = false
         backAt = 0
@@ -187,6 +190,7 @@ class RingService : Service() {
     companion object {
         private const val TAG = "EnvAlarms"
         private const val TICK = 500L
+        private const val AT_LEAST = 2 * 60_000L
         /** Renewed every 20 seconds while it rings. */
         private const val WAKE_MS = 5 * 60_000L
         @Volatile private var running = false

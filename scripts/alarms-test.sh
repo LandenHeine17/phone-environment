@@ -138,7 +138,7 @@ check "after 15 minutes it rests" quiet "$(until_is 5 quiet sound)"
 clock 123007202026.45
 check "and rings again" playing "$(until_is 15 playing sound)"
 S am force-stop $P
-check "force stop ends it (Android's rule)" quiet "$(sound)"
+check "force stop ends it (Android's rule)" quiet "$(until_is 3 quiet sound)"
 home; sleep 9
 check "and opening Phone Env brings it back" playing "$(until_is 15 playing sound)"
 tap "Turn off"

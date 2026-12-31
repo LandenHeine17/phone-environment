@@ -13,7 +13,7 @@ setup
 
 say "--- math, then shaking"
 ring Morning "[$MATH,{\"kind\":\"Shake\",\"level\":1,\"count\":10}]"
-say "      buzzing while it rings: $(buzzing)"
+say "      buzzing while it rings: $(buzzing)"; S dumpsys vibrator_manager | grep -iE "vibrating|current" | head -6
 tap "Start the challenge"
 check "silent as soon as the challenge is open" quiet "$(until_is 2 quiet sound)"
 check "it doesn't buzz either" no "$(buzzing)"
@@ -38,7 +38,7 @@ say "--- dozing off over math, near the end of its 15 minutes"
 ring Doze "[$MATH]"
 clock 123007142026.20
 tap "Start the challenge"; check "silent" quiet "$(until_is 2 quiet sound)"
-sleep 44; shot 02-still-there; say "      $(texts | grep -oE 'text="(Still|Keep going)[^"]*"')"
+sleep 49; shot 02-still-there; say "      $(texts | grep -oE 'text="(Still|Keep going)[^"]*"')"
 check "a minute of nothing: it rings" playing "$(until_is 40 playing sound)"
 check "for a while longer, not just until 7:15" "playing on" "$(sleep 15; sound) $(rings)"
 solve wrong; check "a key and it's silent" "quiet on" "$(until_is 2 quiet sound) $(rings)"; sleep 1
@@ -64,7 +64,7 @@ S am start -n $P/.MainActivity --es $P.SCREEN alarms > /dev/null; sleep 5
 tap "Nap"; sleep 1; tap "Start the challenge"; solve; shot 03-nap-math
 clock 123007052026.30; sleep 5
 check "it's ringing again, but silent, you're at it" "on quiet" "$(rings) $(sound)"; shot 04-nap-over
-has "with the math still there" "of 3" "$(texts)"
-for _ in 1 2 3; do [ "$(rings)" = on ] && solve; done; check "off" "off quiet" "$(until_is 5 off rings) $(sound)"
+has "with what you'd done so far" "2 of 3" "$(texts)"
+solve; solve; check "off" "off quiet" "$(until_is 5 off rings) $(sound)"
 adb logcat -d -s EnvAlarms | tr -d '\r' | grep -E "silent|sound back" | tail -30 | cut -c7-80
 finish

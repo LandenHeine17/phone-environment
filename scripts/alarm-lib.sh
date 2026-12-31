@@ -51,6 +51,14 @@ plan() { S am broadcast --receiver-foreground -n $P/.alarms.AlarmSystemReceiver 
 book() { S cat $DE/alarms.json; }
 clock() { S date "$1" > /dev/null; sleep 1; } # MMDDhhmmYYYY.ss
 
+# Takes the PIN off again.
+unlock() {
+  for _ in 1 2 3 4; do
+    S input keyevent KEYCODE_WAKEUP; S wm dismiss-keyguard; sleep 2; S input text 1234; S input keyevent KEYCODE_ENTER; sleep 4
+    [ "$(locked)" = false ] && break
+  done
+  S locksettings clear --old 1234 > /dev/null
+}
 # Math problems on the screen.
 solve() { # answers whatever is on the screen; $1 = wrong first
   local q a k; q=$(texts | grep -oE 'text="[0-9]+ [+×][^"]*="' | head -1 | sed 's/text="//; s/ ="//')

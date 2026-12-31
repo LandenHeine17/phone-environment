@@ -86,7 +86,7 @@ If Home is broken or crashing:
 - **Alarms:** a list with a switch each, + for a new one: time, days, name, sound, volume, snooze, and up to five
   challenges to do before it stops: math, shaking the phone, scanning a barcode or QR code you saved, or push-ups the
   camera counts. Any of them can be swapped for math, so a dark room or a missing permission can't trap you, and the
-  emergency dialer is always one tap away. Hold an alarm to skip its next time or to ring it now. "Wake me up at 7" after a shake
+  emergency dialer is always one tap away. It's silent while you do a challenge; stop for a while and the sound comes back until you go on. Hold an alarm to skip its next time or to ring it now. "Wake me up at 7" after a shake
   sets one. They ring over the lock screen on the phone's own speaker, on silent too, in a process of their own
   (`:alarm`) that Home can't take down, and after a restart also before the first unlock. No app can ring while the
   phone is off, or after a force stop until it's opened again.

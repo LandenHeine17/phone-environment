@@ -59,8 +59,8 @@ check "over Home" up "$(until_is 10 up screen)"; sleep 1; shot 14-ringing
 tap "Start the challenge"; shot 15-shake
 for _ in $(seq 9); do adb emu sensor set acceleration 45:9.8:0 > /dev/null; sleep 0.35; adb emu sensor set acceleration -45:9.8:0 > /dev/null; sleep 0.35; done
 adb emu sensor set acceleration 0:9.8:0 > /dev/null; sleep 1
-check "ten shakes turn it off" quiet "$(until_is 5 quiet sound)"
-[ "$(sound)" = playing ] && { shot 16-shake-left; say "$(texts | grep -oE 'text="[^"]+"' | tr '\n' ' ')"; }
+check "ten shakes turn it off" off "$(until_is 5 off rings)"
+[ "$(rings)" = on ] && { shot 16-shake-left; say "$(texts | grep -oE 'text="[^"]+"' | tr '\n' ' ')"; }
 check "and the shake commands kept out of it" no "$(S dumpsys activity activities | grep topResumedActivity= | grep -q CommandActivity && echo yes || echo no)"
 
 say "--- a challenge that can't run"

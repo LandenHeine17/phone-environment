@@ -28,6 +28,8 @@ hold() { local xy; xy=$(at "$1"); if [ -n "$xy" ]; then S input swipe $xy $xy 90
 
 # Is the alarm's sound playing (as the phone sees it)? And its screen: on top, or not.
 sound() { S dumpsys audio | grep -E "AudioPlaybackConfiguration" | grep -E "state:started" | grep -qE "USAGE_ALARM|USAGE_MEDIA|USAGE_ASSISTANCE_ACCESSIBILITY" && echo playing || echo quiet; }
+# Is it still waiting to be turned off? It is while it's silent for a challenge too.
+rings() { book | grep -q '"ringing":\[{' && echo on || echo off; }
 screen() { S dumpsys activity activities | grep -E "topResumedActivity=" | head -1 | grep -q RingActivity && echo up || echo no; }
 awake() { S dumpsys power | grep -oE "mWakefulness=[A-Za-z]+" | head -1 | cut -d= -f2; }
 locked() { S dumpsys window policy | grep -m1 -oE "showing=(true|false)" | cut -d= -f2; }
@@ -48,6 +50,18 @@ alarms() {
 plan() { S am broadcast --receiver-foreground -n $P/.alarms.AlarmSystemReceiver -a android.intent.action.MY_PACKAGE_REPLACED > /dev/null; sleep 2; }
 book() { S cat $DE/alarms.json; }
 clock() { S date "$1" > /dev/null; sleep 1; } # MMDDhhmmYYYY.ss
+
+# Math problems on the screen.
+solve() { # answers whatever is on the screen; $1 = wrong first
+  local q a k; q=$(texts | grep -oE 'text="[0-9]+ [+×][^"]*="' | head -1 | sed 's/text="//; s/ ="//')
+  a=$(python3 -c "print(eval('''$q'''.replace('×','*')))" 2>/dev/null); [ -z "$a" ] && { bad "no problem on the screen"; return; }
+  [ "${1:-}" = wrong ] && a=$((a + 1))
+  local page; page=$(texts); for k in $(echo "$a" | grep -o .); do S input tap $(echo "$page" | python3 -c "
+import re,sys
+n=[m for m in re.findall(r'<node [^>]*>',sys.stdin.read()) if ' text=\"$k\"' in m][-1]
+a,b,c,d=map(int,re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n).groups());print((a+c)//2,(b+d)//2)"); sleep 0.4; done
+  S input tap $(at Check "$page"); sleep 2
+}
 
 setup() {
   adb root > /dev/null; sleep 3; adb wait-for-device

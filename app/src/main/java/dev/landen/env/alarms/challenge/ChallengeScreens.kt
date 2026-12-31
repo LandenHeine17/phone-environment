@@ -67,7 +67,7 @@ import dev.landen.env.core.ui.rememberHaptics
 import kotlinx.coroutines.delay
 
 /**
- * One challenge on the whole screen. [onBusy] says you're working on it (the alarm gets quieter),
+ * One challenge on the whole screen. [onBusy] says you just did something for it (the alarm stays silent),
  * [onStuck] that it can't work here, with why; whoever shows this then offers something else.
  */
 @Composable
@@ -217,7 +217,6 @@ fun ScanScreen(code: SavedCode?, onBusy: () -> Unit, onStuck: (String) -> Unit, 
         return
     }
     LaunchedEffect(other) { if (other) { delay(2_000); other = false } }
-    LaunchedEffect(Unit) { onBusy() } // time to walk there
     CodeCamera(
         title = "Scan ${code.name}",
         body = if (other) "That's a different code." else "Hold the code you saved in front of the camera.",
@@ -317,8 +316,9 @@ fun PushUpScreen(c: Challenge, onBusy: () -> Unit, onStuck: (String) -> Unit, on
                     runCatching { beep?.startTone(ToneGenerator.TONE_PROP_BEEP, 120) }
                     if (count >= c.count) { over = true; onDone() }
                 }
+                // Going down and coming up count as doing something. Only lying in front of the camera doesn't.
+                if (counter.hint != hint && counter.hint in setOf(PushUpCounter.Hint.Down, PushUpCounter.Hint.Up)) onBusy()
                 hint = counter.hint
-                if (hint != PushUpCounter.Hint.NoBody) onBusy()
             }
             // What the tracker sees, on top of you, so you know it has you.
             Canvas(Modifier.fillMaxSize()) {

@@ -24,10 +24,10 @@ show scale=300:300 -loop 1 -i cam/other.png
 S locksettings set-pin 1234 > /dev/null; S input keyevent KEYCODE_SLEEP
 check "it rings" playing "$(until_is 40 playing sound)"; sleep 3
 tap "Start the challenge"; sleep 6; shot 01-scan-other
-check "another code doesn't turn it off" playing "$(sound)"
+check "another code doesn't turn it off" on "$(rings)"; check "and it's silent while you look for the right one" quiet "$(sound)"
 show scale=300:300 -loop 1 -i cam/qr.png
-check "the saved one does, on the lock screen" quiet "$(until_is 30 quiet sound)"
-[ "$(sound)" = playing ] && shot 02-scan-left
+check "the saved one does, on the lock screen" off "$(until_is 30 off rings)"
+[ "$(rings)" = on ] && shot 02-scan-left
 S input keyevent KEYCODE_WAKEUP; S wm dismiss-keyguard; sleep 1; S input text 1234; S input keyevent KEYCODE_ENTER; sleep 3; S locksettings clear --old 1234 > /dev/null; home
 
 say "--- saving a code"

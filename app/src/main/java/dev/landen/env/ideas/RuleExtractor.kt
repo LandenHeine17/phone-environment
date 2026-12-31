@@ -738,7 +738,7 @@ object RuleExtractor {
     private val noAnywhere = Regex("(?i)\\b(can'?t (make it|come|go|do it|tonight|sorry)|won'?t be able|not gonna make it|rain ?check|have to pass)\\b")
     private val doneByYou = Regex("(?i)\\b(already (did|sent|done|paid|submitted|brought|got)|just (sent|did|paid|submitted)|i did (it )?(yesterday|already)|sent it|it'?s done|done!?$|yeah yesterday)|^\\W*(sent|paid|done|did|ordered|submitted|emailed|venmoed|texted|called|bought|grabbed)( (it|you|them|him|her))?\\b.{0,12}$")
     private val offOneToOne = Regex("(?i)\\b(can'?t (make it|come|tonight|today|do it|anymore)|have to cancel|gotta cancel|never ?mind|nvm|rain ?check|something came up|raincheck)\\b")
-    private val takenBy = Regex("(?i)^\\W*(on it|i'?(ve)? got it|i can( do (it|that))?|i'?ll (do|get|send|bring|grab|take|handle|print) |got it covered|i did|done|yep|sure)\\b?")
+    private val takenBy = Regex("(?i)^\\W*(on it|i'?(ve)? got it|i can( do (it|that))?|i'?ll (do|get|send|bring|grab|take|handle|print) |got it covered|i did|done|yep|sure)")
 
     /** Does this message settle the [sort] card that's waiting in the same chat? */
     fun closes(text: String, isSelf: Boolean, isGroup: Boolean, sort: Sort?): Close? {

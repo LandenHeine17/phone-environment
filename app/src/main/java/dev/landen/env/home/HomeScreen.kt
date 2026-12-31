@@ -290,7 +290,7 @@ private fun ModeOnNote(active: ActiveMode, accent: Color, onDismiss: () -> Unit)
     }
 }
 
-/** "2 questions in Review": calendar ideas waiting for you. Never a notification. */
+/** "2 suggestions in Review": to-dos and plans waiting for you. Never a notification. */
 @Composable
 private fun ReviewChip(count: Int, accent: Color, onClick: () -> Unit) {
     Row(
@@ -306,7 +306,7 @@ private fun ReviewChip(count: Int, accent: Color, onClick: () -> Unit) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
         Spacer(Modifier.width(10.dp))
         Text(
-            if (count == 1) "1 question in Review" else "$count questions in Review",
+            if (count == 1) "1 suggestion in Review" else "$count suggestions in Review",
             color = Color.White.copy(alpha = 0.9f),
             fontSize = 15.sp,
         )

@@ -4,7 +4,7 @@ import java.time.DayOfWeek
 
 /**
  * Step 4: which calendar and what name, copied from your calendar-update skill so the phone files
- * things the same way Claude Code does. The words are editable in Settings → Calendar ideas; the
+ * things the same way Claude Code does. The words are editable in Settings → Suggestions from messages; the
  * five calendars and the never-write list are fixed in code, so no setting or message can make the
  * phone write anywhere else.
  */

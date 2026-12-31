@@ -7,7 +7,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** How Review asks: one question per card, worded the way you'd say it. Plain Kotlin, tested. */
+/** What a Review card says: when it is and why it's here, worded the way you'd say it. Plain Kotlin, tested. */
 object ReviewText {
     fun whenText(start: Long?, hasTime: Boolean, now: Long, zone: ZoneId = IdeaTime.phone(), is24h: Boolean = false): String? {
         start ?: return null
@@ -25,24 +25,39 @@ object ReviewText {
         return "$day at $time"
     }
 
-    fun question(i: CalendarIdeaEntity, now: Long, zone: ZoneId = IdeaTime.phone(), is24h: Boolean = false, terms: List<Term> = Repeats.DEFAULT_TERMS): String {
+    /** The line under the name: when it is, or when it's due. */
+    fun line(i: CalendarIdeaEntity, now: Long, zone: ZoneId = IdeaTime.phone(), is24h: Boolean = false, terms: List<Term> = Repeats.DEFAULT_TERMS): String {
         val w = whenText(i.startAt, i.hasTime, now, zone, is24h)
-        val reason = i.reason.orEmpty()
+        val place = i.location?.takeIf { i.kind != IdeasRepository.KIND_TASK }?.let { " at $it" }.orEmpty()
         return when {
-            i.kind == IdeasRepository.KIND_TASK -> "Add \u201c${i.title}\u201d as a task${w?.let { " due $it" } ?: ""}?"
-            reason.startsWith("New place") -> "${i.title} has a new place: ${i.location}. Update it?"
-            w == null -> "Should I add ${i.title}? I couldn't read the date."
+            i.kind == IdeasRepository.KIND_TASK -> if (w == null) "No due date" else "Due $w"
+            w == null -> "No day given"
             i.repeats && i.hasTime && i.startAt != null -> Repeats.rule(i.startAt, terms, zone)?.let { r ->
-                val first = whenText(r.firstStart, true, now, zone, is24h)
-                "Should I add ${i.title} every week, starting $first? ${r.describe(zone)}."
-            } ?: "Should I add ${i.title}, $w? It repeats, but no school term is saved after it, so it goes in once."
-            i.repeats -> "Should I add ${i.title}, repeating, starting $w?"
-            !i.hasTime -> "Should I add ${i.title} on $w? No time was given."
-            reason.startsWith("Clashes with ") -> "Should I add ${i.title}, $w? It clashes with ${reason.removePrefix("Clashes with ")}."
-            i.going == "invited" -> "Are you going to ${i.title}, $w?"
-            else -> "Should I add ${i.title}, $w?"
+                "Every week from ${whenText(r.firstStart, true, now, zone, is24h)}$place. ${r.describe(zone)}"
+            } ?: "${w.cap()}$place. It repeats, but no school term is saved after it, so it goes in once"
+            i.repeats -> "${w.cap()}$place, repeating"
+            else -> w.cap() + place
         }
     }
+
+    /** Why it's here, in a few words: who asked, or what kind of message it was. */
+    fun why(i: CalendarIdeaEntity): String {
+        val who = i.sender?.takeIf { it.isNotBlank() }
+        val chat = i.chatName ?: who ?: i.sourceLabel
+        val group = i.chatName != null && i.chatName != who
+        return when {
+            i.fromShare -> "You shared it"
+            else -> when (Sort.parse(i.sort)) {
+                Sort.Ask -> if (group && who != null) "$who asked in $chat" else "${who ?: chat} asked"
+                Sort.GroupAsk -> "${who ?: "Someone"} asked everyone in $chat"
+                Sort.Deadline -> "Due date from $chat"
+                Sort.Invite -> if (group && who != null) "$who asked in $chat" else "${who ?: chat} asked you along"
+                Sort.Notice, null -> if (group && who != null) "$who in $chat" else "From $chat"
+            }
+        } + " · ${i.sourceLabel}".takeUnless { i.fromShare }.orEmpty()
+    }
+
+    private fun String.cap() = replaceFirstChar { it.uppercase() }
 
     /** Cards for an event in the next 24 hours sit on top; then by date; no date last. */
     fun order(ideas: List<CalendarIdeaEntity>, now: Long): List<CalendarIdeaEntity> =

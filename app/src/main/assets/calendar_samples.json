@@ -239,7 +239,7 @@
   "sender": "Prof. Lee",
   "expect": {
    "status": "review",
-   "title": "MATH 314 – Exam",
+   "title": "MATH 314 – Exam 2",
    "calendar": "Landen's Classes",
    "where": "Henzlik 124",
    "at": "2026-12-17T18:30"
@@ -426,8 +426,8 @@
    "status": "review",
    "title": "Dinner",
    "calendar": "Personal",
-   "reasonStarts": "No time given",
-   "at": "2026-12-20"
+   "reasonStarts": "No AM or PM",
+   "at": "2026-12-20T18:00"
   }
  },
  {

@@ -26,7 +26,7 @@ object Resolve {
     /** The model (or rules) copied [whenPhrase]; DateParser decides the time. Null = couldn't read it. */
     fun resolve(ext: Extraction, postTime: Long, kind: IdeaKind, zone: ZoneId): Resolved? {
         val phrase = ext.whenPhrase?.takeIf { it.isNotBlank() } ?: return null
-        val posted = ZonedDateTime.ofInstant(Instant.ofEpochMilli(postTime), zone)
+        val posted = ZonedDateTime.ofInstant(Instant.ofEpochMilli(ext.saidAt ?: postTime), zone)
         val p = DateParser.parse(phrase, posted) ?: return null
         val start = p.at.toInstant().toEpochMilli()
         if (kind == IdeaKind.Task || !p.hasTime) return Resolved(start, null, p.hasTime)
@@ -109,7 +109,7 @@ object Decide {
         if (rules.mentionsAlreadyThere(text)) return Decision(IdeaStatus.ALREADY, "PROTO meetings already land on your calendar as invites")
         val day = resolved?.let { IdeaTime.day(it.start, it.hasTime).dayOfWeek }
         if (rules.skipped(text, day)) return Decision(IdeaStatus.SKIPPED, "On your skip list")
-        if (resolved != null && ext.kind == IdeaKind.Event && (resolved.end ?: resolved.start) < now) return null
+        if (resolved != null && (resolved.end ?: resolved.start) < now) return null
         if (dedupe is Dedupe.Result.Same) {
             return if (dedupe.newLocation != null) Decision(IdeaStatus.REVIEW, "New place: ${dedupe.newLocation}")
             else Decision(IdeaStatus.ALREADY, "Already on ${dedupe.event.calendar ?: "your calendar"}")
@@ -120,20 +120,21 @@ object Decide {
         val askBecause = when {
             suspicious -> "The message reads like instructions, so it waits for you"
             input.fromShare -> "Shared to Phone Env"
-            resolved == null -> "No date I could read"
+            resolved == null -> ""
             ext.repeats -> "It repeats"
             calendar in CalendarRules.REVIEW_ONLY -> "Abby's classes only come from Review"
             ext.kind == IdeaKind.Event && !resolved.hasTime -> "No time given"
+            ext.guessedTime -> "No AM or PM given, so the time is my guess"
             dedupe is Dedupe.Result.Clash -> "Clashes with ${dedupe.event.title}"
-            ext.kind == IdeaKind.Event && ext.going == Going.Invited -> "You're invited"
-            !autoAddOn -> "Watch-only for now"
-            ext.kind == IdeaKind.Task -> "Tasks always wait for you"
+            ext.kind == IdeaKind.Event && ext.going == Going.Invited -> ""
+            // Adding on its own is off, and to-dos always wait for you: nothing to explain.
+            !autoAddOn || ext.kind == IdeaKind.Task -> ""
             score < AUTO_SCORE -> "Not sure enough to add on its own"
             !trusted -> "This chat hasn't earned auto-add yet"
             ext.kind == IdeaKind.Event && ext.going != Going.Yes && !official(input) -> "Not sure you're going"
             else -> null
         }
-        return if (askBecause != null) Decision(IdeaStatus.REVIEW, askBecause)
+        return if (askBecause != null) Decision(IdeaStatus.REVIEW, askBecause.ifEmpty { null })
         else Decision(if (ext.kind == IdeaKind.Task) IdeaStatus.TASK else IdeaStatus.ADDED, null, autoAdded = true)
     }
 

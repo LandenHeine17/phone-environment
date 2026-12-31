@@ -2,7 +2,6 @@ package dev.landen.env.todo
 
 import dev.landen.env.data.EnvDatabase
 import dev.landen.env.data.TodoEntity
-import dev.landen.env.data.TodoPatternEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -11,9 +10,8 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /**
- * To-dos: your own, plus ones suggested from notifications. Suggestions wait for a check or an X;
- * Canvas due dates go straight to Active. Dismissing the same kind of suggestion a few times
- * (same app + same task word) stops it being suggested.
+ * Your to-do list: what you typed or said, what you said yes to in Review, and due dates from Canvas.
+ * Suggestions aren't here: they wait in Review ([dev.landen.env.ideas.IdeasRepository]).
  */
 class TodoRepository(
     private val db: suspend () -> EnvDatabase,
@@ -24,35 +22,35 @@ class TodoRepository(
 
     fun observeAll(): Flow<List<TodoEntity>> = flow { emitAll(db().todos().observeAll()) }
     fun observeActive(limit: Int): Flow<List<TodoEntity>> = flow { emitAll(db().todos().observeActive(limit)) }
-    fun observeSuggestedCount(): Flow<Int> = flow { emitAll(db().todos().observeSuggestedCount()) }
 
-    /** Runs on every new notification message. Returns the new to-do's id, or null. */
-    suspend fun consider(input: DetectInput, feedItemId: Long?): Long? {
-        val s = TodoDetector.detect(input, zone()) ?: return null
+    /** A Canvas notification with a due date in it. Returns the new to-do's id, or null. */
+    suspend fun addCanvasDue(course: String?, text: String, postTime: Long, feedItemId: Long?): Long? {
+        val s = TodoDetector.canvas(course, text, postTime, zone()) ?: return null
         val dao = db().todos()
-        if (!s.autoAdd) {
-            val p = dao.pattern(s.patternKey)
-            if (p != null && TodoLearning.isMuted(p.accepted, p.dismissed)) return null
-        }
-        val key = dedupeKey(input.packageName, s.title, s.dueAt)
+        val key = dedupeKey(TodoDetector.CANVAS, s.title, s.dueAt)
         if (dao.byDedupeKey(key) != null) return null
-        val id = dao.insert(
+        return dao.insert(
             TodoEntity(
                 title = s.title,
                 dueAt = s.dueAt,
                 hasTime = s.hasTime,
                 datePhrase = s.datePhrase,
                 sourceFeedItemId = feedItemId,
-                sourcePackage = input.packageName,
-                patternKey = s.patternKey,
-                origin = if (s.autoAdd) ORIGIN_CANVAS else ORIGIN_SUGGESTED,
-                status = if (s.autoAdd) STATUS_ACTIVE else STATUS_SUGGESTED,
+                sourcePackage = TodoDetector.CANVAS,
+                patternKey = null,
+                origin = ORIGIN_CANVAS,
+                status = STATUS_ACTIVE,
                 createdAt = System.currentTimeMillis(),
                 doneAt = null,
                 dedupeKey = key,
             ),
-        )
-        return id.takeIf { it > 0 }
+        ).takeIf { it > 0 }?.also { onChanged() }
+    }
+
+    /** Dropped by hand often enough in the old Suggested list that it stays quiet. */
+    suspend fun wasMuted(packageName: String, text: String): Boolean {
+        val p = TodoLearning.key(packageName, text)?.let { db().todos().pattern(it) } ?: return false
+        return TodoLearning.isMuted(p.accepted, p.dismissed)
     }
 
     /** Quick add: "buy batteries friday" gets Friday as its due date. */
@@ -104,21 +102,6 @@ class TodoRepository(
         ).takeIf { it > 0 }.also { onChanged() }
     }
 
-    suspend fun accept(id: Long) = changeSuggestion(id, accepted = true)
-    suspend fun dismissSuggestion(id: Long) = changeSuggestion(id, accepted = false)
-
-    private suspend fun changeSuggestion(id: Long, accepted: Boolean) {
-        val dao = db().todos()
-        val t = dao.get(id) ?: return
-        if (t.status != STATUS_SUGGESTED) return
-        dao.update(t.copy(status = if (accepted) STATUS_ACTIVE else STATUS_DISMISSED, dirty = true))
-        onChanged()
-        t.patternKey?.let { key ->
-            val p = dao.pattern(key) ?: TodoPatternEntity(key, 0, 0)
-            dao.putPattern(if (accepted) p.copy(accepted = p.accepted + 1) else p.copy(dismissed = p.dismissed + 1))
-        }
-    }
-
     suspend fun setDone(id: Long, done: Boolean) {
         val dao = db().todos()
         val t = dao.get(id) ?: return
@@ -166,7 +149,6 @@ class TodoRepository(
     }
 
     companion object {
-        const val STATUS_SUGGESTED = "suggested"
         const val STATUS_ACTIVE = "active"
         const val STATUS_DONE = "done"
         const val STATUS_DISMISSED = "dismissed"

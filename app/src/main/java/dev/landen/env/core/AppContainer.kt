@@ -195,7 +195,7 @@ class AppContainer(context: Context) {
             pipeline = pipeline,
             codes = codes,
             todos = todos,
-            skipTodos = { pkg -> safeMode.isOn || pkg in settings.current.quietApps || pkg == lockPartyPackage() },
+            skipTodos = { pkg -> safeMode.isOn || pkg in settings.current.quietApps },
             problems = problems,
             onLearnedHit = { id -> learnedStats.record(id) },
             ideas = { input ->
@@ -216,7 +216,7 @@ class AppContainer(context: Context) {
         )
     }
 
-    // --- Calendar ideas ---
+    // --- Suggestions from messages (Review) ---
     val calendarWriter: CalendarWriter by lazy { CalendarWriter(appContext) }
 
     fun ideaSettings(): IdeaSettings {
@@ -230,6 +230,9 @@ class AppContainer(context: Context) {
             includeLine = s.ideasIncludeLine,
             lockParty = lockPartyPackage(),
             terms = dev.landen.env.ideas.Repeats.decode(s.ideasTerms),
+            quietApps = s.quietApps,
+            paused = safeMode.isOn,
+            aiFirst = s.modelOn && modelStore.isReady,
         )
     }
 
@@ -239,10 +242,9 @@ class AppContainer(context: Context) {
             writer = calendarWriter,
             todos = todos,
             settings = ::ideaSettings,
-            onNewIdea = { idea ->
-                if (settings.current.modelOn) modelRunner.wake(idea)
-                dev.landen.env.ideas.TodayNote.maybePost(appContext, idea, settings.current.ideasTodayNote)
-            },
+            onNewIdea = { idea -> if (settings.current.modelOn) modelRunner.wake(idea) },
+            onShown = { idea -> dev.landen.env.ideas.TodayNote.maybePost(appContext, idea, settings.current.ideasTodayNote) },
+            book = tastes,
             messageText = { idea -> ideaMessage(idea) },
             // Earned from your own Review answers (or an official school/club email); "Always ask" wins.
             trusted = { input ->
@@ -254,20 +256,17 @@ class AppContainer(context: Context) {
         }
     }
     /** The message an idea came from, read back from the Feed (redacted when it was saved; never stored with the idea). */
-    private suspend fun ideaMessage(idea: dev.landen.env.data.CalendarIdeaEntity): String? {
-        val id = idea.feedItemId ?: return null
-        val feed = database().feed()
-        val item = feed.get(id) ?: return null
-        val messages = feed.recentMessages(id, 3).filter { !it.isSelf }
-        return if (item.isConversation) messages.lastOrNull()?.text ?: item.preview else messages.firstOrNull()?.text ?: item.preview
-    }
+    private suspend fun ideaMessage(idea: dev.landen.env.data.CalendarIdeaEntity): String? = ideas.message(idea)?.text
+
+    /** What Review learned from your answers, and what you explained by holding a card. */
+    val tastes: dev.landen.env.ideas.TasteStore by lazy { dev.landen.env.ideas.TasteStore(appContext) }
 
     val ideaTrust: dev.landen.env.ideas.TrustStore by lazy { dev.landen.env.ideas.TrustStore(appContext) }
 
     // --- The on-phone model ---
     val modelStore: ModelStore by lazy { ModelStore(appContext) }
     val modelClient: ModelClient by lazy { ModelClient(appContext, modelStore) }
-    val modelRunner: ModelRunner by lazy { ModelRunner(appContext, ::database, ideas, modelStore, modelClient, ::ideaSettings) }
+    val modelRunner: ModelRunner by lazy { ModelRunner(appContext, ::database, ideas, modelStore, modelClient, ::ideaSettings, notes = { dev.landen.env.ideas.Tastes.notes(tastes.tastes, it) }) }
 
     /** "Caught N times" for each learned rule. */
     /** The Apps room's widgets (Phone Env is their host). */

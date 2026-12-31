@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -54,7 +53,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
@@ -73,7 +71,6 @@ import dev.landen.env.core.ui.EnvIcons
 import dev.landen.env.core.ui.EnvPanel
 import dev.landen.env.core.ui.Notice
 import dev.landen.env.core.ui.RowShape
-import dev.landen.env.core.ui.SectionLabel
 import dev.landen.env.core.ui.Tone
 import dev.landen.env.core.ui.rememberHaptics
 import dev.landen.env.core.ui.overPicture
@@ -86,8 +83,8 @@ import java.time.ZoneOffset
 private val Overdue = Color(0xFFFF8A80)
 
 /**
- * To-do: Suggested (keep or drop), Active by due date and Done folded away, with the quick-add
- * box pinned to the bottom where your thumb is. Tap a to-do for details and where it came from.
+ * To-do: your real list, by due date, with Done folded away and the quick-add
+ * box pinned to the bottom where your thumb is. Suggestions wait in Review, not here. Tap a to-do for details and where it came from.
  * One side of the Plans room; the calendar is the other.
  */
 @Composable
@@ -122,7 +119,6 @@ fun TodoScreen(
         if (state.active.isNotEmpty()) add("${state.active.size} to do")
         val overdue = state.active.count { TodoFormat.isOverdue(it.dueAt, now) }
         if (overdue > 0) add("$overdue overdue")
-        if (state.suggested.isNotEmpty()) add("${state.suggested.size} suggested")
     }.joinToString(" · ").ifEmpty { null }
 
     EnvPanel(
@@ -155,37 +151,24 @@ fun TodoScreen(
             if (state.paused) {
                 item("paused") {
                     Notice(
-                        "Safe mode is on after repeated crashes, so new suggestions are paused. Your list still works.",
+                        "Safe mode is on after repeated crashes, so suggestions from messages are paused. Your list still works.",
                         tone = Tone.Warning,
                         action = "Turn everything back on",
                         onAction = viewModel::resumeFromSafeMode,
                     )
                 }
             }
-            if (state.loaded && state.suggested.isEmpty() && state.active.isEmpty() && state.done.isEmpty()) {
+            if (state.loaded && state.active.isEmpty() && state.done.isEmpty()) {
                 item("empty") {
                     EmptyState(
                         icon = Icons.Filled.Check,
                         title = "Nothing to do",
                         body = "Type below to add one. \"buy batteries friday\" sets the date for you. " +
-                            "Tasks spotted in your notifications show up here to keep or drop.",
-                    )
-                }
-            }
-            if (state.suggested.isNotEmpty()) {
-                item("sug-h") { SectionLabel("Suggested", trailing = "${state.suggested.size} to check") }
-                items(state.suggested, key = { "s${it.id}" }) { t ->
-                    SuggestionCard(
-                        t, due(t), state.appLabels[t.sourcePackage],
-                        onAccept = { haptics.confirm(); viewModel.accept(t) },
-                        onDismiss = { haptics.tick(); viewModel.dismiss(t) },
-                        onDate = { dateFor = t },
-                        onOpen = { openId = t.id },
+                            "To-dos spotted in your messages wait in Review until you say yes.",
                     )
                 }
             }
             if (state.active.isNotEmpty()) {
-                item("act-h") { SectionLabel("Active") }
                 items(state.active, key = { "a${it.id}" }) { t ->
                     TodoRow(
                         t, due(t), TodoFormat.isOverdue(t.dueAt, now), done = false,
@@ -221,7 +204,7 @@ fun TodoScreen(
         }
     }
 
-    val open = openId?.let { id -> (state.suggested + state.active + state.done).firstOrNull { it.id == id } }
+    val open = openId?.let { id -> (state.active + state.done).firstOrNull { it.id == id } }
     if (open != null) {
         TodoDetail(
             todo = open,
@@ -276,44 +259,6 @@ internal fun QuickAdd(placeholder: String, singleLine: Boolean = true, onAdd: (S
             FilledIconButton(onClick = { submit() }, enabled = text.isNotBlank(), modifier = Modifier.size(52.dp)) {
                 Icon(Icons.Filled.Add, contentDescription = "Add")
             }
-        }
-    }
-}
-
-@Composable
-private fun SuggestionCard(
-    t: TodoEntity,
-    due: String?,
-    appLabel: String?,
-    onAccept: () -> Unit,
-    onDismiss: () -> Unit,
-    onDate: () -> Unit,
-    onOpen: () -> Unit,
-) {
-    EnvCard(
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-        onClick = onOpen,
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-    ) {
-        Text(t.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        val bits = listOfNotNull(
-            due ?: "No date",
-            t.datePhrase?.let { "from \"$it\"" },
-            appLabel?.let { "via $it" },
-        )
-        Text(bits.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
-        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = onAccept) {
-                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Keep")
-            }
-            OutlinedButton(onClick = onDismiss) {
-                Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Drop")
-            }
-            TextButton(onClick = onDate) { Text(if (t.dueAt == null) "Set date" else "Date") }
         }
     }
 }
@@ -388,10 +333,6 @@ private fun TodoDetail(
                     if (todo.dueAt != null) TextButton(onClick = { viewModel.setDate(todo, null) }) { Text("Clear date") }
                 }
                 when (todo.status) {
-                    TodoRepository.STATUS_SUGGESTED -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { viewModel.accept(todo); onClose() }) { Text("✓ Keep") }
-                        OutlinedButton(onClick = { viewModel.dismiss(todo); onClose() }) { Text("✕ Drop") }
-                    }
                     TodoRepository.STATUS_ACTIVE -> OutlinedButton(onClick = { viewModel.setDone(todo, true); onClose() }) { Text("Mark done") }
                     TodoRepository.STATUS_DONE -> OutlinedButton(onClick = { viewModel.setDone(todo, false); onClose() }) { Text("Not done yet") }
                 }
@@ -421,7 +362,7 @@ private fun TodoDetail(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DueDatePicker(initial: LocalDate?, onPick: (LocalDate?) -> Unit, onDismiss: () -> Unit) {
+internal fun DueDatePicker(initial: LocalDate?, onPick: (LocalDate?) -> Unit, onDismiss: () -> Unit) {
     val state = rememberDatePickerState(
         initialSelectedDateMillis = (initial ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
     )

@@ -136,7 +136,14 @@ object DateParser {
             val word = m.groupValues[2].lowercase()
             val dow = days[word] ?: return@forEach
             // "sun", "sat" and "wed" alone are too often other words; need "on"/"next"/"this" or a capital.
-            if (word in ambiguousShortDays && prefix.isEmpty() && !m.groupValues[2][0].isUpperCase()) return@forEach
+            // or to end the message or stand right before a time ("game sat", "sat 7pm", but not "we sat").
+            if (word in ambiguousShortDays && prefix.isEmpty() && !m.groupValues[2][0].isUpperCase()) {
+                val after = text.substring(m.range.last + 1)
+                val before = text.substring(0, m.range.first).trimEnd().substringAfterLast(' ').lowercase()
+                if (!Regex("^\\s*(@|\\d|night|morning|afternoon|evening|[?!.,]?\\s*$)").containsMatchIn(after) ||
+                    before in setOf("the", "i", "we", "he", "she", "they", "it", "you", "just", "who", "and", "of", "a", "got")
+                ) return@forEach
+            }
             var d = base.with(TemporalAdjusters.nextOrSame(dow))
             val sameDay = d == base
             if (prefix == "next") {

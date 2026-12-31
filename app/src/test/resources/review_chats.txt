@@ -1,0 +1,587 @@
+# Made-up chats for testing Review. Nobody real wrote any of these.
+# Each starts on Wednesday, December 16, 2026 at 10:00. "+90 Sam: hi" = Sam, 90 minutes later. "Me" = the phone's owner.
+# want todo|plan|either "words the card should have" [day or day and time]; no want line = nothing should be asked.
+# "tune", "fresh" and "late" chats were looked at while writing the rules. "last" ones were written after, and only counted.
+
+=== tune | People | Messages | Jamie | one
++0 Jamie: the final was so hard today
++1 Jamie: like I actually left two pages blank
+
+=== tune | People | Messages | Jamie | one
++0 Jamie: could you send me the slides before monday
+want todo "slides" 2026-12-21
+
+=== tune | People | Messages | Mom | one
++0 Mom: Can you pick up your brother at 4pm tomorrow?
+want todo "brother" 2026-12-17T16:00
+
+=== tune | People | Messages | Mom | one
++0 Mom: How did your exam go this morning?
++4 Me: pretty good i think
++5 Mom: Great! So proud of you
+
+=== tune | People | Messages | Tyler | one
++0 Tyler: yo you wanna get dinner
++1 Me: yeah when
++2 Tyler: tomorrow at 7
++3 Me: bet
+want plan "dinner" 2026-12-17T19:00
+
+=== tune | People | Messages | Tyler | one
++0 Tyler: I have practice until 6 today so I'll be late
++1 Tyler: save me a seat lol
+
+=== tune | People | Snapchat | Priya | one
++0 Priya: that game last night was insane
++1 Priya: we should've won
+
+=== tune | People | Messages | Dad | one
++0 Dad: Don't forget dinner with grandma Saturday at 6pm
+want plan "dinner" 2026-12-19T18:00
+
+=== tune | People | Messages | Dad | one
++0 Dad: Your mom has a meeting at 3 so I'm picking up your sister today
+
+=== tune | People | GroupMe | Floor 4 | group
++0 Kyle: who took my charger
++2 Ben: not me
++3 Kyle: whoever has it please bring it back
++5 Ben: check the lounge
+
+=== tune | People | GroupMe | Floor 4 | group
++0 Kyle: movie night in the lounge friday at 8, who's in
++1 Ben: me
++2 Drew: i'm down
+want plan "movie" 2026-12-18T20:00
+
+=== tune | People | GroupMe | Floor 4 | group
++0 Drew: I have a chem final tomorrow at 10 pray for me
++1 Ben: you got this
+
+=== tune | Clubs | GroupMe | Lunabotics | group
++0 Sam: Workday this Saturday 10am-2pm at Nebraska Hall, who's in?
+want plan "workday" 2026-12-19T10:00
+
+=== tune | Clubs | GroupMe | Lunabotics | group
++0 Sam: great workday today everyone, we got the whole drivetrain mounted
++3 Ana: so good
+
+=== tune | Clubs | GroupMe | Lunabotics | group
++0 Sam: Can you bring the robot parts list by Friday?
+want todo "parts list" 2026-12-18
+
+=== tune | Clubs | GroupMe | Lunabotics | group
++0 Ana: who has the drill?
++1 Sam: should be in the cabinet
++2 Ana: found it, need to charge it though
+
+=== tune | Clubs | GroupMe | Lunabotics | group
++0 Sam: Meeting moved to 7pm tomorrow, same room
+want plan "meeting" 2026-12-17T19:00
+
+=== tune | Clubs | GroupMe | Lunabotics | group
++0 Sam: meeting is cancelled tonight, finals got everyone
+
+=== tune | Clubs | GroupMe | Aerospace Club | group
++0 Treasurer: Club dues are due 1/5
+want todo "dues" 2027-01-05
+
+=== tune | Clubs | GroupMe | Aerospace Club | group
++0 Riley: RSVP for the banquet by Sunday please
+want todo "rsvp" 2026-12-20
+
+=== tune | Clubs | GroupMe | Aerospace Club | group
++0 Riley: @Marcus can you order the motors by Friday
++2 Marcus: on it
+
+=== tune | School | Outlook | HW3 posted | email
++0 Prof. Rivera: HW3 is due Friday at 11:59pm. Submit it on Canvas.
+want todo "HW3" 2026-12-18T23:59
+
+=== tune | School | Outlook | Exam 2 room | email
++0 Prof. Lee: MATH 314 Exam 2 is Thursday Dec 17 at 6:30pm in Henzlik 124
+want plan "exam" 2026-12-17T18:30
+
+=== tune | School | Outlook | Exam 1 grades | email
++0 Prof. Lee: Exam 1 grades are posted. The average was 78. If you have questions about your exam, come to office hours. I was impressed with the work on the project problem.
+
+=== tune | School | Outlook | This week at the union | email
++0 Campus Events: Here's what's happening this week! Monday: craft night at 6pm. Tuesday: trivia at 7pm. Wednesday: open mic at 8pm. Friday: late night breakfast at 10pm. Visit our website for the full event calendar.
+
+=== tune | School | Outlook | Mentor survey | email
++0 Honors Program: Please fill out the mentor survey by next Friday. It takes about five minutes.
+want todo "survey" 2026-12-25
+
+=== tune | School | Outlook | Dining hours over break | email
++0 University Dining: Dining centers close Saturday at 2pm and reopen Sunday, January 10. Have a great break!
+
+=== tune | Updates | Gmail | Your interview | email
++0 Recruiting: Your interview is scheduled for Friday at 10am. A calendar invite with the video link will follow.
+want plan "interview" 2026-12-18T10:00
+
+=== tune | Updates | Gmail | Your package is arriving | email
++0 Shipping: Your package will arrive tomorrow by 8pm. Please make sure someone can sign for it.
+
+=== tune | Updates | Gmail | Statement ready | email
++0 Card Services: Your statement is ready. Payment is due January 8. Log in to view your statement.
+want todo "payment" 2027-01-08
+
+=== tune | People | Messages | Priya | one
++0 Priya: can you believe she said that at the meeting yesterday
++1 Priya: im still mad
+
+=== tune | People | Messages | Priya | one
++0 Priya: wanna grab lunch tomorrow at noon?
++1 Me: can't sorry, study group
++2 Priya: np
+
+=== tune | People | Messages | Tyler | one
++0 Tyler: are you free saturday
++1 Me: yeah why
++2 Tyler: concert in omaha, starts at 8pm
+want plan "concert" 2026-12-19T20:00
+
+=== tune | People | Messages | Roommate | one
++0 Roommate: can you grab milk on your way home
+want todo "milk"
+
+=== tune | People | Messages | Roommate | one
++0 Roommate: I need to finish my essay by tonight so I'm staying at the library
+
+=== tune | People | Messages | Roommate | one
++0 Roommate: did you turn in the lab report
++1 Me: yeah yesterday
++2 Roommate: nice i need to do that today
+
+=== tune | People | Snapchat | Chris | one
++0 Chris: lol see you friday
+
+=== tune | People | Messages | Chris | one
++0 Chris: bring your switch tonight
++1 Me: ok
+want todo "switch" 2026-12-16
+
+=== tune | Clubs | Slack | #build | group
++0 Lead: Please upload your CAD files to the drive by Thursday night
+want todo "cad" 2026-12-17
+
+=== tune | Clubs | Slack | #build | group
++0 Lead: I uploaded the CAD files Thursday, the final version is in the drive
++1 Dev: thanks, will look at it tomorrow
+
+=== tune | People | Messages | Clinic | one
++0 Clinic: Reminder: your appointment is 12/22 at 9:30 AM. Reply C to confirm.
+want plan "appointment" 2026-12-22T09:30
+
+=== tune | People | GroupMe | Family | group
++0 Aunt Jo: Happy birthday Ellie!! Hope you have the best day today
++3 Mom: Happy birthday sweetie
+
+=== tune | People | GroupMe | Family | group
++0 Aunt Jo: Christmas Eve at our house, dinner at 5pm Dec 24. Everyone bring a side!
+want plan "dinner" 2026-12-24T17:00
+
+=== tune | People | Messages | Coworker | one
++0 Coworker: could you cover my shift friday 2pm-5pm?
+want either "shift" 2026-12-18T14:00
+
+=== tune | People | Messages | Jake | one
++0 Jake: my flight lands at 9pm friday
++1 Jake: can you come get me from the airport
+want either "airport" 2026-12-18T21:00
+
+=== tune | People | Instagram | alex_k | one
++0 alex_k: this party on saturday looks so dumb
++1 alex_k: imagine paying $20 for that
+
+=== fresh | People | Messages | Nora | one
++0 Nora: that quiz today destroyed me
++1 Nora: i need a nap
+
+=== fresh | People | Messages | Nora | one
++0 Nora: can u email me the notes from monday
+want todo "notes"
+
+=== fresh | People | Messages | Nora | one
++0 Nora: hey are you coming to my recital sunday at 3pm?
+want plan "recital" 2026-12-20T15:00
+
+=== fresh | People | Messages | Nora | one
++0 Nora: my recital is sunday and i'm so nervous
++1 Me: you'll kill it
+
+=== fresh | People | Messages | Grandpa | one
++0 Grandpa: Saw the Huskers game Saturday. What a finish. Your uncle was here too.
+
+=== fresh | People | Messages | Grandpa | one
++0 Grandpa: Would you call me Sunday afternoon? Need help with the computer.
+want todo "call" 2026-12-20
+
+=== fresh | People | Messages | Eli | one
++0 Eli: breakfast friday?
++1 Me: sure what time
++2 Eli: 8am at the mill
+want plan "breakfast" 2026-12-18T08:00
+
+=== fresh | People | Messages | Eli | one
++0 Eli: we had breakfast at the mill friday, you should try it sometime
+
+=== fresh | People | Messages | Eli | one
++0 Eli: want to go climbing tonight at 6
++1 Me: yes
++20 Eli: actually can't make it tonight, sorry
+
+=== fresh | People | Messages | Eli | one
++0 Eli: do you have a meeting tomorrow or are you around
+
+=== fresh | People | Snapchat | Zoe | one
++0 Zoe: omg the party friday was so fun
++1 Zoe: you missed out
+
+=== fresh | People | Snapchat | Zoe | one
++0 Zoe: can you stop sending me reels at 2am
+
+=== fresh | People | GroupMe | Intramural Volleyball | group
++0 Cole: game thursday at 9pm, court 2. need at least 6 people
++1 Mia: i'll be there
+want plan "game" 2026-12-17T21:00
+
+=== fresh | People | GroupMe | Intramural Volleyball | group
++0 Cole: good game tonight yall, playoffs next semester
+
+=== fresh | People | GroupMe | Intramural Volleyball | group
++0 Mia: I can't play thursday i have work at 5pm
++1 Cole: all good
+
+=== fresh | People | GroupMe | Roommates | group
++0 Ben: rent is due friday, venmo me your half
+want todo "rent" 2026-12-18
+
+=== fresh | People | GroupMe | Roommates | group
++0 Ben: maintenance is coming tomorrow at 9am to fix the sink
+
+=== fresh | People | GroupMe | Roommates | group
++0 Drew: does anyone have a tape measure
++1 Ben: my desk
++2 Drew: thx i'll put it back tonight
+
+=== fresh | Clubs | GroupMe | FLL Coaches | group
++0 Lori: Team meeting Sunday 2pm at the library. Please bring the mission models.
+want plan "meeting" 2026-12-20T14:00
+
+=== fresh | Clubs | GroupMe | FLL Coaches | group
++0 Lori: Thank you all for coming to practice Sunday, the kids learned a lot
+
+=== fresh | Clubs | GroupMe | FLL Coaches | group
++0 Lori: Can someone send the parts order by Thursday?
+want todo "parts order" 2026-12-17
+
+=== fresh | Clubs | GroupMe | FLL Coaches | group
++0 Dana: I'll send the parts order Thursday
++1 Lori: perfect
+
+=== fresh | Clubs | GroupMe | Rocket Team | group
++0 Theo: launch window is saturday 7am if the weather holds, meet at the shop at 5:30am
+want plan "launch" 2026-12-19
+
+=== fresh | Clubs | GroupMe | Rocket Team | group
++0 Theo: launch scrubbed, wind is too high
+
+=== fresh | Clubs | GroupMe | Rocket Team | group
++0 Theo: everyone needs to finish the safety training before Monday or you can't be in the shop
+want todo "safety training" 2026-12-21
+
+=== fresh | Clubs | GroupMe | Rocket Team | group
++0 Theo: Priya will you print the fins tonight?
++1 Priya: yep
+
+=== fresh | Clubs | GroupMe | Rocket Team | group
++0 Theo: the project was due yesterday but they gave us an extension
++1 Priya: thank god
+
+=== fresh | Clubs | Slack | #general | group
++0 Lead: Standup at 9:30am tomorrow instead of 9
+want plan "standup" 2026-12-17T09:30
+
+=== fresh | Clubs | Slack | #general | group
++0 Lead: Final numbers from the event Friday: 120 people signed up, 80 showed up. Huge win.
+
+=== fresh | Clubs | Slack | #general | group
++0 Lead: hey, need your timesheet by end of day
+want todo "timesheet" 2026-12-16
+
+=== fresh | School | Outlook | Course evaluations | email
++0 Course Evaluations: You have 3 evaluations left. Please complete them by Friday, December 18 at 11:59 PM.
+want todo "evaluation" 2026-12-18T23:59
+
+=== fresh | School | Outlook | Lab moved | email
++0 TA Morgan: Hi all, tomorrow's lab is moved to 3pm in Avery 20. Bring your lab notebook.
+want plan "lab" 2026-12-17T15:00
+
+=== fresh | School | Outlook | Lecture notes | email
++0 Prof. Chen: I've posted the notes from today's lecture. We covered chapter 9 and started on the final project. Next semester's sections are open.
+
+=== fresh | School | Outlook | Research talk | email
++0 Dept. of Computing: The department congratulates Dr. Ortiz, who gave the keynote on Monday at 4pm. Photos from the event are online.
+
+=== fresh | School | Outlook | Library newsletter | email
++0 Libraries: New this month: study rooms can be booked online, the 3D printer is back, and our writing workshop series starts January 20 at 5pm. Follow us for more events.
+
+=== fresh | School | Outlook | Registration hold | email
++0 Registrar: You have a hold on your account. Submit your immunization form by January 4 to register for classes.
+want todo "form" 2027-01-04
+
+=== fresh | School | Outlook | Peer mentor lunch | email
++0 Honors Program: You're invited to the peer mentor lunch on Friday at 12pm in the Knoll lounge. Let us know if you can make it.
+want plan "lunch" 2026-12-18T12:00
+
+=== fresh | Updates | Gmail | Trip receipt | email
++0 Rides: Thanks for riding with us today at 2:14 PM. Your total was $11.80. Rate your driver by tomorrow.
+
+=== fresh | Updates | Gmail | Pull request review | email
++0 GitHub: devon requested changes on this pull request. Please fix the failing test before Friday's meeting.
+want todo "failing test" 2026-12-18
+
+=== fresh | Updates | Gmail | Reservation confirmed | email
++0 OpenTable: Your dinner reservation is confirmed for Saturday at 7:30pm at Lazlo's. Party of 2.
+want plan "dinner" 2026-12-19T19:30
+
+=== fresh | Updates | Gmail | Coding assessment | email
++0 Recruiting: Next steps: please complete the coding assessment by Dec 22. It should take 90 minutes.
+want todo "assessment" 2026-12-22
+
+=== fresh | Updates | Gmail | Free trial | email
++0 StreamCo: Your free trial ends Friday. Your card will be charged $9.99 a month after that.
+
+=== fresh | People | Messages | Dentist | one
++0 Dentist: You are due for a cleaning. Call us to schedule your next appointment.
+
+=== fresh | People | Messages | Abe | one
++0 Abe: u around?
++1 Abe: need help moving a couch
++2 Abe: like at 5pm today
+want either "couch" 2026-12-16T17:00
+
+=== fresh | People | Messages | Abe | one
++0 Abe: i should really go to the gym tomorrow
++1 Abe: i say that every day
+
+=== fresh | People | Messages | Abe | one
++0 Abe: remember to text your advisor
+want todo "advisor"
+
+=== fresh | People | Messages | Abe | one
++0 Abe: let me know when you get home
+
+=== fresh | People | Messages | Mom | one
++0 Mom: What time is your last final? We'll leave after dinner Friday to come get you.
+
+=== late | People | Messages | Tess | one
++0 Tess: omg did you see the snow
++1 Tess: class better be cancelled tomorrow
+
+=== late | People | Messages | Tess | one
++0 Tess: r u going to the basketball game sat
++1 Tess: tip off is 6:30pm
+want plan "game" 2026-12-19T18:30
+
+=== late | People | Messages | Tess | one
++0 Tess: my mom's bday is friday and i still have no gift lol
+
+=== late | People | Messages | Tess | one
++0 Tess: hey can u drop off my textbook at the front desk before 5pm today 🙏
+want todo "textbook" 2026-12-16T17:00
+
+=== late | People | Messages | Tess | one
++0 Tess: we're getting pizza rn if you want some
+
+=== late | People | Messages | Tess | one
++0 Tess: i'm so done with this week. two exams tomorrow and a paper due friday
+
+=== late | People | Messages | Tess | one
++0 Tess: Wanna study for the calc final tomorrow afternoon? Library at 2pm
+want plan "study" 2026-12-17T14:00
+
+=== late | People | Messages | Omar | one
++0 Omar: yo you left your jacket here
++1 Omar: come grab it whenever
+
+=== late | People | Messages | Omar | one
++0 Omar: poker saturday night at my place, 8pm. you in?
+want plan "poker" 2026-12-19T20:00
+
+=== late | People | Messages | Omar | one
++0 Omar: poker was a disaster, lost like 40 bucks saturday
+
+=== late | People | Messages | Omar | one
++0 Omar: can we move lunch to 1pm tomorrow instead
+want plan "lunch" 2026-12-17T13:00
+
+=== late | People | Messages | Omar | one
++0 Omar: The meeting tomorrow is going to be so boring
+
+=== late | People | Messages | Omar | one
++0 Omar: you owe me $12 for the uber, venmo whenever
+want todo "venmo|pay"
+
+=== late | People | Messages | Omar | one
++0 Omar: did you finish the homework thats due tonight
++1 Me: almost
+
+=== late | People | Messages | Grandma | one
++0 Grandma: Hello dear. Church was lovely on Sunday and we had lunch at the cafe after. Weather is cold. Love, Grandma
+
+=== late | People | Messages | Grandma | one
++0 Grandma: Are you coming home for Christmas? We are planning dinner on the 25th.
+
+=== late | People | Messages | Grandma | one
++0 Grandma: Please send me a picture of your dorm room when you can.
+want todo "picture"
+
+=== late | People | Messages | Boss | one
++0 Boss: Hi, you're on the schedule for Monday 12pm-4pm. Thanks!
+want plan "schedule|shift" 2026-12-21T12:00
+
+=== late | People | Messages | Boss | one
++0 Boss: Reminder to submit your hours by tonight
+want todo "hours" 2026-12-16
+
+=== late | People | Snapchat | Ivy | one
++0 Ivy: get ready for tomorrow night ahhhh
+
+=== late | People | Snapchat | Ivy | one
++0 Ivy: come over
++1 Ivy: we're watching the game at 7
+
+=== late | People | GroupMe | Cousins | group
++0 Will: who's bringing dessert on christmas eve
++3 Anna: i will
+
+=== late | People | GroupMe | Cousins | group
++0 Will: flight got delayed, landing at 4pm tomorrow now
+
+=== late | People | GroupMe | Cousins | group
++0 Anna: Secret santa reminder: gifts are $20 max, exchange is Dec 24 at 3pm at grandma's
+want plan "exchange|santa" 2026-12-24T15:00
+
+=== late | People | GroupMe | Dorm Floor | group
++0 RA Beth: Mandatory floor meeting Thursday at 8pm in the lounge. Checkout info will be covered.
+want plan "meeting" 2026-12-17T20:00
+
+=== late | People | GroupMe | Dorm Floor | group
++0 RA Beth: Quiet hours start tonight at 10pm through finals week
+
+=== late | People | GroupMe | Dorm Floor | group
++0 RA Beth: If you're leaving for break, unplug everything and take out your trash before Friday at 6pm
+want todo "unplug|trash" 2026-12-18T18:00
+
+=== late | People | GroupMe | Dorm Floor | group
++0 Jay: someone left clothes in the dryer, please move them
++2 Liz: my bad
+
+=== late | People | GroupMe | Dorm Floor | group
++0 Jay: anyone wanna play smash tonight at 9pm
+want plan "smash" 2026-12-16T21:00
+
+=== late | People | GroupMe | Dorm Floor | group
++0 Liz: Jay can you turn your music down
+
+=== late | Clubs | GroupMe | Climbing Club | group
++0 Remy: trip to the canyon jan 16-18, sign up on the sheet by jan 5 if you want a spot
+want todo "sign up" 2027-01-05
+
+=== late | Clubs | GroupMe | Climbing Club | group
++0 Remy: gym closes early tonight fyi
+
+=== late | Clubs | GroupMe | Climbing Club | group
++0 Remy: tysm to everyone who helped set routes saturday!!
+
+=== late | Clubs | GroupMe | Climbing Club | group
++0 Remy: Hey @Landen can you run the belay clinic monday at 6pm?
+want either "belay" 2026-12-21T18:00
+
+=== late | Clubs | GroupMe | Climbing Club | group
++0 Noor: im driving, leaving the union at 8am saturday, got room for 3
++1 Remy: ill take one
+
+=== late | Clubs | Slack | #outreach | group
++0 Lead: We're looking for volunteers for the school visit Jan 14 at 1pm, reply here if you can come
+want plan "visit" 2027-01-14T13:00
+
+=== late | Clubs | Slack | #outreach | group
++0 Lead: Great job at the school visit. The kids asked if we could come back in January.
+
+=== late | Clubs | Slack | #outreach | group
++0 Lead: I need the slide deck from each team by Wednesday noon
+want todo "slide deck" 2026-12-16T12:00
+
+=== late | Clubs | Slack | #outreach | group
++0 Bot: Build #412 failed on main at 3:41 PM. Last passing build was Monday.
+
+=== late | School | Outlook | Your final exam schedule | email
++0 Registrar: Your final exam for CSCE 155 is Friday, December 18 at 1:00 PM in Avery 106. Bring your student ID.
+want plan "exam" 2026-12-18T13:00
+
+=== late | School | Outlook | Re: extension | email
++0 Prof. Diaz: That's fine. Turn it in by Monday at noon and I won't take off points.
+want todo "turn" 2026-12-21T12:00
+
+=== late | School | Outlook | Re: grade question | email
++0 Prof. Diaz: I looked at your exam again and gave you two points back. It should show up by Friday.
+
+=== late | School | Outlook | Parking lot closure | email
++0 Parking Services: Lot 12 will be closed from Friday at 5pm until Monday at 7am for repairs. Vehicles left in the lot will be towed.
+
+=== late | School | Outlook | Scholarship application | email
++0 Financial Aid: The scholarship application opens today and closes January 15. Apply early.
+want todo "scholarship|apply" 2027-01-15
+
+=== late | School | Outlook | Winter commencement | email
++0 Chancellor: Join me in congratulating our newest graduates. The ceremony on Saturday at 9am will be streamed online. Thank you for all you do.
+
+=== late | School | Outlook | Group project | email
++0 Hana K: Hi all, I shared the doc. Can everyone add their section by tomorrow night? Also our presentation is Monday at 11am.
+want either "section|presentation" 
+
+=== late | Updates | Gmail | You have a package | email
++0 Mailroom: A package is ready for pickup at the front desk. Pick it up by December 20 or it goes back to the sender.
+want todo "pick" 2026-12-20
+
+=== late | Updates | Gmail | Weekly recap | email
++0 Fitness App: You walked 41,200 steps last week! Your next goal: 45,000 by Sunday.
+
+=== late | Updates | Gmail | Subscription renewal | email
++0 MusicCo: Your plan renews on January 2 for $5.99. No action needed.
+
+=== late | Updates | Gmail | Appointment reminder | email
++0 Eye Clinic: This is a reminder of your appointment on Tuesday, January 5 at 2:15 PM. Please arrive 10 minutes early.
+want plan "appointment" 2027-01-05T14:15
+
+=== late | Updates | Gmail | Verify your address | email
++0 SomeApp: Please confirm your email address within 3 days to keep using your account.
+
+=== late | Clubs | GroupMe | Robotics | group
++0 Ana: Meeting tomorrow at 7pm in the shop
++5 Ana: actually 8pm
+want plan "meeting" 2026-12-17T20:00
+
+=== late | People | Messages | Sam | one
++0 Sam: dinner friday at 6?
++9 Me: sure
++20 Sam: can we make it 7
+want plan "dinner" 2026-12-18T19:00
+
+=== late | Clubs | GroupMe | Robotics | group
++0 Ana: Practice Dec 18 at 6pm
++50 Ana: Moved to 6:30
+want plan "practice" 2026-12-18T18:30
+
+=== late | People | Messages | Sam | one
++0 Sam: lunch tomorrow at 11am?
++20 Sam: actually saturday at 12
+want plan "lunch" 2026-12-19T12:00
+
+=== late | People | Messages | Sam | one
++0 Sam: lunch tomorrow at 11am?
++20 Sam: actually there's 4 of us now
+want plan "lunch" 2026-12-17T11:00

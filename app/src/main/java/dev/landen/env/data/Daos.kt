@@ -110,7 +110,7 @@ interface FeedDao {
     @Query("DELETE FROM feed_items WHERE latestTime < :before")
     suspend fun deleteOlderThan(before: Long): Int
 
-    /** Apps that showed up in the Feed (for Settings → Calendar ideas). */
+    /** Apps that showed up in the Feed (for Settings → Suggestions from messages). */
     @Query("SELECT packageName, MAX(appLabel) AS appLabel FROM feed_items WHERE isSample = 0 GROUP BY packageName ORDER BY appLabel COLLATE NOCASE")
     suspend fun apps(): List<AppRef>
 
@@ -142,9 +142,6 @@ interface TodoDao {
 
     @Query("SELECT * FROM todos WHERE status = 'active' AND deleted = 0 ORDER BY CASE WHEN dueAt IS NULL THEN 1 ELSE 0 END, dueAt, createdAt DESC LIMIT :limit")
     fun observeActive(limit: Int): Flow<List<TodoEntity>>
-
-    @Query("SELECT COUNT(*) FROM todos WHERE status = 'suggested'")
-    fun observeSuggestedCount(): Flow<Int>
 
     @Query("SELECT * FROM todos WHERE id = :id")
     suspend fun get(id: Long): TodoEntity?
@@ -190,6 +187,7 @@ interface TodoDao {
     @Query("SELECT * FROM todo_patterns WHERE patternKey = :key")
     suspend fun pattern(key: String): TodoPatternEntity?
 
+    /** Only the old Suggested list wrote these; tests still do. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putPattern(p: TodoPatternEntity)
 }
@@ -260,18 +258,21 @@ interface IdeaDao {
     @Query("SELECT COUNT(*) FROM calendar_ideas WHERE status = 'review'")
     fun observeReviewCount(): Flow<Int>
 
-    @Query("SELECT * FROM calendar_ideas WHERE status IN ('skipped', 'already') AND createdAt >= :since ORDER BY createdAt DESC LIMIT 100")
+    @Query("SELECT COUNT(*) FROM calendar_ideas WHERE status = 'checking'")
+    fun observeCheckingCount(): Flow<Int>
+
+    @Query("SELECT * FROM calendar_ideas WHERE status IN ('skipped', 'already') AND COALESCE(decidedAt, createdAt) >= :since ORDER BY COALESCE(decidedAt, createdAt) DESC LIMIT 100")
     fun observeSkipped(since: Long): Flow<List<CalendarIdeaEntity>>
 
     @Query("SELECT * FROM calendar_ideas WHERE createdAt >= :since ORDER BY createdAt DESC LIMIT 200")
     suspend fun recent(since: Long): List<CalendarIdeaEntity>
 
     /** Ideas still open whose time is within [from, to], to merge copies from two sources. */
-    @Query("SELECT * FROM calendar_ideas WHERE status IN ('review', 'added') AND startAt BETWEEN :from AND :to")
+    @Query("SELECT * FROM calendar_ideas WHERE status IN ('review', 'checking', 'added', 'task') AND startAt BETWEEN :from AND :to")
     suspend fun around(from: Long, to: Long): List<CalendarIdeaEntity>
 
     /** Waiting cards whose event has passed disappear on their own. */
-    @Query("UPDATE calendar_ideas SET status = 'expired', decidedAt = :now WHERE status = 'review' AND kind = 'event' AND COALESCE(endAt, startAt) < :now")
+    @Query("UPDATE calendar_ideas SET status = 'expired', decidedAt = :now WHERE status IN ('review', 'checking') AND kind = 'event' AND COALESCE(endAt, startAt) < :now")
     suspend fun expirePassed(now: Long): Int
 
     @Query("DELETE FROM calendar_ideas WHERE createdAt < :before")
@@ -280,11 +281,31 @@ interface IdeaDao {
     @Query("SELECT * FROM calendar_ideas WHERE autoAdded = 1 AND status = 'added' ORDER BY decidedAt DESC LIMIT 1")
     fun observeLastAutoAdded(): Flow<CalendarIdeaEntity?>
 
-    @Query("DELETE FROM calendar_ideas WHERE sourceKey = :sourceKey AND status = 'review'")
-    suspend fun dropWaitingFrom(sourceKey: String): Int
+    /** Everything that's waiting, or being checked first. */
+    @Query("SELECT * FROM calendar_ideas WHERE status IN ('review', 'checking') ORDER BY createdAt")
+    suspend fun waiting(): List<CalendarIdeaEntity>
 
-    /** Ideas still on the rules' guess that the model hasn't read yet (oldest first). */
-    @Query("SELECT * FROM calendar_ideas WHERE status = 'review' AND byModel = 0 AND fromShare = 0 AND feedItemId IS NOT NULL ORDER BY createdAt LIMIT :limit")
+    /** What's waiting from one chat, newest first. */
+    @Query("SELECT * FROM calendar_ideas WHERE sourceKey = :sourceKey AND status IN ('review', 'checking') AND createdAt >= :since ORDER BY COALESCE(messageAt, createdAt) DESC")
+    suspend fun waitingFrom(sourceKey: String, since: Long): List<CalendarIdeaEntity>
+
+    /** Nobody checked these in time: show them as they are. */
+    @Query("UPDATE calendar_ideas SET status = 'review' WHERE status = 'checking' AND createdAt < :before")
+    suspend fun showUnchecked(before: Long): Int
+
+    /** Cards from before December 31, which the old reading made. */
+    @Query("SELECT * FROM calendar_ideas WHERE status = 'review' AND sort IS NULL LIMIT 200")
+    suspend fun oldReadings(): List<CalendarIdeaEntity>
+
+    /** A chat that isn't read anymore: what's waiting from it goes under Skipped. */
+    @Query("UPDATE calendar_ideas SET status = 'skipped', reason = :reason, decidedAt = :now WHERE (sourceKey = :place OR place = :place) AND status IN ('review', 'checking')")
+    suspend fun dropWaitingFrom(place: String, reason: String, now: Long): Int
+
+    @Query("UPDATE calendar_ideas SET status = 'review', reason = NULL, decidedAt = NULL WHERE (sourceKey = :place OR place = :place) AND status = 'skipped' AND reason = :reason")
+    suspend fun bringBackFrom(place: String, reason: String): Int
+
+    /** Ideas still on the rules' guess that the model hasn't read yet (the ones you can't see yet first). */
+    @Query("SELECT * FROM calendar_ideas WHERE status IN ('review', 'checking') AND byModel = 0 AND fromShare = 0 AND feedItemId IS NOT NULL ORDER BY CASE WHEN status = 'checking' THEN 0 ELSE 1 END, createdAt LIMIT :limit")
     suspend fun pendingForModel(limit: Int): List<CalendarIdeaEntity>
 
     @Query("DELETE FROM calendar_ideas WHERE sourceKey LIKE 'sample|%'")

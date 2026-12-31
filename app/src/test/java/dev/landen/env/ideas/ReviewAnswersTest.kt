@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import dev.landen.env.data.EnvDatabase
 import dev.landen.env.notifications.model.Section
+import dev.landen.env.review.onDay
 import dev.landen.env.todo.TodoRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -82,7 +83,8 @@ class ReviewAnswersTest {
         val input = dinner(ZoneId.of(CalendarRules.ZONE))
         val idea = ideas.consider(input, now = input.postTime)!!
         ideas.add(idea.id)
-        ideas.notGoing(idea.id)
+        ideas.no(idea.id)
+        ideas.planInstead(idea.id)
         ideas.taskInstead(idea.id)
         ideas.edit(idea.id) { it.copy(title = "Something else") }
         val after = ideas.get(idea.id)!!
@@ -134,5 +136,158 @@ class ReviewAnswersTest {
         val input = dinner(denver)
         val idea = ideas.consider(input, now = input.postTime)!!
         assertEquals(LocalTime.of(19, 0), Instant.ofEpochMilli(idea.startAt!!).atZone(denver).toLocalTime())
+    }
+
+    // --- One Review: To-do, Calendar, No, and explaining ---
+
+    private class PretendBook : TasteBook {
+        override var tastes = emptyList<Taste>()
+        override var tally = emptyMap<String, Tally>()
+        override fun count(key: String, yes: Int, no: Int, placeName: String) { val t = tally[key] ?: Tally(); tally = tally + (key to Tally(t.yes + yes, t.no + no)) }
+        override fun save(t: Taste) { tastes = listOf(t) + tastes }
+        override fun forget(id: String) { tastes = tastes.filterNot { it.id == id } }
+    }
+    private val book = PretendBook()
+    private var asked = IdeaSettings()
+    private fun learning() = IdeasRepository({ db }, calendar, TodoRepository({ db }), { asked }, book = book)
+    private val monday = LocalDateTime.of(2027, 1, 4, 15, 0).atZone(ZoneId.of(CalendarRules.ZONE)).toInstant().toEpochMilli()
+
+    private fun luna(text: String, minutes: Int = 0, self: Boolean = false, who: String = "Ana") = IdeaInput(
+        packageName = "com.groupme.android", appLabel = "GroupMe", section = Section.Clubs, sender = who, title = "Lunabotics", text = text,
+        postTime = monday + minutes * 60_000L, isConversation = true, isGroup = true, isSelf = self, threadKey = "gm|c:luna",
+    )
+    private suspend fun IdeasRepository.hear(i: IdeaInput) = consider(i, now = i.postTime)
+    private suspend fun waiting() = db.ideas().waiting()
+
+    @Test
+    fun theSameCardCanGoEitherWay() = runBlocking {
+        val r = learning()
+        val a = r.hear(luna("Meeting tomorrow at 7pm in the shop"))!!
+        assertEquals(null, r.taskInstead(a.id))
+        assertEquals(IdeaStatus.TASK, r.get(a.id)!!.status)
+        assertEquals(1, db.todos().all().size)
+        assertEquals("nothing on the calendar", 0, calendar.starts.size)
+        val b = r.hear(luna("Can everyone send me their shirt size by Friday?", 5))!!
+        assertEquals("a to-do without a tap on Calendar", IdeasRepository.KIND_TASK, b.kind)
+        assertEquals(null, r.planInstead(b.id))
+        assertEquals(IdeaStatus.ADDED, r.get(b.id)!!.status)
+        assertEquals(1, calendar.starts.size)
+    }
+
+    @Test
+    fun aNoQuietsThatKindInThatChatAndUndoTakesItBack() = runBlocking {
+        val r = learning()
+        val a = r.hear(luna("Practice tomorrow at 6pm"))!!
+        val (why, said) = r.no(a.id)
+        assertEquals(null, why)
+        assertTrue(said, said.startsWith("No more practice"))
+        val next = r.hear(luna("Practice Thursday at 6pm", 60 * 24))!!
+        assertEquals("quiet now", IdeaStatus.SKIPPED, next.status)
+        assertEquals("another kind still asks", IdeaStatus.REVIEW, r.hear(luna("Meeting Thursday at 8pm in the shop", 60 * 24 + 5))!!.status)
+        assertEquals(null, r.undoNo(a.id))
+        assertEquals(IdeaStatus.REVIEW, r.get(a.id)!!.status)
+        assertEquals(IdeaStatus.REVIEW, r.hear(luna("Practice Saturday at 6pm", 60 * 48))!!.status)
+    }
+
+    @Test
+    fun explainingPutsAwayWhatsWaitingAndUndoBringsItBack() = runBlocking {
+        val r = learning()
+        val a = r.hear(luna("Practice tomorrow at 6pm"))!!
+        val b = r.hear(luna("Practice Friday at 6pm", 300))!!
+        val m = r.hear(luna("Meeting Thursday at 8pm in the shop", 600))!!
+        val heard = TasteParser.parse("don't suggest stuff like this", r.factsOf(a)!!, "id1", monday + 700 * 60_000L)
+        assertEquals(2, r.teach(heard.taste!!, monday + 700 * 60_000L))
+        assertEquals(listOf(m.id), waiting().map { it.id })
+        assertEquals(IdeaStatus.SKIPPED, r.hear(luna("Practice Saturday at 6pm", 800))!!.status)
+        r.unteach(heard.taste!!)
+        assertTrue(waiting().map { it.id }.containsAll(listOf(a.id, b.id, m.id)))
+        assertTrue(book.tastes.isEmpty())
+    }
+
+    @Test
+    fun cantMakeItSettlesTheCard() = runBlocking {
+        val r = learning()
+        val a = r.hear(luna("Can someone grab ice before the social tonight at 7?"))
+        assertTrue(a != null)
+        assertEquals(1, waiting().size)
+        r.hear(luna("I got it", 4, who = "Ben"))
+        assertEquals("someone else took it", 0, waiting().size)
+        assertEquals(IdeaStatus.SKIPPED, r.get(a!!.id)!!.status)
+    }
+
+    @Test
+    fun aNewTimeChangesTheCardInsteadOfAddingOne() = runBlocking {
+        val r = learning()
+        r.hear(luna("Meeting tomorrow at 7pm in the shop"))
+        r.consider(luna("actually 8pm", 5).copy(before = listOf(ChatLine("Ana", "Meeting tomorrow at 7pm in the shop", monday, false))), now = monday + 300_000L)
+        val card = waiting().single()
+        assertEquals(LocalTime.of(20, 0), Instant.ofEpochMilli(card.startAt!!).atZone(ZoneId.of(CalendarRules.ZONE)).toLocalTime())
+    }
+
+    @Test
+    fun theAiLooksFirstAndNothingGetsStuck() = runBlocking {
+        asked = IdeaSettings(aiFirst = true)
+        val r = learning()
+        val a = r.hear(luna("Practice tomorrow at 6pm").copy(feedItemId = 1))!!
+        val b = r.hear(luna("Meeting Thursday at 8pm in the shop", 5).copy(feedItemId = 1))!!
+        val c = r.hear(luna("Can everyone send me their shirt size by Friday?", 6).copy(feedItemId = 1))!!
+        assertEquals(listOf(IdeaStatus.CHECKING, IdeaStatus.CHECKING, IdeaStatus.CHECKING), listOf(a, b, c).map { it.status })
+        r.refine(a.id, luna("Practice tomorrow at 6pm"), null, monday, keep = false)
+        r.refine(b.id, luna("Meeting Thursday at 8pm in the shop", 5), null, monday, keep = true)
+        assertEquals(IdeaStatus.SKIPPED, r.get(a.id)!!.status)
+        assertEquals(IdeaStatus.REVIEW, r.get(b.id)!!.status)
+        r.showUnchecked(now = monday + 7 * 60_000L)
+        assertEquals("the AI never got to it", IdeaStatus.REVIEW, r.get(c.id)!!.status)
+    }
+
+    @Test
+    fun aChatYouSwitchOffGoesToSkippedAndUndoBringsItBack() = runBlocking {
+        val r = learning()
+        val a = r.hear(luna("Practice tomorrow at 6pm"))!!
+        r.dropWaitingFrom("gm|c:luna")
+        assertEquals(IdeaStatus.SKIPPED, r.get(a.id)!!.status)
+        r.bringBackFrom("gm|c:luna")
+        assertEquals(IdeaStatus.REVIEW, r.get(a.id)!!.status)
+    }
+
+    @Test
+    fun oldCardsAreReadAgainOnce() = runBlocking {
+        val r = learning()
+        suspend fun old(title: String, kind: String, text: String, key: String): Pair<Long, IdeaInput> {
+            val made = r.hear(luna("Practice tomorrow at 6pm").copy(threadKey = key))!!
+            val id = made.id
+            db.ideas().update(made.copy(title = title, kind = kind, sort = null, topic = null, messageAt = null, place = null, reason = "Watch-only for now", feedItemId = id, dedupeKey = "old$key"))
+            return id to luna(text)
+        }
+        val junk = old("Practice", "event", "practice was so long today lol", "a")
+        val good = old("Meeting", "event", "Meeting tomorrow at 7pm in the shop", "b")
+        val gone = old("Something", "task", "", "c")
+        val texts = mapOf(junk, good)
+        assertEquals(1, r.readAgain(monday) { texts[it.id] })
+        assertEquals(IdeaStatus.SKIPPED, r.get(junk.first)!!.status)
+        assertEquals(IdeaStatus.REVIEW, r.get(good.first)!!.status)
+        assertEquals("Meeting", r.get(good.first)!!.title)
+        assertEquals("no message left to read, so it stays", IdeaStatus.REVIEW, r.get(gone.first)!!.status)
+        assertEquals("only once", 0, db.ideas().oldReadings().size)
+        // You can still get it back.
+        assertEquals(null, r.backToReview(junk.first))
+        assertEquals(IdeaStatus.REVIEW, r.get(junk.first)!!.status)
+    }
+
+    @Test
+    fun aCardCanMoveToAnotherDay() {
+        val zone = ZoneId.of(CalendarRules.ZONE)
+        val card = dev.landen.env.data.CalendarIdeaEntity(
+            createdAt = 1, kind = "event", title = "x", calendar = "Personal", startAt = monday, endAt = monday + 5_400_000L, hasTime = true, datePhrase = null, location = null,
+            bring = null, going = "unknown", repeats = false, score = 1.0, status = "review", reason = null, sourceKey = "k", sourcePackage = "p", sourceLabel = "P", chatName = null,
+            sender = null, feedItemId = null, dedupeKey = "d", eventId = null, byModel = false, fromShare = false, suspicious = false, autoAdded = false, decidedAt = null,
+        )
+        fun at(ms: Long?) = Instant.ofEpochMilli(ms!!).atZone(zone).toLocalDateTime()
+        val moved = card.onDay(LocalDate.of(2027, 1, 9), zone)
+        assertEquals(LocalDateTime.of(2027, 1, 9, 15, 0), at(moved.startAt))
+        assertEquals(LocalDateTime.of(2027, 1, 9, 16, 30), at(moved.endAt))
+        val dayOnly = card.copy(startAt = null, endAt = null, hasTime = false).onDay(LocalDate.of(2027, 1, 9), zone)
+        assertEquals(LocalDateTime.of(2027, 1, 9, 23, 59), at(dayOnly.startAt))
+        assertEquals(null, dayOnly.endAt)
     }
 }

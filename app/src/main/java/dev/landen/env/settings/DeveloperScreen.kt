@@ -63,7 +63,7 @@ fun DeveloperScreen(container: AppContainer, onBack: () -> Unit, onOpenRawLog: (
             }
 
             Spacer(Modifier.height(24.dp))
-            Text("Calendar ideas accuracy", style = MaterialTheme.typography.titleMedium)
+            Text("Suggestion accuracy", style = MaterialTheme.typography.titleMedium)
             ModelAccuracy(container)
 
             Spacer(Modifier.height(24.dp))

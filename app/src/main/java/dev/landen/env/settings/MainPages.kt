@@ -83,7 +83,7 @@ internal fun MainPage(c: AppContainer, nav: SettingsNav) {
             GroupDivider()
             SettingRow(SettingsPage.Feed.title, subtitle = "What shows, and pulling it down anywhere", icon = Icons.Filled.Notifications, onClick = { nav.open(SettingsPage.Feed) })
             GroupDivider()
-            SettingRow(SettingsPage.Calendar.title, subtitle = "Google Calendar, plans from messages, Google Tasks", icon = Icons.Filled.DateRange, onClick = { nav.open(SettingsPage.Calendar) })
+            SettingRow(SettingsPage.Calendar.title, subtitle = "Google Calendar, suggestions from messages, Google Tasks", icon = Icons.Filled.DateRange, onClick = { nav.open(SettingsPage.Calendar) })
             GroupDivider()
             SettingRow(SettingsPage.Voice.title, subtitle = "Twist to open apps, shake for commands", icon = EnvIcons.Mic, onClick = { nav.open(SettingsPage.Voice) })
             GroupDivider()
@@ -143,6 +143,7 @@ internal fun FeedPage(c: AppContainer, nav: SettingsNav) {
     val context = LocalContext.current
     val s by c.settings.state.collectAsStateWithLifecycle()
     val hits by c.learnedStats.hits.collectAsStateWithLifecycle()
+    val taught by c.tastes.all.collectAsStateWithLifecycle()
     val returns = rememberReturns()
     val canDraw = remember(returns) { c.edgeHandle.canDraw() }
     val tile = remember(returns) { FeedTile.isAdded(context) }
@@ -160,7 +161,7 @@ internal fun FeedPage(c: AppContainer, nav: SettingsNav) {
                 onClick = { nav.open(SettingsPage.PullDown) },
             )
             GroupDivider()
-            SettingRow("What I've learned", subtitle = if (s.learnedRules.isEmpty()) "Hold anything in the Feed to teach it" else "${s.learnedRules.size} things you taught it", icon = EnvIcons.Inbox, onClick = { nav.open(SettingsPage.Learned) })
+            SettingRow("What I've learned", subtitle = (s.learnedRules.size + taught.size).let { n -> if (n == 0) "Hold anything in the Feed or Review to teach it" else if (n == 1) "1 thing you taught it" else "$n things you taught it" }, icon = EnvIcons.Inbox, onClick = { nav.open(SettingsPage.Learned) })
             GroupDivider()
             SettingRow("Quiet and skipped apps", subtitle = "${s.quietApps.size} quiet. Banks and passwords are never read", icon = Icons.Filled.Notifications, onClick = { nav.open(SettingsPage.QuietApps) })
             GroupDivider()
@@ -214,7 +215,7 @@ internal fun CalendarPage(c: AppContainer, nav: SettingsNav) {
 
     Page(SettingsPage.Calendar.title, nav::back) {
         RowGroup(Modifier.padding(top = 8.dp)) {
-            SettingRow("Plans from messages", subtitle = if (s.ideasOn) "On. Questions wait in Review" else "Off", icon = EnvIcons.Inbox, onClick = { nav.open(SettingsPage.Plans) })
+            SettingRow(SettingsPage.Plans.title, subtitle = if (s.ideasOn) "On. They wait in Review" else "Off", icon = EnvIcons.Inbox, onClick = { nav.open(SettingsPage.Plans) })
             GroupDivider()
             SettingRow("Which calendar gets what", subtitle = "Words that send a plan to a calendar, and school terms", icon = Icons.Filled.DateRange, onClick = { nav.open(SettingsPage.PlanRules) })
             GroupDivider()

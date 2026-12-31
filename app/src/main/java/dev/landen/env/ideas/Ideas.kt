@@ -7,12 +7,18 @@ import dev.landen.env.notifications.model.Section
  * except [CalendarWriter] and [IdeasRepository] is plain Kotlin, so it's unit tested with samples.
  *
  * One-way pipeline, and most messages stop at step 1:
- *   1. [Prefilter]  cheap rules inside the listener: no date/time phrase or event word = stop.
- *   2. [RuleExtractor] (and from M13 the on-phone model) pulls out the facts, never the time.
+ *   1. [Prefilter]  cheap rules inside the listener: ads, codes, chats you switched off = stop.
+ *   2. [RuleExtractor] reads the new message together with the last few in the chat: is somebody
+ *      asking you for something, or is there a plan you could join? Everything else stops here.
  *   3. DateParser turns the copied date phrase into a real time.
  *   4. [CalendarRules] picks the calendar and the name.
  *   5. [Dedupe] against Android's calendar, then [Decide]: ask in Review, add, or drop.
+ *   6. [Tastes]: what you said no to, and what you explained by holding a card.
+ *   7. With an on-phone model, it gets the last word on whether a card is worth your time, before you see it.
  */
+
+/** One line of a chat, already redacted. */
+data class ChatLine(val who: String?, val text: String, val at: Long, val isSelf: Boolean)
 
 /** One message (or email, or shared text) that might hold a plan. Already redacted. */
 data class IdeaInput(
@@ -34,9 +40,30 @@ data class IdeaInput(
     val feedItemId: Long? = null,
     /** Came from "Share to Phone Env": may only ever create Review cards. */
     val fromShare: Boolean = false,
+    /** The last few lines of the chat before this one, oldest first (yours too). */
+    val before: List<ChatLine> = emptyList(),
 ) {
     /** One key per chat/email sender, for learning and "Never from this chat". */
     val sourceKey: String get() = threadKey ?: "$packageName|${(title ?: sender ?: "").lowercase()}"
+
+    /** Where your answers count: the chat, or for email everything from that sender (each email is its own thread). */
+    val placeKey: String get() = if (isConversation) sourceKey else "$packageName|from|${(sender ?: title ?: "").lowercase()}"
+}
+
+/** What kind of message it is. Together with a topic ("practice", "send") that's what a No quiets. */
+enum class Sort {
+    /** Somebody asks you to do something. */
+    Ask,
+    /** Somebody asks the whole group. */
+    GroupAsk,
+    /** Something is due. */
+    Deadline,
+    /** Somebody asks if you're coming. */
+    Invite,
+    /** A meeting, exam or practice is announced. */
+    Notice;
+
+    companion object { fun parse(s: String?): Sort? = entries.firstOrNull { it.name == s } }
 }
 
 enum class IdeaKind { Event, Task, None;
@@ -69,16 +96,27 @@ data class Extraction(
     val confidence: Double = 0.5,
     /** True when the model (not only the rules) read it. */
     val byModel: Boolean = false,
+    val sort: Sort = Sort.Notice,
+    /** One word for what it's about: "practice", "dinner", "send". */
+    val topic: String = "",
+    /** When the message with the date words was sent, if that wasn't this one ("Friday" means the Friday after it). */
+    val saidAt: Long? = null,
+    /** The hour was given without AM or PM and I picked one. */
+    val guessedTime: Boolean = false,
+    /** "actually 8": a new time for a plan the chat already had, so that card changes. */
+    val changes: Boolean = false,
 )
 
 object IdeaStatus {
     /** Waiting in Review for your answer. */
     const val REVIEW = "review"
+    /** The on-phone AI reads it first; it isn't in Review yet. */
+    const val CHECKING = "checking"
     /** Written to your calendar (by you, or automatically from M14). */
     const val ADDED = "added"
     /** Sent to To-do / Google Tasks. */
     const val TASK = "task"
-    /** Under the score bar or on the skip list: kept a week in "Skipped". */
+    /** Quiet because of something you taught, the skip list or the AI: kept a week in "Skipped". */
     const val SKIPPED = "skipped"
     /** Already on your calendar (or a PROTO meeting, whose invites land there anyway). */
     const val ALREADY = "already"

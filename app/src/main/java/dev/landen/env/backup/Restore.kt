@@ -39,6 +39,7 @@ object Restore {
                 s.copy(learnedRules = (b.learned + mine).distinctBy { it.id })
             }
         }
+        if (b.tastes.isNotEmpty()) part("what you explained in Review") { c.tastes.restore(b.tastes) }
         b.panelHidden?.let { apps -> part("what's hidden from Samsung's bar") { c.settings.update { it.copy(panelHidden = apps) } } }
         if (b.alarms.isNotEmpty()) part("your alarms") { c.alarms.now { now, zone -> restore(b.alarms, b.codes, now, zone) } }
         return Done(added, missed)

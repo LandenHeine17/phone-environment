@@ -180,12 +180,11 @@ private fun TodayCard(lines: List<CalendarDays.Line>, onOpen: (CalendarEvent?) -
 
 private const val TODAY_LINES = 5
 
-/** Next 3 active to-dos and how many suggestions are waiting. Hidden when there's nothing. */
+/** Your next 3 to-dos. Hidden when there's nothing (what's waiting in Review has its own line on Home). */
 @Composable
 private fun TodoCard(container: AppContainer, gap: androidx.compose.ui.unit.Dp, onOpen: () -> Unit) {
     val active by remember { container.todos.observeActive(3).catch { emit(emptyList()) } }.collectAsStateWithLifecycle(emptyList())
-    val suggested by remember { container.todos.observeSuggestedCount().catch { emit(0) } }.collectAsStateWithLifecycle(0)
-    if (active.isEmpty() && suggested == 0) return
+    if (active.isEmpty()) return
     val context = LocalContext.current
     val is24h = remember { DateFormat.is24HourFormat(context) }
     val zone = remember { ZoneId.systemDefault() }
@@ -193,17 +192,7 @@ private fun TodoCard(container: AppContainer, gap: androidx.compose.ui.unit.Dp, 
     Spacer(Modifier.height(gap))
     CardShell(onClick = onOpen) {
         Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("TO-DO", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                if (suggested > 0) {
-                    Text(
-                        "$suggested suggested",
-                        color = Color.Black,
-                        fontSize = 12.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFFFD27A)).padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
-            }
+            Text("TO-DO", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             active.forEach { t ->
                 Row(Modifier.padding(top = 4.dp)) {
                     Text(t.title, color = Color.White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -213,7 +202,6 @@ private fun TodoCard(container: AppContainer, gap: androidx.compose.ui.unit.Dp, 
                     }
                 }
             }
-            if (active.isEmpty()) Text("Tap to check them.", color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }

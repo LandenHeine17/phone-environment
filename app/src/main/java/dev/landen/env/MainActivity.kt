@@ -85,6 +85,7 @@ import dev.landen.env.plane.PlaneMap
 import dev.landen.env.plane.Room
 import dev.landen.env.plane.RoomLayout
 import dev.landen.env.plane.rememberPlaneCamera
+import dev.landen.env.ideas.IdeasRepository
 import dev.landen.env.review.ReviewScreen
 import dev.landen.env.rooms.AppsRoom
 import dev.landen.env.rooms.NotesRoom
@@ -261,7 +262,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 Room.Feedback -> FeedbackScreen(container, fromScreen = feedbackFrom.title, onBack = home)
-                Room.Review -> ReviewScreen(container, onBack = {
+                Room.Review -> ReviewScreen(container, onOpenLearned = { SettingsActivity.open(this, SettingsPage.Learned) }, onBack = {
                     screen = Screen.of(PlaneMap.backTarget(Room.Review, camera.cameFrom) ?: Room.Home)
                 })
                 Room.Notes -> NotesRoom(container, active = screen == Screen.Notes && !camera.overviewOn)
@@ -528,8 +529,15 @@ class MainActivity : ComponentActivity() {
         refreshPhone()
         runCatching { container.systemLook.refresh() }
         if (screen == Screen.Feed) feedViewModel.refreshAccess()
-        // Ideas waiting on the on-phone model get read while you look (nothing happens without one).
+        // Cards waiting on the on-phone model get read while you look (nothing happens without one).
         runCatching { if (container.settings.current.modelOn) container.modelRunner.wakeIfWaiting() }
+        container.appScope.launch(Dispatchers.IO) {
+            runCatching {
+                container.ideas.readAgain()
+                val reads = container.settings.current.modelOn && container.modelStore.isReady
+                container.ideas.showUnchecked(olderThan = if (reads) IdeasRepository.AI_WAIT else 0L)
+            }
+        }
         container.appScope.launch {
             runCatching { if (container.weather.isConfigured()) container.weather.refresh() }
         }

@@ -18,7 +18,7 @@ import androidx.room.PrimaryKey
  *   Todo             M6. Links back to a FeedItem (no foreign key: the Feed cleans up after 30 days).
  *   TodoPattern      M6. Keep/dismiss counts per app + task word.
  *   Mode, Rule       M7. Rules cascade-delete with their mode.
- *   CalendarIdea     M12. A plan found in a message: the fields pulled out and a pointer to the
+ *   CalendarIdea     M12. A plan or a to-do found in a message: the fields pulled out and a pointer to the
  *                    Feed row, never the message itself. Purged on the Feed's 30-day schedule.
  *
  * Schema changes need a Migration in EnvDatabase. Never bump the version without one.
@@ -99,8 +99,8 @@ data class FeedMessageEntity(
 )
 
 /**
- * M6. One to-do. Suggested ones come from notifications and wait for a check or an X;
- * Canvas due dates are added straight to Active. dedupeKey stops the same task being suggested twice.
+ * M6. One to-do on your list. Suggestions wait in calendar_ideas until you say yes (before v6 they were
+ * rows here with status "suggested"). dedupeKey stops the same one being added twice.
  */
 @Entity(
     tableName = "todos",
@@ -119,7 +119,7 @@ data class TodoEntity(
     val patternKey: String?,
     /** manual / suggested / canvas */
     val origin: String,
-    /** suggested / active / done / dismissed */
+    /** active / done / dismissed */
     val status: String,
     val createdAt: Long,
     val doneAt: Long?,
@@ -185,7 +185,7 @@ data class RuleEntity(
 )
 
 /**
- * M12. One calendar idea: an event or task found in a message, waiting in Review or already handled.
+ * M12. One card in Review: a plan or a to-do found in a message, waiting for your answer or already handled.
  * Holds only the pulled-out fields and a pointer to the Feed row (never the message text), and goes
  * on the Feed's 30-day schedule. The database is excluded from backups.
  */
@@ -230,6 +230,14 @@ data class CalendarIdeaEntity(
     val suspicious: Boolean,
     val autoAdded: Boolean,
     val decidedAt: Long?,
+    /** v6: what kind of message it was ([dev.landen.env.ideas.Sort]). Null = read before December 31. */
+    val sort: String? = null,
+    /** v6: one word for what it's about ("practice"), for what your No quiets. */
+    val topic: String? = null,
+    /** v6: when the message was sent, to find it back in the chat. */
+    val messageAt: Long? = null,
+    /** v6: where your answers count: the chat, or the sender for email. */
+    val place: String? = null,
 )
 
 /** One app seen in the Feed. */

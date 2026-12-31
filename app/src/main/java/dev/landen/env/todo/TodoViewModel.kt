@@ -24,7 +24,6 @@ import java.time.LocalDate
 data class TodoUiState(
     val loaded: Boolean = false,
     val error: String? = null,
-    val suggested: List<TodoEntity> = emptyList(),
     val active: List<TodoEntity> = emptyList(),
     val done: List<TodoEntity> = emptyList(),
     val showDone: Boolean = false,
@@ -50,7 +49,6 @@ class TodoViewModel(private val c: AppContainer) : ViewModel() {
         TodoUiState(
             loaded = true,
             error = err,
-            suggested = list.filter { it.status == TodoRepository.STATUS_SUGGESTED },
             active = list.filter { it.status == TodoRepository.STATUS_ACTIVE },
             done = list.filter { it.status == TodoRepository.STATUS_DONE }.sortedByDescending { it.doneAt ?: 0 }.take(30),
             showDone = sd,
@@ -64,8 +62,6 @@ class TodoViewModel(private val c: AppContainer) : ViewModel() {
     val source: StateFlow<TodoSource?> = _source
 
     fun add(text: String) = io { c.todos.addManual(text) }
-    fun accept(t: TodoEntity) = io { c.todos.accept(t.id) }
-    fun dismiss(t: TodoEntity) = io { c.todos.dismissSuggestion(t.id) }
     fun setDone(t: TodoEntity, done: Boolean) = io { c.todos.setDone(t.id, done) }
     fun delete(t: TodoEntity) = io { c.todos.delete(t.id) }
     fun rename(t: TodoEntity, title: String) = io { c.todos.rename(t.id, title) }

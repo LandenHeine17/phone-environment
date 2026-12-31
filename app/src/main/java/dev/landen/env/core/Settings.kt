@@ -70,7 +70,7 @@ data class EnvSettings(
     // --- Calendar ideas ---
     /** Read messages for plans and questions for Review. */
     val ideasOn: Boolean = true,
-    /** Apps switched off in Settings → Calendar ideas: never reach the prefilter, so they cost nothing. */
+    /** Apps switched off in Settings → Suggestions from messages: never reach the prefilter, so they cost nothing. */
     val ideasSkipApps: Set<String> = emptySet(),
     /** Chats switched off with a long-press on a Feed card ("Don't scan this chat"). */
     val ideasSkipChats: Set<String> = emptySet(),

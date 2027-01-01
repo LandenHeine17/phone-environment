@@ -125,6 +125,7 @@ until_is 10 up screen > /dev/null; sleep 2; tap "Turn off"; check "turned off" o
 S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE Main > /dev/null; sleep 4; tap "Share status"; sleep 5
 report=$(texts | grep -oE "(ended by Android|alarms ended|put away while idle|Android's notes|Android&apos;s notes)[^&\"]*"); echo "$report" | while read -r l; do say "   $l"; done
 has "Share status: ended while idle is called normal" "normal (alarms start again by themselves): alarms" "$report"
+has "and the times it was ended while ringing are counted" "another reason (2)" "$(echo "$report" | grep "alarms ended while ringing")"
 adb logcat -d | grep -E "AudioHardening|ForegroundServiceStartNotAllowed|couldn't (go|start)" | grep -iE "$P|EnvAlarms|harden" | tail -8 | cut -c1-220
 adb logcat -d -s EnvAlarms | tr -d '\r' | tail -50 | cut -c7-110
 finish

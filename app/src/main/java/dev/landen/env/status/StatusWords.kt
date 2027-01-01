@@ -108,7 +108,8 @@ internal object StatusWords {
         val told = recent.mapNotNull { e -> ended(e)?.let { e to it } }
         val (tidied, real) = told.partition { (e, what) -> e.idle && what == OUT_OF_MEMORY }
         fun lines(l: List<Pair<End, String>>) = list(l.groupBy { it.second }.map { (what, t) -> "$what ${times(t.size)}, last ${ago(t.maxOf { it.first.at }, now)}" })
-        val busy = real.filter { it.first.alarms && !it.first.idle }
+        // Here every reason counts, so that "never" means never.
+        val busy = recent.filter { it.alarms && !it.idle }.map { e -> e to (ended(e) ?: if (e.reason == ApplicationExitInfo.REASON_PACKAGE_UPDATED) "updated" else "for another reason (${e.reason})") }
         return listOfNotNull(
             "ended by Android in 14 days: ${lines(real.map { (e, what) -> e to what + part(e) })}",
             "alarms ended while ringing or on the screen: ${if (busy.isEmpty()) "never" else lines(busy)}",

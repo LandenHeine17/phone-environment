@@ -74,6 +74,20 @@ has "a to-do with only a day stays on that day" "Today" "$line"
 S cmd alarm set-timezone America/Denver > /dev/null; sleep 6; has "and back again" "3:00" "$(texts)"
 for r in feed review feedback alarms; do room $r 3; S cmd alarm set-timezone America/Chicago > /dev/null; sleep 2; shot 84-$r; S cmd alarm set-timezone America/Denver > /dev/null; sleep 1; done
 
+say "--- notes that are on GitHub already"
+S am force-stop $P; owner=$(S stat -c %u $D)
+curl -sf https://api.github.com/repos/LandenHeine17/phone-environment/issues/2 | python3 -c '
+import json, sys
+body = json.load(sys.stdin)["body"]
+sent = [l[2:].strip() for l in body.splitlines() if l.startswith("- ")][0]
+note = lambda i, t: {"id": i, "time": i, "text": t, "spoken": False, "mode": "Normal", "screen": "Home", "version": "0.1.1"}
+json.dump([note(1798000000002, "A brand new test note"), note(1798000000001, sent)], open("feedback.json", "w"))' || bad "couldn't read an issue from GitHub"
+adb push feedback.json /data/local/tmp/feedback.json > /dev/null
+S "cp /data/local/tmp/feedback.json $D/files/feedback.json; chown $owner:$owner $D/files/feedback.json; restorecon $D/files/feedback.json"
+room feedback 9; page=$(texts); shot 84-on-github
+has "a note from an old issue steps aside" "1 note is already on GitHub" "$page"
+has "and only the new one is left to send" "1 note isn" "$page"
+
 say "--- speaking a note"
 S pm grant $P android.permission.RECORD_AUDIO
 S "cmd speech_recognition help" | head -12 | sed 's/^/   /' | tee -a "$OUT/result.txt"

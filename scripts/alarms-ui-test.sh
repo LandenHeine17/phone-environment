@@ -10,7 +10,7 @@ clock 122921002026.00 # Tuesday, 9 PM
 room() { S am start -n $P/.MainActivity --es $P.SCREEN alarms > /dev/null; sleep 4; }
 say "--- the bubble"
 S input swipe $((W * 85 / 100)) $((H * 75 / 100)) $((W * 15 / 100)) $((H * 42 / 100)) 250; sleep 3
-has "one swipe from Home after the update" "No alarms yet" "$(texts)"
+page=$(texts); shot 00-after-the-swipe; has "one swipe from Home after the update" "No alarms yet" "$page"
 room; shot 01-empty
 has "an empty page says what to do" "No alarms yet" "$(texts)"
 tap "New alarm"; sleep 2; shot 02-editor

@@ -111,22 +111,6 @@ class DateParserTest {
         assertEquals("Friday 11:59pm", p.phrase)
         assertTrue(p.hasTime)
     }
-}
-
-class TodoFormatTest {
-    private val zone = ZoneId.of("America/Chicago")
-    private fun ms(s: String) = LocalDateTime.parse(s).atZone(zone).toInstant().toEpochMilli()
-    private val now = ms("2026-12-16T10:00") // Wednesday
-
-    @Test fun readsNaturally() {
-        assertEquals("Today 5:00 PM", TodoFormat.due(ms("2026-12-16T17:00"), true, now, zone))
-        assertEquals("Today", TodoFormat.due(ms("2026-12-16T23:59"), true, now, zone))
-        assertEquals("Tomorrow", TodoFormat.due(ms("2026-12-17T23:59"), false, now, zone))
-        assertEquals("Fri 9:30 AM", TodoFormat.due(ms("2026-12-18T09:30"), true, now, zone))
-        assertEquals("Dec 30", TodoFormat.due(ms("2026-12-30T23:59"), false, now, zone))
-        assertEquals("Overdue · Dec 10", TodoFormat.due(ms("2026-12-10T23:59"), false, now, zone))
-        assertEquals(null, TodoFormat.due(null, false, now, zone))
-    }
 
     /** Android's "Your time zone changed" notification used to read as 7 AM. */
     @Test fun aTimeZonesOffsetIsNotATime() {
@@ -145,5 +129,21 @@ class TodoFormatTest {
         assertEquals("Today", shown("2026-12-28T09:00", mountain))
         assertEquals("Today", shown("2026-12-28T09:00", zone))
         assertEquals("Tomorrow", shown("2026-12-27T20:00", zone))
+    }
+}
+
+class TodoFormatTest {
+    private val zone = ZoneId.of("America/Chicago")
+    private fun ms(s: String) = LocalDateTime.parse(s).atZone(zone).toInstant().toEpochMilli()
+    private val now = ms("2026-12-16T10:00") // Wednesday
+
+    @Test fun readsNaturally() {
+        assertEquals("Today 5:00 PM", TodoFormat.due(ms("2026-12-16T17:00"), true, now, zone))
+        assertEquals("Today", TodoFormat.due(ms("2026-12-16T23:59"), true, now, zone))
+        assertEquals("Tomorrow", TodoFormat.due(ms("2026-12-17T23:59"), false, now, zone))
+        assertEquals("Fri 9:30 AM", TodoFormat.due(ms("2026-12-18T09:30"), true, now, zone))
+        assertEquals("Dec 30", TodoFormat.due(ms("2026-12-30T23:59"), false, now, zone))
+        assertEquals("Overdue · Dec 10", TodoFormat.due(ms("2026-12-10T23:59"), false, now, zone))
+        assertEquals(null, TodoFormat.due(null, false, now, zone))
     }
 }

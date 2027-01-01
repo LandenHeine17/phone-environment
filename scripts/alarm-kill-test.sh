@@ -121,6 +121,7 @@ clock 123006592026.45; sleep 1; end_it; within "it rings" 20 "$(seconds 40)"; sa
 
 say "--- what Android keeps of all this"
 say "   $(exits | grep -c "ApplicationExitInfo #") ends kept for the whole app, $(exits | grep -c "process=$P:alarm") of this process"
+until_is 10 up screen > /dev/null; sleep 2; tap "Turn off"; check "turned off" off "$(until_is 6 off rings)"; home
 S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE Main > /dev/null; sleep 4; tap "Share status"; sleep 5
 report=$(texts | grep -oE "(ended by Android|alarms ended|put away while idle|Android's notes|Android&apos;s notes)[^&\"]*"); echo "$report" | while read -r l; do say "   $l"; done
 has "Share status: ended while idle is called normal" "normal (alarms start again by themselves): alarms" "$report"

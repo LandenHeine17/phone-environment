@@ -1,9 +1,7 @@
 package dev.landen.env.feedback
 
 import android.content.Context
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,10 +19,19 @@ import java.io.File
 class FeedbackStore(context: Context, private val scope: CoroutineScope) {
     val pictures = FeedbackPictures(context)
 
-    /** The note you're writing. Kept here so looking at another room for a moment doesn't lose it. */
-    var draft by mutableStateOf("")
-    var draftSpoken by mutableStateOf(false)
-    var draftPictures by mutableStateOf(emptyList<String>())
+    /** The note you're writing. Kept here, and on disk, so neither another room nor Android closing the app loses it. */
+    private val kept = context.getSharedPreferences("feedback_draft", Context.MODE_PRIVATE)
+    private val draftNow = mutableStateOf(kept.getString("text", null).orEmpty())
+    private val picturesNow = mutableStateOf(kept.getString("pictures", null).orEmpty().lines().filter { it.isNotBlank() })
+    var draft: String
+        get() = draftNow.value
+        set(value) { draftNow.value = value; kept.edit().putString("text", value).apply() }
+    var draftPictures: List<String>
+        get() = picturesNow.value
+        set(value) { picturesNow.value = value; kept.edit().putString("pictures", value.joinToString("\n")).apply() }
+    var draftSpoken: Boolean
+        get() = kept.getBoolean("spoken", false)
+        set(value) { kept.edit().putBoolean("spoken", value).apply() }
 
     private val file = File(context.filesDir, "feedback.json")
     private val writeLock = Mutex()
@@ -78,7 +85,7 @@ class FeedbackStore(context: Context, private val scope: CoroutineScope) {
                         file.writeText(FeedbackFormat.encode(next))
                         tmp.delete()
                     }
-                    pictures.tidy(next.flatMap { it.pictures }.toSet())
+                    pictures.tidy((next.flatMap { it.pictures } + draftPictures).toSet())
                 }
             }
         }

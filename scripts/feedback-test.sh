@@ -97,7 +97,7 @@ S "cmd speech_recognition help" | head -12 | sed 's/^/   /' | tee -a "$OUT/resul
 say "   before: $(S settings get secure voice_recognition_service), on the phone: $(S dumpsys speech_recognition | grep -iE 'default|service' | head -4 | tr '\n' ';')"
 S settings put secure voice_recognition_service $CHATS/dev.landen.pretend.Ears
 S "cmd speech_recognition set temporary-service 0 $CHATS/dev.landen.pretend.Ears 900000" | tee -a "$OUT/result.txt"
-speak() { S settings put global pretend_ears "$1" > /dev/null; S am force-stop $P; room feedback 5; adb logcat -c; S input tap $(at Talk); }
+speak() { S settings put global pretend_ears "$1" > /dev/null; S am force-stop $P; S rm -f $D/shared_prefs/feedback_draft.xml; room feedback 5; adb logcat -c; S input tap $(at Talk); }
 speak good; sleep 6; shot big-85-heard; page=$(texts)
 adb logcat -d -s PretendEars | tr -d '\r' | tail -4 | sed 's/^/   /' | tee -a "$OUT/result.txt"
 has "an ordinary recognizer: the words are in the note" "The button is too small" "$page"
@@ -120,6 +120,7 @@ speak good; sleep 6; shot big-91-no-mic; S input keyevent KEYCODE_BACK; sleep 2
 has "a speech app without the mic: it doesn't blame Phone Env" "not for Phone Env" "$(texts)"
 S pm grant $CHATS android.permission.RECORD_AUDIO
 speak good; sleep 6; home; sleep 2; room feedback 4; has "looking at Home for a moment keeps the note you're writing" "The button is too small" "$(texts)"
+S am force-stop $P; room feedback 5; has "and so does Android closing the app" "The button is too small" "$(texts)"
 S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE Main > /dev/null; sleep 3; tap "Share status"; sleep 5
 texts | python3 -c '
 import html,re,sys

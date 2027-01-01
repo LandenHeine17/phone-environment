@@ -95,7 +95,8 @@ has "and one next to it" "Rover meeting, 1:30" "$week"
 has "all-day things on top" 'text="Finals week"' "$week"
 S input swipe $((W / 2)) $((H * 45 / 100)) $((W / 2)) $((H * 75 / 100)) 400; sleep 2; shot 81-week-morning
 has "scrolled up, a repeating class" "Lecture, 9:00" "$(texts)"
-S input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 40 / 100)) 300; sleep 1; S input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 45 / 100)) 300; sleep 2; shot 82-week-evening
+# Slow, and only once: a swipe that starts at the end of the day goes to the next room.
+S input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 40 / 100)) 900; sleep 2; shot 82-week-evening
 tap "Next week"; has "the arrow goes to next week" "Dec 20 – 26" "$(texts)"
 tap "Go to today"; has "and Today comes back" "Dec 13 – 19" "$(texts)"
 tap Month; shot 83-month

@@ -195,7 +195,7 @@ internal object StatusWords {
         skip -> "no words ${times(misses)} in a row, so the regular one goes first"
         works -> "has made words of what you say"
         misses > 0 -> "no words yet, tried ${times(misses)}"
-        else -> "not tried since this build came on"
+        else -> "hasn't made any words on this build yet"
     }
 
     /** "command: the on-phone recognizer, error 7: ... after 3.1 s, ready after 0.2 s, a voice heard, words shown 0 times" */

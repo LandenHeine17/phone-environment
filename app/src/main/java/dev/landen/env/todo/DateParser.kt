@@ -77,7 +77,11 @@ object DateParser {
     private data class DatePart(val date: LocalDate, val phrase: String, val sameDayWeekday: Boolean, val start: Int, val defaultTime: LocalTime? = null)
     private data class TimePart(val time: LocalTime, val phrase: String, val start: Int)
 
-    fun parse(text: String, posted: ZonedDateTime): Parsed? = runCatching { parseUnsafe(text, posted) }.getOrNull()
+    fun parse(text: String, posted: ZonedDateTime): Parsed? = runCatching { parseUnsafe(withoutOffsets(text), posted) }.getOrNull()
+
+    /** "(GMT-07:00)", "UTC+1" and the end of "2026-12-27T15:00:00-07:00" say which time zone, not what time. */
+    private val offsets = Regex("(?i)\\b(?:GMT|UTC)\\s?[+\\-\u2212\u2013]\\s?\\d{1,2}(?::?\\d{2})?\\b|(?<=\\d:\\d\\d:\\d\\d|T\\d\\d:\\d\\d|\\.\\d{3})[+\\-\u2212]\\d\\d:?\\d\\d\\b|\\([+\\-\u2212]\\d{1,2}:\\d\\d\\)")
+    fun withoutOffsets(text: String): String = offsets.replace(text, " ")
 
     private fun parseUnsafe(text: String, posted: ZonedDateTime): Parsed? {
         val base = posted.toLocalDate()

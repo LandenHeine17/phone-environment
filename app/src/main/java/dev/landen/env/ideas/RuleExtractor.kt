@@ -178,7 +178,7 @@ object RuleExtractor {
     }
 
     /** One way of writing things: straight apostrophes, "r u" as "are you", no emoji. */
-    private fun plain(t: String): String = hours(slang.fold(t.replace('’', '\'').replace(symbols, " ")) { acc, (r, w) -> r.replace(acc, w) })
+    private fun plain(t: String): String = hours(slang.fold(DateParser.withoutOffsets(t).replace('’', '\'').replace(symbols, " ")) { acc, (r, w) -> r.replace(acc, w) })
     /** "Saturday 10-3" = 10am-3pm; "tomorrow 6-8" = 6pm-8pm. */
     private val range = Regex("(?i)\\b((?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?|today|tonight|tomorrow|tmrw|\\d(?:st|nd|rd|th)?|from)(,? )(\\d{1,2})(:\\d\\d)? ?[-–] ?(\\d{1,2})(:\\d\\d)?(?! ?[ap]\\.?m|[/\\d:%-])\\b")
     /** "9-11am": the 9 is in the morning too. */

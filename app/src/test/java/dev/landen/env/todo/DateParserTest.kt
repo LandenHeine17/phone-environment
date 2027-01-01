@@ -111,6 +111,25 @@ class DateParserTest {
         assertEquals("Friday 11:59pm", p.phrase)
         assertTrue(p.hasTime)
     }
+
+    /** Android's "Your time zone changed" notification used to read as 7 AM. */
+    @Test fun aTimeZonesOffsetIsNotATime() {
+        for (zone in listOf("Mountain Standard Time (GMT-07:00)", "Central Standard Time (GMT-06:00)", "Central Time (UTC-6)", "India Standard Time (GMT+05:30)", "Mountain Time (GMT\u221207:00)", "Greenwich Mean Time (GMT+00:00)")) {
+            assertNull(zone, parse("You're now in $zone", "2026-12-27T22:40"))
+        }
+        assertEquals(LocalDateTime.parse("2026-12-28T15:00"), local("call tomorrow at 3pm GMT-7", "2026-12-27T12:00"))
+        assertEquals(LocalDateTime.parse("2026-12-28T10:00"), local("10:00 tomorrow (+05:30)", "2026-12-27T12:00"))
+        assertEquals("a range stays one", LocalDateTime.parse("2026-12-28T15:00"), local("tomorrow 15:00-17:00", "2026-12-27T12:00"))
+    }
+
+    @Test fun aDayWithoutATimeStaysThatDayAfterYouTravel() {
+        val mountain = ZoneId.of("America/Denver")
+        val due = DateParser.parse("library book due tomorrow", LocalDateTime.parse("2026-12-27T12:00").atZone(mountain))!!.at.toInstant().toEpochMilli()
+        fun shown(at: String, z: ZoneId) = TodoFormat.due(due, false, LocalDateTime.parse(at).atZone(z).toInstant().toEpochMilli(), z)
+        assertEquals("Today", shown("2026-12-28T09:00", mountain))
+        assertEquals("Today", shown("2026-12-28T09:00", zone))
+        assertEquals("Tomorrow", shown("2026-12-27T20:00", zone))
+    }
 }
 
 class TodoFormatTest {

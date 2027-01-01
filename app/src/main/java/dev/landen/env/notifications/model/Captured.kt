@@ -34,7 +34,11 @@ data class Captured(
     val hasProgress: Boolean = false,
     /** A music or video player's notification. */
     val isMedia: Boolean = false,
+    /** Posted by a part of the phone that isn't an app you can open. */
+    val isPhonePart: Boolean = false,
 ) {
+    val fromPhone: Boolean get() = isPhonePart || PhoneItself.isIt(packageName)
+
     val label: String get() = appLabel?.takeIf { it.isNotBlank() } ?: packageName.substringAfterLast('.')
 
     /** Every bit of text, for code detection and keyword rules. */

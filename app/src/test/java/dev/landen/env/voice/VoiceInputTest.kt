@@ -21,7 +21,7 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class VoiceInputTest {
-    private class PretendEars(override val onDevice: Boolean = true, override val regular: Boolean = true) : Ears {
+    private class PretendEars(override val onDevice: Boolean = true, override val regular: Boolean = true, override val allowed: Boolean = true) : Ears {
         val opened = ArrayList<Boolean>()
         var closed = 0
         lateinit var listener: RecognitionListener
@@ -36,6 +36,12 @@ class VoiceInputTest {
     }
 
     private class Heard : VoiceInput.Events {
+        var starting = 0
+        var stopped = 0
+        val ends = ArrayList<SpeechEnd>()
+        override fun onStarting() { starting++ }
+        override fun onStopped() { stopped++ }
+        override fun onEnd(end: SpeechEnd) { ends += end }
         var guesses: List<String>? = null
         var nothing = 0
         var problem: SpeechProblem? = null
@@ -112,6 +118,30 @@ class VoiceInputTest {
         assertEquals(listOf(true, false, false), ears.opened)
     }
 
+    /** Error 9 also means the recognizer's own app may not use the mic. It used to blame this app, without trying the other one. */
+    @Test fun aRecognizerWithoutTheMicGivesWayToTheOther() {
+        val ears = PretendEars()
+        val heard = Heard()
+        input(ears, heard).start()
+        ears.listener.onError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
+        letTimePass()
+        assertEquals(listOf(true, false), ears.opened)
+        ears.listener.onError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
+        letTimePass()
+        assertEquals(2, ears.opened.size)
+        assertEquals(SpeechProblem.NoMicThere, heard.problem)
+    }
+
+    @Test fun withoutTheMicItselfItSaysSo() {
+        val ears = PretendEars(allowed = false)
+        val heard = Heard()
+        input(ears, heard).start()
+        ears.listener.onError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
+        letTimePass()
+        assertEquals(1, ears.opened.size)
+        assertEquals(SpeechProblem.NoMic, heard.problem)
+    }
+
     @Test fun closingWhileItWaitsStaysClosed() {
         val ears = PretendEars()
         val heard = Heard()
@@ -128,5 +158,95 @@ class VoiceInputTest {
         val heard = Heard()
         input(PretendEars(onDevice = false, regular = false), heard).start()
         assertEquals(SpeechProblem.NoService, heard.problem)
+    }
+
+    private fun note(ears: Ears, heard: Heard) = VoiceInput(ApplicationProvider.getApplicationContext(), VoiceInput.Kind.Dictation, heard, ears)
+    private fun passTime(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    /** The words showed while you spoke, and then the recognizer ended with nothing: they used to vanish. */
+    @Test fun aNoteKeepsTheWordsItShowed() {
+        for (ending in listOf<(RecognitionListener) -> Unit>({ it.onResults(words()) }, { it.onResults(words(" ")) }, { it.onError(SpeechRecognizer.ERROR_NO_MATCH) }, { it.onError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT) })) {
+            val ears = PretendEars()
+            val heard = Heard()
+            val input = note(ears, heard)
+            input.start()
+            ears.listener.onReadyForSpeech(null)
+            ears.listener.onPartialResults(words("the button is too small"))
+            ending(ears.listener)
+            assertEquals(listOf("the button is too small"), heard.guesses)
+            assertEquals(0, heard.nothing)
+            assertEquals(SpeechEnd.How.Kept, heard.ends.single().how)
+            assertFalse(input.listening)
+        }
+    }
+
+    /** A command isn't a note: half a command could do the wrong thing. */
+    @Test fun aCommandDoesNot() {
+        val ears = PretendEars()
+        val heard = Heard()
+        input(ears, heard).start()
+        ears.listener.onPartialResults(words("call"))
+        ears.listener.onError(SpeechRecognizer.ERROR_NO_MATCH)
+        assertEquals(null, heard.guesses)
+        assertEquals(1, heard.nothing)
+    }
+
+    @Test fun aRecognizerThatNeverAnswersIsSwappedAndThenItSaysSo() {
+        val ears = PretendEars()
+        val heard = Heard()
+        val input = note(ears, heard)
+        input.start()
+        assertEquals("you see it's trying", 1, heard.starting)
+        passTime(VoiceInput.READY_MS + 1_000)
+        assertEquals(listOf(true, false), ears.opened)
+        passTime(VoiceInput.READY_MS + 1_000)
+        assertEquals(SpeechProblem.NoAnswer, heard.problem)
+        assertEquals(SpeechEnd.NO_ANSWER, heard.ends.single().error)
+        assertEquals(1, heard.stopped)
+        assertFalse(input.listening)
+    }
+
+    @Test fun stopAlwaysEnds() {
+        val ears = PretendEars()
+        val heard = Heard()
+        val input = note(ears, heard)
+        input.start()
+        ears.listener.onReadyForSpeech(null)
+        ears.listener.onPartialResults(words("the button"))
+        input.stop()
+        ears.listener.onPartialResults(words("the button is too small"))
+        passTime(VoiceInput.LAST_WORDS_MS + 500)
+        assertEquals(listOf("the button is too small"), heard.guesses)
+        assertFalse(input.listening)
+    }
+
+    /** Some recognizers show no words on the way, only how loud you are. A long note isn't cut off. */
+    @Test fun aLongNoteWithoutWordsOnTheWayGoesOn() {
+        val ears = PretendEars()
+        val heard = Heard()
+        val input = note(ears, heard)
+        input.start()
+        ears.listener.onReadyForSpeech(null)
+        repeat(12) { ears.listener.onRmsChanged(8f); passTime(10_000) }
+        assertTrue(input.listening)
+        ears.listener.onResults(words("a very long note"))
+        assertEquals(listOf("a very long note"), heard.guesses)
+    }
+
+    @Test fun anOnPhoneRecognizerThatHearsYouButNoWordsGivesWay() {
+        val ears = PretendEars()
+        val input = note(ears, Heard())
+        repeat(3) {
+            input.start()
+            ears.listener.onReadyForSpeech(null)
+            ears.listener.onRmsChanged(9f)
+            ears.listener.onError(SpeechRecognizer.ERROR_NO_MATCH)
+        }
+        assertEquals(listOf(true, true, false), ears.opened)
+    }
+
+    @Test fun itAsksForPlainEnglish() {
+        assertEquals("en-US", VoiceInput.languageTag(java.util.Locale.forLanguageTag("en-US-u-mu-fahrenhe-fw-sun")))
+        assertEquals("en-US", VoiceInput.languageTag(java.util.Locale.US))
     }
 }

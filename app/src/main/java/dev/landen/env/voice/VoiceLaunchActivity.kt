@@ -122,6 +122,7 @@ class VoiceLaunchActivity : ComponentActivity() {
                 val u = ui
                 ui = if (u is Ui.Listening) u.copy(partial = text, note = null, hint = null) else Ui.Listening(partial = text)
             }
+            override fun onEnd(end: SpeechEnd) = container.speechLog.add(VoiceInput.Kind.AppName, end)
             override fun onHeard(guesses: List<String>) = decide(guesses)
             override fun onNothing() = missed(null, null)
             override fun onProblem(problem: SpeechProblem) { level = 0f; ui = Ui.Problem(problem.message); container.uses.add(Used.SpeechProblem) }

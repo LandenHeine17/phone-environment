@@ -2,10 +2,11 @@ package dev.landen.env.ideas
 
 import dev.landen.env.notifications.model.Promo
 import dev.landen.env.notifications.model.Section
+import dev.landen.env.notifications.model.Stores
 
 /**
  * Step 1, inside the listener: who's never read at all. Apps and chats you switched off never get
- * past here, and neither do ads, sign-in codes, Lock Party and your own messages.
+ * past here, and neither do ads, sign-in codes, the phone's own notifications, Lock Party and your own messages.
  */
 object Prefilter {
     const val CANVAS = "com.instructure.candroid"
@@ -24,12 +25,13 @@ object Prefilter {
         if (input.isSelf || input.hadCode) return Verdict.Skip
         if (input.section == Section.Noise && !input.fromShare) return Verdict.Skip
         if (input.packageName == lockParty) return Verdict.Skip
+        if (input.fromPhone && !input.fromShare) return Verdict.Skip
         // Canvas due dates go straight to To-do, and your Canvas sync app owns the calendar side.
         if (input.packageName == CANVAS) return Verdict.Skip
         val text = combined(input)
         if (text.length < 6) return Verdict.Skip
         // Ads and promotions are never plans ("Double points this Saturday!"). Chats are never ads.
-        if (!input.isConversation && !input.fromShare && Promo.looksLikeAd(text)) return Verdict.Skip
+        if (!input.isConversation && !input.fromShare && (Promo.looksLikeAd(text) || Stores.isAd(input.appLabel, input.packageName, text))) return Verdict.Skip
         return Verdict.Keep
     }
 

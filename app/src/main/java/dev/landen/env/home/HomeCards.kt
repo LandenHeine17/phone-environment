@@ -36,13 +36,13 @@ import dev.landen.env.cards.NowCard
 import dev.landen.env.cards.NowCardLogic
 import dev.landen.env.core.AppContainer
 import dev.landen.env.core.ui.WhileVisible
+import dev.landen.env.core.ui.rememberZone
 import dev.landen.env.modes.HomeCard
 import dev.landen.env.todo.TodoFormat
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.time.ZoneId
 import java.util.Date
 
 /** A line at the top of Home: setup needed, something broke, an update is ready. */
@@ -105,15 +105,15 @@ fun HomeCards(
     var today by remember { mutableStateOf<List<CalendarDays.Line>?>(null) }
     var hasCalendar by remember { mutableStateOf(true) }
 
-    val timeFormat = remember { DateFormat.getTimeFormat(context) }
-    WhileVisible(settings.calendarIds) {
+    val zone = rememberZone()
+    val timeFormat = remember(zone) { DateFormat.getTimeFormat(context) }
+    WhileVisible(settings.calendarIds, zone) {
         while (true) {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val has = container.calendar.hasPermission()
                     val events = if (has) container.calendar.upcoming(settings.calendarIds) else emptyList()
                     val at = System.currentTimeMillis()
-                    val zone = ZoneId.systemDefault()
                     val time = { t: Long -> timeFormat.format(Date(t)) }
                     Triple(has, NowCardLogic.pick(events, at, zone, time), CalendarDays.today(events, at, zone, time))
                 }.getOrNull()
@@ -187,7 +187,7 @@ private fun TodoCard(container: AppContainer, gap: androidx.compose.ui.unit.Dp, 
     if (active.isEmpty()) return
     val context = LocalContext.current
     val is24h = remember { DateFormat.is24HourFormat(context) }
-    val zone = remember { ZoneId.systemDefault() }
+    val zone = rememberZone()
     val now = System.currentTimeMillis()
     Spacer(Modifier.height(gap))
     CardShell(onClick = onOpen) {

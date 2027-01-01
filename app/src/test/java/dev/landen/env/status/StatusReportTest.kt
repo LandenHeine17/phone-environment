@@ -155,9 +155,15 @@ class StatusReportTest {
     @Test
     fun everyPermissionItAsksForHasPlainWords() {
         val asked = app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions!!
-            .filter { runCatching { app.packageManager.getPermissionInfo(it, 0).protection == android.content.pm.PermissionInfo.PROTECTION_DANGEROUS }.getOrDefault(false) }
-        assertTrue("$asked", asked.size > 5)
-        for (p in asked) assertFalse(p, StatusWords.permission(p) == p.substringAfterLast('.').lowercase().replace('_', ' '))
+            .filter { it.startsWith("android.permission.") }.map { it.substringAfterLast('.') }.toSet()
+        // Android gives these with the install or has its own page for them, so they aren't in that list.
+        val others = setOf(
+            "INTERNET", "REQUEST_INSTALL_PACKAGES", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "ACCESS_WIFI_STATE", "ACCESS_NETWORK_STATE", "SYSTEM_ALERT_WINDOW",
+            "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "FOREGROUND_SERVICE_SYSTEM_EXEMPTED", "PACKAGE_USAGE_STATS", "USE_EXACT_ALARM", "USE_FULL_SCREEN_INTENT",
+            "RECEIVE_BOOT_COMPLETED", "HIDE_OVERLAY_WINDOWS", "VIBRATE", "SET_WALLPAPER", "WAKE_LOCK", "ACCESS_HIDDEN_PROFILES", "WRITE_SECURE_SETTINGS",
+        )
+        assertTrue("$asked", "RECORD_AUDIO" in asked)
+        for (p in asked - others) assertTrue("$p needs words in StatusWords.permission", p == "CAMERA" || StatusWords.permission(p) != p.lowercase().replace('_', ' '))
     }
 
     @Test

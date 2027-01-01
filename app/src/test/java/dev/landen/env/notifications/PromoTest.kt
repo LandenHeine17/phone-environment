@@ -60,4 +60,29 @@ class PromoTest {
         val ad = notif("com.maverik.app", "Maverik", "Earn double points on fountain drinks this weekend")
         assertEquals("r1", run(pipeline(true, listOf(keep)), ad).learnedRuleId)
     }
+
+    @Test
+    fun aShopsPushIsAnAdEvenWithoutAdWords() {
+        for ((title, text) in listOf(
+            "Hungry?" to "Burritos are hot and ready. Swing by today!", "Adventure awaits" to "Grab a fresh pizza for dinner tonight",
+            "Don't forget your treat" to "You have a free cookie waiting. Pick it up by Sunday", "Road trip?" to "Fill up before you go tomorrow",
+        )) assertNull(text, run(pipeline(true), notif("com.maverik.app", title, text).copy(appLabel = "Maverik")).draft)
+        for ((title, text) in listOf("Your order is ready" to "Pick up your pizza at the counter", "Receipt" to "You paid $5.45", "Prescription ready" to "Your prescription is ready at the pharmacy")) {
+            assertTrue(text, run(pipeline(true), notif("com.target.app", title, text).copy(appLabel = "Target")).draft != null)
+        }
+        // Names that only start the same, and apps that mostly bring you things.
+        for (app in listOf("Target Practice Timer", "Subway Surfers", "Sonic Visualiser", "Wishbone", "DoorDash", "Amazon Shopping")) {
+            assertTrue(app, run(pipeline(true), notif("com.some.app", "Almost there", "Two stops away").copy(appLabel = app)).draft != null)
+        }
+    }
+
+    @Test
+    fun adMailNeedsMoreThanAnUnsubscribeLink() {
+        val foot = " You get this because you signed up. Unsubscribe"
+        assertTrue(Promo.isAdMail("Your next pair is waiting", "New colors just dropped. Shop now and get them by Friday.$foot"))
+        assertTrue(Promo.isAdMail("The deals you asked for", "Doorbusters end tonight.$foot"))
+        assertFalse(Promo.isAdMail("Retreat sign-up", "Please fill out the retreat form by January 8 so we can order food.$foot"))
+        assertFalse(Promo.isAdMail("Peer mentor meeting", "Our meeting is Tuesday at 5 PM. Save the date!$foot"))
+        assertFalse(Promo.isAdMail("Your order", "Your order ships free. Sale ends soon, 20% off everything!"))
+    }
 }

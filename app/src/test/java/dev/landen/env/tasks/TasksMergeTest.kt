@@ -88,4 +88,12 @@ class TasksMergeTest {
         assertNull(TasksMerge.parseDue("garbage"))
         assertEquals(0L, TasksMerge.parseTime(null))
     }
+
+    @Test
+    fun aDayFromMountainTimeIsTheSameDayInLincoln() {
+        val mountain = ZoneId.of("America/Denver")
+        val local = todo(1, "Library book", remoteId = "r1", dueAt = ZonedDateTime.of(2026, 12, 23, 23, 59, 0, 0, mountain).toInstant().toEpochMilli())
+        assertEquals("2026-12-23T00:00:00.000Z", TasksMerge.toRemote(local, zone).due)
+        assertEquals(local, TasksMerge.apply(local, RemoteTask("r1", "Library book", LocalDate.of(2026, 12, 23), false, 1), zone))
+    }
 }

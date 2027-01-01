@@ -21,9 +21,9 @@ adb install -g "$PRETEND/chats.apk" > /dev/null || bad "the pretend chats didn't
 adb install -g "$PRETEND/shop.apk" > /dev/null || bad "the pretend shop didn't install"
 S cmd alarm set-timezone America/Chicago > /dev/null; S date 122722402026.00 > /dev/null
 home
-note "Your time zone changed" "You\\'re now in Central Standard Time (GMT-06:00)" tz1
+note "Your time zone changed" "You are now in Central Standard Time (GMT-06:00)" tz1
 S cmd alarm set-timezone America/Denver > /dev/null; sleep 2
-note "Your time zone changed" "You\\'re now in Mountain Standard Time (GMT-07:00)" tz2
+note "Your time zone changed" "You are now in Mountain Standard Time (GMT-07:00)" tz2
 chat Rover true "Ana: Meeting tomorrow at 7pm in the shop"
 waiting | sed 's/^/   old build asks: /' | tee -a "$OUT/result.txt"
 was=$(db "select count(*) from calendar_ideas where sourcePackage='com.android.shell' and status='review'")
@@ -44,8 +44,8 @@ has "the real plan stayed" "Meeting" "$now"
 check "they're under Skipped, with why" 2 "$(db "select count(*) from calendar_ideas where status='skipped' and sourcePackage='android'")"
 
 say "--- new ones"
-n=0; for t in "Mountain Standard Time (GMT-07:00)" "Central Standard Time (GMT-06:00)" "Central Time (UTC-6)" "India Standard Time (GMT+05:30)"; do n=$((n + 1)); note "Your time zone changed" "You\\'re now in $t" new$n; done
-note "Clock change" "Clocks moved forward 1 hour. You\\'re now in Mountain Daylight Time (GMT-06:00)" new8
+n=0; for t in "Mountain Standard Time (GMT-07:00)" "Central Standard Time (GMT-06:00)" "Central Time (UTC-6)" "India Standard Time (GMT+05:30)"; do n=$((n + 1)); note "Your time zone changed" "You are now in $t" new$n; done
+note "Clock change" "Clocks moved forward 1 hour. You are now in Mountain Daylight Time (GMT-06:00)" new8
 note "Reminder" "Please submit the form by Friday at 5pm" new9
 check "nothing from the phone itself asks" 0 "$(db "select count(*) from calendar_ideas where sourcePackage='com.android.shell' and status in ('review','checking') and createdAt > $NOW")"
 chat Sam false "Sam: can you join the call tomorrow at 3pm GMT-7?"
@@ -81,7 +81,6 @@ say "   before: $(S settings get secure voice_recognition_service), on the phone
 S settings put secure voice_recognition_service $CHATS/dev.landen.pretend.Ears
 S "cmd speech_recognition set temporary-service 0 $CHATS/dev.landen.pretend.Ears 900000" | tee -a "$OUT/result.txt"
 speak() { S settings put global pretend_ears "$1" > /dev/null; S am force-stop $P; room feedback 5; adb logcat -c; S input tap $(at Talk); }
-saved() { tap Save; db_note=$(S cat $D/files/feedback.json | python3 -c 'import json,sys; d=json.load(sys.stdin); d=d if isinstance(d,list) else d.get("entries",d.get("notes",[])); print(d[0].get("text",d[0].get("t","")) if d else "")' 2>/dev/null); }
 speak good; sleep 6; shot big-85-heard; page=$(texts)
 adb logcat -d -s PretendEars | tr -d '\r' | tail -4 | sed 's/^/   /' | tee -a "$OUT/result.txt"
 has "an ordinary recognizer: the words are in the note" "The button is too small" "$page"

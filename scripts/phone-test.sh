@@ -33,7 +33,9 @@ S svc power stayon true > /dev/null
 S settings put global auto_time 0 > /dev/null
 S settings put global auto_time_zone 0 > /dev/null # or the pretend network puts the zone back to UTC now and then
 S setprop persist.sys.timezone America/Chicago
-S date 121512002026.00 > /dev/null   # Tuesday noon
+TUE=$(TZ=America/Chicago date -d "next tuesday" +%F); WED=$(TZ=America/Chicago date -d "$TUE + 1 day" +%F)
+on() { TZ=America/Chicago date -d "$1 $2" +%m%d%H%M%Y.%S; }
+S date "$(on "$TUE" 12:00)" > /dev/null   # Tuesday noon, ahead of today: a certificate renewed since then would be refused as not valid yet
 
 FROM=$(basename "$OLD" .apk); FROM=${FROM##*-}
 # Build 72 already made Wind-down gray, so there the look starts gray; before that, the update does it.
@@ -166,16 +168,16 @@ alive
 say "--- Wind-down, while you're in another app"
 other
 check "not gray at noon" "null" "$(gray)"
-S date 121522592026.55 > /dev/null; S am broadcast -a android.intent.action.TIME_SET > /dev/null
+S date "$(on "$TUE" 22:59:55)" > /dev/null; S am broadcast -a android.intent.action.TIME_SET > /dev/null
 check "gray at 11 PM" "1" "$(until_is 90 1 gray)"
 check "with no color" "0" "$(S settings get secure accessibility_display_daltonizer)"
-S date 121605592026.55 > /dev/null; S am broadcast -a android.intent.action.TIME_SET > /dev/null
+S date "$(on "$WED" 05:59:55)" > /dev/null; S am broadcast -a android.intent.action.TIME_SET > /dev/null
 # Something on the calendar for the Morning card: a class at 9:30 and homework due at 11 PM.
 as="caller_is_syncadapter=true&account_name=test&account_type=LOCAL"
 S "content insert --uri 'content://com.android.calendar/calendars?$as' --bind account_name:s:test --bind account_type:s:LOCAL --bind name:s:Test --bind calendar_displayName:s:Test --bind calendar_color:i:255 --bind calendar_access_level:i:700 --bind ownerAccount:s:test --bind visible:i:1 --bind sync_events:i:1"
 cal=$(S content query --uri content://com.android.calendar/calendars --projection _id | tail -1 | grep -oE "_id=[0-9]+" | cut -d= -f2)
 event() { # title, start, minutes
-  local at=$(($(TZ=America/Chicago date -d "2026-12-16 $2" +%s) * 1000))
+  local at=$(($(TZ=America/Chicago date -d "$WED $2" +%s) * 1000))
   S "content insert --uri content://com.android.calendar/events --bind calendar_id:i:$cal --bind title:s:'$1' --bind dtstart:l:$at --bind dtend:l:$((at + $3 * 60000)) --bind eventTimezone:s:America/Chicago"
 }
 event "Physics lecture" 09:30 50; event "Homework 9 due" 23:00 0

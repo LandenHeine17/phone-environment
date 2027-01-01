@@ -129,8 +129,8 @@ If Home is broken or crashing:
   answers: To-do, Calendar (through the phone's own calendar sync) or No. A No quiets that kind of message from that
   chat. Hold a card to say it in your own words ("don't suggest stuff like this", "only if they ask me", "no practices
   from anyone", "nothing before 9am"); it reads back what it understood before you save, and Settings → Feed → What I've learned can
-  forget it. An optional on-phone model (Gemma 3 1B) looks at each card before you do and reads the words the app
-  itself can't follow.
+  forget it. An optional on-phone model (Gemma 3 1B) looks at each card before you do and throws out some that
+  aren't worth asking.
 - **Voice:** twist your wrist twice (or double-press the side key) and say an app's name to open it.
   Chop the phone twice for commands: "add milk to my list", "set a timer for 5 minutes", "make a note:
   the gate code is 4417", "call mom", "text Sam I'm on my way". To-dos, notes and timers happen right

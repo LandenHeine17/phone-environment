@@ -67,7 +67,7 @@ has "coming back it's read again" "laptop command (WRITE_SECURE_SETTINGS) went t
 say "--- sharing"
 tap Share; sleep 2; shot 72-share-sheet
 page=$(texts)
-hasnt "Phone Env itself isn't offered" "Share to Phone Env" "$page"
+hasnt "Phone Env itself isn't offered" 'text="Phone Env"' "$page"
 xy=$(at "Stand-in" "$page"); [ -n "$xy" ] && S input tap $xy || bad "the stand-in isn't in the share sheet"; sleep 3; shot 73-shared
 got=$(S cat /data/data/$KEEP/files/got.txt)
 check "what arrives is what was shown" "$text" "$got"

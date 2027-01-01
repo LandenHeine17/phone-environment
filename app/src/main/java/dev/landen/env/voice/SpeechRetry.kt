@@ -23,30 +23,38 @@ class SpeechRetry {
     /** A new "say something": the count starts over. */
     fun fresh() {
         retries = 0
-        silent = false
+        switched = false
     }
 
-    fun after(error: Int, onDevice: Boolean): Next = when (error) {
+    /**
+     * @param allowed this app may use the microphone.
+     * @param other the phone has the other recognizer too.
+     */
+    fun after(error: Int, onDevice: Boolean, allowed: Boolean = false, other: Boolean = false): Next = when (error) {
         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> Next.Nothing
         SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
             if (onDevice) {
                 noLanguagePack = true
                 Next.Again(onDevice = false, waitMs = 0)
             } else Next.GiveUp(SpeechProblem.Dropped)
-        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> Next.GiveUp(SpeechProblem.NoMic)
+        // Also what comes back when the recognizer's own app may not use the microphone.
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+            if (!allowed) Next.GiveUp(SpeechProblem.NoMic) else switch(onDevice, other, SpeechProblem.NoMicThere)
         SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> again(onDevice, SpeechProblem.NoConnection)
         SpeechRecognizer.ERROR_AUDIO -> again(onDevice, SpeechProblem.MicInUse)
         else -> again(onDevice, SpeechProblem.Dropped)
     }
 
     /** The recognizer never said it was ready. The other one gets a turn, if the phone has it; then it says so. */
-    fun noAnswer(onDevice: Boolean, other: Boolean): Next {
+    fun noAnswer(onDevice: Boolean, other: Boolean): Next = switch(onDevice, other, SpeechProblem.NoAnswer)
+
+    private fun switch(onDevice: Boolean, other: Boolean, otherwise: SpeechProblem): Next {
         val use = !onDevice
-        if (silent || !other || (use && noLanguagePack)) return Next.GiveUp(SpeechProblem.NoAnswer)
-        silent = true
+        if (switched || !other || (use && noLanguagePack)) return Next.GiveUp(otherwise)
+        switched = true
         return Next.Again(onDevice = use, waitMs = 250)
     }
-    private var silent = false
+    private var switched = false
 
     private fun again(onDevice: Boolean, otherwise: SpeechProblem): Next {
         if (retries >= MAX) return Next.GiveUp(otherwise)
@@ -65,6 +73,7 @@ class SpeechRetry {
 enum class SpeechProblem(val message: String) {
     NoService("Speech recognition isn't available on this phone."),
     NoMic("The microphone is off for Phone Env."),
+    NoMicThere("The microphone is off for the phone's speech app, not for Phone Env."),
     NoConnection("Speech needs a connection right now."),
     MicInUse("Something else is using the microphone."),
     NoAnswer("Android's speech service isn't answering."),

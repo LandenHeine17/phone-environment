@@ -21,7 +21,7 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class VoiceInputTest {
-    private class PretendEars(override val onDevice: Boolean = true, override val regular: Boolean = true) : Ears {
+    private class PretendEars(override val onDevice: Boolean = true, override val regular: Boolean = true, override val allowed: Boolean = true) : Ears {
         val opened = ArrayList<Boolean>()
         var closed = 0
         lateinit var listener: RecognitionListener
@@ -116,6 +116,30 @@ class VoiceInputTest {
         letTimePass()
         input.start()
         assertEquals(listOf(true, false, false), ears.opened)
+    }
+
+    /** Error 9 also means the recognizer's own app may not use the mic. It used to blame this app, without trying the other one. */
+    @Test fun aRecognizerWithoutTheMicGivesWayToTheOther() {
+        val ears = PretendEars()
+        val heard = Heard()
+        input(ears, heard).start()
+        ears.listener.onError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
+        letTimePass()
+        assertEquals(listOf(true, false), ears.opened)
+        ears.listener.onError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
+        letTimePass()
+        assertEquals(2, ears.opened.size)
+        assertEquals(SpeechProblem.NoMicThere, heard.problem)
+    }
+
+    @Test fun withoutTheMicItselfItSaysSo() {
+        val ears = PretendEars(allowed = false)
+        val heard = Heard()
+        input(ears, heard).start()
+        ears.listener.onError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
+        letTimePass()
+        assertEquals(1, ears.opened.size)
+        assertEquals(SpeechProblem.NoMic, heard.problem)
     }
 
     @Test fun closingWhileItWaitsStaysClosed() {

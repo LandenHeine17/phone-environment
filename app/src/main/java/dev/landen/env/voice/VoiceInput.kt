@@ -1,7 +1,9 @@
 package dev.landen.env.voice
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -229,11 +231,13 @@ class VoiceInput(
 
         private fun goesOn() { if (!ending) expect(QUIET_MS) { finish(SpeechEnd.NO_ANSWER) } }
 
+        private val other get() = if (onDevice) ears.regular else ears.onDevice
+
         /** Not even "ready" came back. */
-        fun noAnswer() { if (current) next(retry.noAnswer(onDevice, other = if (onDevice) ears.regular else ears.onDevice), SpeechEnd.NO_ANSWER) }
+        fun noAnswer() { if (current) next(retry.noAnswer(onDevice, other), SpeechEnd.NO_ANSWER) }
 
         override fun onError(error: Int) {
-            if (current) next(retry.after(error, onDevice), error)
+            if (current) next(retry.after(error, onDevice, ears.allowed, other), error)
         }
 
         private fun next(next: SpeechRetry.Next, error: Int) {
@@ -285,12 +289,16 @@ interface Ear {
 interface Ears {
     val onDevice: Boolean
     val regular: Boolean
+    /** Phone Env may use the microphone. */
+    val allowed: Boolean
     fun open(onDevice: Boolean): Ear?
 }
 
 private class AndroidEars(private val context: Context) : Ears {
     override val onDevice: Boolean get() = runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
     override val regular: Boolean get() = runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
+
+    override val allowed: Boolean get() = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     override fun open(onDevice: Boolean): Ear? = runCatching {
         val r = if (onDevice) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else SpeechRecognizer.createSpeechRecognizer(context)

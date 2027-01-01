@@ -25,6 +25,9 @@ note "Your time zone changed" "You are now in Central Standard Time (GMT-06:00)"
 S cmd alarm set-timezone America/Denver > /dev/null; sleep 2
 note "Your time zone changed" "You are now in Mountain Standard Time (GMT-07:00)" tz2
 chat Rover true "Ana: Meeting tomorrow at 7pm in the shop"
+# It can take a while before Android hands a fresh install its notifications.
+for _ in 1 2 3 4 5 6; do [ -n "$(db "select id from calendar_ideas where sourcePackage='com.android.shell'")" ] && break; sleep 4; note "Your time zone changed" "You are now in Mountain Standard Time (GMT-07:00)" again$_; done
+db "select title, status, reason, score, sourcePackage from calendar_ideas" | sed 's/^/   everything: /' | tee -a "$OUT/result.txt"
 waiting | sed 's/^/   old build asks: /' | tee -a "$OUT/result.txt"
 was=$(db "select count(*) from calendar_ideas where sourcePackage='com.android.shell' and status='review'")
 [ "${was:-0}" -gt 0 ] && ok "build 150 makes plans of it ($was)" || bad "build 150 didn't make a plan of it, so this test shows nothing"
@@ -41,7 +44,7 @@ home; sleep 6; room review 5; shot big-81-review
 now=$(waiting); echo "$now" | sed 's/^/   now asks: /' | tee -a "$OUT/result.txt"
 hasnt "the time zone cards are gone" "Android" "$now"
 has "the real plan stayed" "Meeting" "$now"
-check "they're under Skipped, with why" 2 "$(db "select count(*) from calendar_ideas where status='skipped' and sourcePackage='android'")"
+check "they're under Skipped, with why" "$was" "$(db "select count(*) from calendar_ideas where status='skipped' and sourcePackage='android'")"
 
 say "--- new ones"
 n=0; for t in "Mountain Standard Time (GMT-07:00)" "Central Standard Time (GMT-06:00)" "Central Time (UTC-6)" "India Standard Time (GMT+05:30)"; do n=$((n + 1)); note "Your time zone changed" "You are now in $t" new$n; done
@@ -112,6 +115,10 @@ speak mute; sleep 1; has "one that doesn't answer: you see it's trying" "Getting
 sleep 20; page=$(texts); shot big-89-mute
 hasnt "and it doesn't try forever" "Getting ready" "$page"
 S input keyevent KEYCODE_BACK; sleep 1; room feedback 3; page=$(texts); shot 90-after-mute
+S pm revoke $CHATS android.permission.RECORD_AUDIO
+speak good; sleep 6; shot big-91-no-mic; S input keyevent KEYCODE_BACK; sleep 2
+has "a speech app without the mic: it doesn't blame Phone Env" "not for Phone Env" "$(texts)"
+S pm grant $CHATS android.permission.RECORD_AUDIO
 speak good; sleep 6; home; sleep 2; room feedback 4; has "looking at Home for a moment keeps the note you're writing" "The button is too small" "$(texts)"
 S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE Main > /dev/null; sleep 3; tap "Share status"; sleep 5
 texts | python3 -c '

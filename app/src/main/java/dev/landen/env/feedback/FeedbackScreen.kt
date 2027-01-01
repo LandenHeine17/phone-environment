@@ -252,7 +252,7 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
                 otherWay = true
                 container.uses.add(Used.SpeechProblem)
                 // Android's own popup works without this app's mic or recognizer.
-                if (problem == SpeechProblem.NoService || problem == SpeechProblem.NoMic || problem == SpeechProblem.NoAnswer) openDialog()
+                if (problem == SpeechProblem.NoService || problem == SpeechProblem.NoMic || problem == SpeechProblem.NoMicThere || problem == SpeechProblem.NoAnswer) openDialog()
             }
             override fun onStopped() { listening = false; level = 0f }
         })

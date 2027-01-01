@@ -403,7 +403,7 @@ internal fun WallpaperChoices(
                 }
             }
             if (onNext != null) TextButton(onClick = onNext) { Text("Show the next one now") }
-            if (wall.place == Place.Lock) Small("It changes just after the screen turns off. If you still see Samsung's own picture, turn off Dynamic Lock screen in Samsung's Settings → Wallpaper and style.")
+            if (wall.place == Place.Lock) Small("It changes as soon as the screen turns off. If you still see Samsung's own picture, turn off Dynamic Lock screen in Samsung's Settings → Wallpaper and style.")
         }
     }
 }

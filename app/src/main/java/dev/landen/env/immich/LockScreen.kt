@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.edit
 import dev.landen.env.core.SafeModeStore
@@ -39,8 +40,8 @@ data class LockState(
 
 /**
  * Puts your photo on the lock screen, or one of an album's or of your Immich picks at random. It only sets the lock screen's own
- * wallpaper: the one behind Samsung's home screen is never touched. A new photo goes up just after the
- * screen turns off, so it's there when you look next and nothing changes while you're using the phone.
+ * wallpaper: the one behind Samsung's home screen is never touched. A new photo goes up the
+ * moment the screen turns off, so it's there when you look next and nothing changes while you're using the phone.
  */
 class LockScreen(
     context: Context,
@@ -52,7 +53,8 @@ class LockScreen(
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val power = app.getSystemService(PowerManager::class.java)
-    private val cut = File(app.cacheDir, "lock-screen.jpg")
+    /** The next photo, cut to the screen already. */
+    private val next = File(app.cacheDir, "lock-next.jpg")
     private val busy = Mutex()
     private var watching = false
 
@@ -71,7 +73,7 @@ class LockScreen(
             // The phone would like to sleep now.
             val awake = power?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "env:lockscreen")?.apply { setReferenceCounted(false); acquire(20_000) }
             scope.launch(Dispatchers.IO) {
-                try { change(whileOff = true) } finally { runCatching { awake?.release() } }
+                try { change() } finally { runCatching { awake?.release() } }
             }
         }
     }
@@ -83,6 +85,10 @@ class LockScreen(
         if (on == watching) return
         if (on) app.registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED) else runCatching { app.unregisterReceiver(screenOff) }
         watching = on
+        if (on) scope.launch(Dispatchers.IO) {
+            delay(SETTLE_MS) // the app is just starting
+            busy.withLock { prepare() }
+        }
     }
 
     /** Shows this from now on. Null stops changing it: the last photo stays until you choose another in the phone's settings. */
@@ -102,7 +108,7 @@ class LockScreen(
     }
 
     /** The photo that's up, when Phone Env put it there. Off the main thread. */
-    fun showing(): Uri? = choices().let { from -> prefs.getString("shown", null).let { up -> from.firstOrNull { it.lastPathSegment == up } } }
+    fun showing(): Uri? = choices().let { from -> shown().let { up -> from.firstOrNull { it.lastPathSegment == up } } }
 
     fun every(minutes: Int) {
         prefs.edit { putInt("every", minutes) }
@@ -114,47 +120,89 @@ class LockScreen(
         if (_state.value.source != Backdrop.Immich) return
         scope.launch(Dispatchers.IO) {
             val now = photos.ready(Place.Lock)
-            if (now.isNotEmpty() && now.none { it.lastPathSegment == prefs.getString("shown", null) }) change()
+            if (now.isNotEmpty() && now.none { it.lastPathSegment == shown() }) change() else busy.withLock { prepare() }
         }
     }
 
-    suspend fun change(whileOff: Boolean = false) = busy.withLock {
+    /** Puts the next photo up, then gets the one after it ready. */
+    suspend fun change() = busy.withLock {
         if (!_state.value.on || safeMode.isOn) return@withLock
+        val asked = SystemClock.elapsedRealtime()
         val from = choices()
         if (from.isEmpty()) return@withLock
-        if (whileOff) {
-            // Turned on again right away: leave it for the next time.
-            delay(1_200)
-            if (power?.isInteractive == true) return@withLock
+        val ready = prepared(from)
+        val (turn, photo) = ready ?: pick(from, turn(), shown())
+        if (ready == null && !cut(photo)) {
+            prefs.edit { putLong("turn", turn) }
+            _state.update { it.copy(problem = "That photo couldn't be read. The next one gets its turn.") }
+            return@withLock
         }
-        val (turn, next) = pick(from, prefs.getLong("turn", Random.nextLong(1_000_000)), prefs.getString("shown", null))
-        val problem = put(next)
-        if (problem == null) {
-            val now = System.currentTimeMillis()
-            prefs.edit { putLong("turn", turn); putString("shown", next.lastPathSegment); putLong("at", now) }
-            _state.update { it.copy(changedAt = now, problem = null) }
-        } else _state.update { it.copy(problem = problem) }
+        val problem = put()
+        if (problem != null) {
+            if (ready == null) next.delete()
+            _state.update { it.copy(problem = problem) }
+            return@withLock
+        }
+        val now = System.currentTimeMillis()
+        prefs.edit { putLong("turn", turn); putString("shown", photo.lastPathSegment); putLong("at", now); remove(READY); remove(READY_KEY) }
+        Log.i(TAG, "a new photo after ${SystemClock.elapsedRealtime() - asked} ms, ${if (ready != null) "ready ahead" else "cut just now"}")
+        _state.update { it.copy(changedAt = now, problem = null) }
+        prepare()
     }
 
-    private fun put(photo: Uri): String? {
+    private fun turn() = prefs.getLong("turn", -1).takeIf { it >= 0 } ?: Random.nextLong(1_000_000)
+    private fun shown() = prefs.getString("shown", null)
+
+    /**
+     * Cuts the next photo to the screen ahead of time. That's the slow part, so when the screen turns off the
+     * photo only has to be handed over, and it's there even if you turn the screen right back on. Holding [busy].
+     */
+    private fun prepare() {
+        val s = _state.value
+        // One photo of yours doesn't take turns.
+        if (!s.on || s.source == Backdrop.Photo || safeMode.isOn) return
+        val from = choices()
+        if (from.isEmpty() || prepared(from) != null) return
+        prefs.edit { remove(READY); remove(READY_KEY) }
+        val (turn, photo) = pick(from, turn(), shown())
+        if (cut(photo)) prefs.edit { putLong(READY_TURN, turn); putString(READY, photo.toString()); putString(READY_KEY, key(photo)) } else next.delete()
+    }
+
+    /** The photo that was cut ahead and its turn, unless it may not show anymore, or changed since. */
+    private fun prepared(from: List<Uri>): Pair<Long, Uri>? {
+        val ready = prefs.getString(READY, null) ?: return null
+        val photo = from.firstOrNull { it.toString() == ready } ?: return null
+        if (!next.exists() || key(photo) != prefs.getString(READY_KEY, null) || (from.size > 1 && photo.lastPathSegment == shown())) return null
+        return prefs.getLong(READY_TURN, 0) to photo
+    }
+
+    /** A new album copied in uses the same file names, and an unfolded phone has another screen. */
+    private fun key(photo: Uri): String = "${if (photo.scheme == "file") File(photo.path!!).lastModified() else 0}|${size()}"
+
+    private fun size(): Pair<Int, Int> = looks.screenSize.let { (w, h) -> minOf(w, h) to maxOf(w, h) }
+
+    private fun cut(photo: Uri): Boolean = size().let { (w, h) -> looks.photos.saveCut(photo, next, w, h) }
+
+    private fun put(): String? {
         val wm = WallpaperManager.getInstance(app)
         if (!wm.isWallpaperSupported || !wm.isSetWallpaperAllowed) return "This phone doesn't let apps change the wallpaper right now."
         return try {
-            val (w, h) = looks.screenSize
-            if (!looks.photos.saveCut(photo, cut, minOf(w, h), maxOf(w, h))) return "That photo couldn't be read. The next one gets its turn."
-            val id = cut.inputStream().use { wm.setStream(it, null, false, WallpaperManager.FLAG_LOCK) }
+            val id = next.inputStream().use { wm.setStream(it, null, false, WallpaperManager.FLAG_LOCK) }
             if (id == 0) "Android didn't take the picture. Try again." else null
         } catch (e: Exception) {
-            Log.w("EnvLockScreen", "couldn't set it: ${e.javaClass.simpleName}")
+            Log.w(TAG, "couldn't set it: ${e.javaClass.simpleName}")
             "Android didn't take the picture (${e.javaClass.simpleName})."
-        } finally {
-            cut.delete()
         }
     }
 
     companion object {
         const val PREFS = "lock_screen"
         const val ON = "on"
+        private const val TAG = "EnvLockScreen"
+        private const val READY = "ready"
+        private const val READY_KEY = "ready_key"
+        private const val READY_TURN = "ready_turn"
+        private const val SETTLE_MS = 8_000L
         val EVERY = listOf(0, 15, 60, 1440)
         private val SOURCES = listOf(Backdrop.Photo, Backdrop.Album, Backdrop.Immich)
 

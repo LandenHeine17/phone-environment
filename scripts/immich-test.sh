@@ -153,8 +153,16 @@ say "lock screen, nine times: $seen"
 check "only photos picked for it, and all of them" "2 3 5" "$(echo $seen | tr ' ' '\n' | sort -u | tr '\n' ' ' | sed 's/ $//')"
 check "never the same twice in a row" "0" "$again"
 check "the home screen's wallpaper still wasn't touched" "$SYSTEM" "$(wallpaper system)"
-before=$(wallpaper lock); S input keyevent KEYCODE_SLEEP; S input keyevent KEYCODE_WAKEUP; sleep 4; unlock
-check "turned right back on: nothing changes in front of you" "$before" "$(wallpaper lock)"
+sleep 8; adb logcat -c; seen=""; last=$h; again=0
+for i in $(seq 6); do # off and right back on, half a second and one and a half apart
+  before=$(wallpaper lock); S "input keyevent KEYCODE_SLEEP; sleep $((i % 2)).5; input keyevent KEYCODE_WAKEUP"; sleep 1.5
+  shot "23-quick-$i"; h=$(hue "23-quick-$i"); seen="$seen $h"; [ "$h" = "$last" ] && again=$((again + 1)); last=$h
+  [ "$(wallpaper lock)" = "$before" ] && fail "turned right back on, time $i: it didn't change"; unlock; sleep 6
+done
+say "turned right back on, six times: $seen"; check "another photo every time" "0" "$again"
+before=$(wallpaper lock); S "input keyevent KEYCODE_SLEEP; input keyevent KEYCODE_WAKEUP"; sleep 3; unlock
+[ "$(wallpaper lock)" != "$before" ] && say "ok    also with no pause at all" || fail "with no pause at all it didn't change"
+say "how long it took: $(adb logcat -d -s EnvLockScreen | grep -o 'a new photo after.*' | sed 's/a new photo after //' | tr '\n' ';')"
 S logcat -b events -d | grep relaunch | sed 's/.*relaunch/relaunch/' | sort | uniq -c > "$OUT/relaunch.txt"; say "apps started over because of it: $(cat "$OUT/relaunch.txt" | tr '\n' ' ')"
 
 say "--- Home"

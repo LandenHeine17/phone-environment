@@ -18,7 +18,7 @@ data class FeedbackIssue(
 )
 
 /**
- * Reads the repo's issues (public, no sign-in) so notes you already put in an issue get marked sent,
+ * Reads the repo's issues (public, so it works without a key) so notes you already put in an issue get marked sent,
  * even when you didn't answer "Did you submit?", and leave once that issue is solved. Only issues the repo's
  * owner opened count: anyone can open one on a public repo. Read only; never posts.
  */
@@ -26,18 +26,24 @@ object FeedbackIssues {
     private const val PAGE = 100
     private const val PAGES = 5
 
-    /** Empty when it couldn't read all of them, so nothing is decided on half a list. */
-    suspend fun read(repo: String, api: String = "https://api.github.com"): List<FeedbackIssue> = withContext(Dispatchers.IO) {
+    /**
+     * Empty when it couldn't read all of them, so nothing is decided on half a list. With your [key] when there is one:
+     * without it GitHub only answers so often for everyone on the same network together.
+     */
+    suspend fun read(repo: String, key: String? = null, api: String = "https://api.github.com"): List<FeedbackIssue> = withContext(Dispatchers.IO) {
+        (if (key == null) emptyList() else all(repo, key, api)).ifEmpty { all(repo, null, api) }
+    }
+
+    private fun all(repo: String, key: String?, api: String): List<FeedbackIssue> =
         runCatching {
             val all = ArrayList<FeedbackIssue>()
             for (page in 1..PAGES) {
-                val arr = get("$api/repos/$repo/issues?state=all&per_page=$PAGE&page=$page") ?: return@runCatching emptyList()
+                val arr = get("$api/repos/$repo/issues?state=all&per_page=$PAGE&page=$page", key) ?: return@runCatching emptyList()
                 (0 until arr.length()).mapNotNullTo(all) { i -> arr.optJSONObject(i)?.let { issue(it, repo.substringBefore('/')) } }
                 if (arr.length() < PAGE) return@runCatching all
             }
             emptyList()
         }.getOrDefault(emptyList())
-    }
 
     internal fun issue(o: JSONObject, owner: String): FeedbackIssue? {
         if (o.has("pull_request") || !o.getJSONObject("user").getString("login").equals(owner, ignoreCase = true)) return null
@@ -51,12 +57,14 @@ object FeedbackIssues {
         )
     }
 
-    private fun get(url: String): JSONArray? {
+    private fun get(url: String, key: String?): JSONArray? {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 8_000
             readTimeout = 15_000
             setRequestProperty("Accept", "application/vnd.github+json")
             setRequestProperty("User-Agent", "phone-environment-feedback")
+            instanceFollowRedirects = key == null // the key only goes to GitHub's own address
+            if (key != null) setRequestProperty("Authorization", "Bearer $key")
         }
         try {
             return if (conn.responseCode != 200) null else JSONArray(conn.inputStream.bufferedReader().use { it.readText() })

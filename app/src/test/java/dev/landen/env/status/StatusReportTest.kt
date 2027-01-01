@@ -135,7 +135,7 @@ class StatusReportTest {
         has(text, "1 × hide, one sender, caught once")
         has(text, "text by voice: once, last just now")
         has(text, "1 notes, 1 to-dos, 1 cards")
-        has(text, "feedback notes: 1 not sent yet, 1 on GitHub and not fixed yet; fixed ones leave when you open Feedback, last checked never")
+        has(text, "feedback notes: 1 not sent, 1 on GitHub waiting for a fix, 0 gone from here because they're fixed; last checked with GitHub never")
         has(text, "reading a notification: IllegalStateException at StatusReportTest.")
         has(text, "other: an error this report can't name")
     }

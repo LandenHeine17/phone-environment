@@ -90,7 +90,10 @@ note = lambda i, t: {"id": i, "time": i, "text": t, "spoken": False, "mode": "No
 json.dump([note(1798000000002, "A brand new test note"), note(1797970000001, sent)], open("feedback.json", "w"))' || bad "couldn't read an issue from GitHub"
 adb push feedback.json /data/local/tmp/feedback.json > /dev/null
 S "cp /data/local/tmp/feedback.json $D/files/feedback.json; chown $owner:$owner $D/files/feedback.json; restorecon $D/files/feedback.json"
-room feedback 9; page=$(texts); shot 84-on-github
+room feedback 9; page=$(texts)
+# GitHub only answers so often per address, and these machines share theirs.
+for _ in 1 2 3; do case "$page" in *"already on GitHub"*) break ;; esac; say "   GitHub didn't answer yet"; sleep 60; home; room feedback 9; page=$(texts); done
+shot 84-on-github
 has "a note from an old issue steps aside" "1 note is already on GitHub. It goes away once it" "$page"
 has "and only the new one is left to send" "1 note isn" "$page"
 
@@ -141,5 +144,5 @@ import html,re,sys
 for m in re.findall(r" text=\"([^\"]*)\"", sys.stdin.read()):
     t=html.unescape(m)
     if "PHONE ENV STATUS" in t: print(t[t.find("Listening"):][:2200])' | sed 's/^/   /' | tee -a "$OUT/result.txt"
-page=$(texts); has "Share status says how listening went" "feedback notes: heard" "$page"; has "and what each recognizer did" "latest try, feedback note" "$page"
+page=$(texts); has "Share status says how listening went" "feedback notes: heard" "$page"; has "and how the notes stand" "feedback notes: 1 not sent, 1 on GitHub waiting for a fix" "$page"; has "and what each recognizer did" "latest try, feedback note" "$page"
 finish

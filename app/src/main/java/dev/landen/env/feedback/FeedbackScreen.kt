@@ -302,8 +302,8 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
         if (pendingIssue.isNotEmpty()) askIssueDone = true
         // Notes that are already in one of the repo's issues get marked sent, answered or not.
         val sync = scope.launch {
-            val issues = FeedbackIssues.read(BuildConfig.UPDATE_REPO)
-            if (issues.isNotEmpty()) container.feedback.checkedAt = System.currentTimeMillis()
+            val issues = container.github.issues()
+            if (issues.isNotEmpty()) container.feedback.looked()
             val unsent = container.feedback.entries.value.filter { it.sentAt == null }
             val found = FeedbackFormat.sentIn(unsent, issues)
             if (found.isNotEmpty()) {

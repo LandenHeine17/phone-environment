@@ -37,15 +37,17 @@ class GitHubSenderTest {
 
     private var hasBranch = false
     private var uploads = 201
+    private var issues = 200
     private val server = StandIn { a ->
         when {
+            a.method == "GET" && "/issues?" in a.path && (a.headers["authorization"] ?: "Bearer $key") == "Bearer $key" -> Answer(issues, """[{"number":9,"user":{"login":"me"},"state":"closed","state_reason":"completed","created_at":"2026-12-22T07:06:09Z","body":"- hi"}]""")
             a.headers["authorization"] != "Bearer $key" -> Answer(401)
             a.path == "/user" -> Answer(200, """{"login":"me"}""")
             a.path.endsWith("/git/ref/heads/feedback-pictures") -> if (hasBranch) Answer(200, "{}") else Answer(404)
             a.path.endsWith("/git/trees") || a.path.endsWith("/git/commits") -> Answer(201, """{"sha":"abc"}""")
             a.path.endsWith("/git/refs") -> { hasBranch = true; Answer(201, "{}") }
             "/contents/" in a.path -> Answer(uploads, "{}")
-            a.path == "/repos/me/repo/issues" -> Answer(201, """{"html_url":"https://github.com/me/repo/issues/9"}""")
+            a.path == "/repos/me/repo/issues" -> Answer(201, """{"number":9,"html_url":"https://github.com/me/repo/issues/9"}""")
             else -> Answer(500)
         }
     }
@@ -62,7 +64,7 @@ class GitHubSenderTest {
     fun picturesGoFirstAndTheIssuePointsAtThem() = runBlocking {
         assertNull(sender.connect(" $key "))
         assertEquals("me", sender.login.value)
-        assertEquals(GitHubSender.Sent.Done("https://github.com/me/repo/issues/9"), sender.send(listOf(note)) { file })
+        assertEquals(GitHubSender.Sent.Done("https://github.com/me/repo/issues/9", 9), sender.send(listOf(note)) { file })
         assertEquals(listOf("/git/trees", "/git/commits", "/git/refs", "/issues"), asked("POST"))
         val put = server.asked.single { it.method == "PUT" }
         assertEquals("/repos/me/repo/contents/5.jpg", put.path)
@@ -73,6 +75,17 @@ class GitHubSenderTest {
         uploads = 422
         assertTrue(sender.send(listOf(note)) { file } is GitHubSender.Sent.Done)
         assertEquals("only the issue this time", 5, asked("POST").size)
+    }
+
+    @Test
+    fun issuesAreReadWithTheKeyWhenThereIsOne() = runBlocking {
+        assertEquals(listOf(9), sender.issues().map { it.number })
+        assertNull("no key, none sent", server.asked.last().headers["authorization"])
+        sender.connect(key)
+        assertTrue(sender.issues().single().solved)
+        assertEquals("Bearer $key", server.asked.last().headers["authorization"])
+        issues = 403
+        assertTrue("too many asks: nothing is decided", sender.issues().isEmpty())
     }
 
     @Test

@@ -204,6 +204,10 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
             "Calendar: " + if (c.calendar.hasPermission()) "readable, ${c.calendar.calendars().size} calendars on the phone, " + (if (c.settings.current.calendarIds.isEmpty()) "all" else "${c.settings.current.calendarIds.size}") + " shown" else "not allowed",
             "Immich: $immich",
             "GitHub: " + if (c.github.login.value != null) "connected, so feedback goes straight into an issue" else "not connected, so sending feedback opens a filled-in page on GitHub",
+            c.feedback.run {
+                val (sent, here) = entries.value.partition { it.sentAt != null }
+                "feedback notes: ${here.size} not sent, ${sent.size} on GitHub waiting for a fix, $left gone from here because they're fixed; last checked with GitHub ${ago(lookedAt, now())}"
+            },
         )
     }
 
@@ -337,11 +341,7 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
 
     private suspend fun made(): List<String> {
         val db = c.database()
-        val (sent, waiting) = c.feedback.entries.value.partition { it.sentAt != null }
-        return listOf(
-            "${c.notes.notes.value.onPage().size} notes, ${db.todos().countListed()} to-dos, ${db.feed().countVisible()} cards in the Feed",
-            "feedback notes: ${waiting.size} not sent yet, ${sent.size} on GitHub and not fixed yet; fixed ones leave when you open Feedback, last checked ${ago(c.feedback.checkedAt, now())}",
-        )
+        return listOf("${c.notes.notes.value.onPage().size} notes, ${db.todos().countListed()} to-dos, ${db.feed().countVisible()} cards in the Feed")
     }
 
     private fun problems(): List<String> {

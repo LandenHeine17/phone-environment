@@ -63,7 +63,7 @@ has "nothing ended it while it rang" "ended while it was ringing, and started ag
 has "the to-do and the note are counted" "1 notes, 1 to-dos" "$text"
 has "Immich and GitHub aren't connected" "Immich: not connected GitHub: not connected" "$(echo "$text" | grep -oE "(Immich|GitHub): not connected" | tr '\n' ' ')"
 has "the lock screen is the phone's" "lock screen: left to the phone" "$text"
-has "no feedback yet" "feedback notes: 0 not sent yet, 0 on GitHub" "$text"
+has "no feedback yet" "feedback notes: 0 not sent, 0 on GitHub" "$text"
 hasnt "no Android names for permissions" "_\|access fine\|record audio" "$(echo "$text" | sed -n '/^Permissions/,/^$/p')"
 has "so are the suggestions" "waiting" "$(echo "$text" | grep -A2 "Suggestions in")"
 

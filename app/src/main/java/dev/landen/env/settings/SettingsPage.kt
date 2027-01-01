@@ -26,7 +26,7 @@ enum class SettingsPage(val title: String) {
     Learned("What I've learned"),
 
     Calendar("Calendar and to-dos"),
-    Plans("Plans from messages"),
+    Plans("Suggestions from messages"),
     PlanRules("Which calendar gets what"),
     Tasks("Google Tasks"),
 

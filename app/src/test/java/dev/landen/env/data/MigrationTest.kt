@@ -51,7 +51,7 @@ class MigrationTest {
         // 2. Turn it back into a v1 file.
         val path = context.getDatabasePath(TEST_DB).path
         SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
-            listOf("mode_rules", "modes", "todo_patterns", "todos").forEach { db.execSQL("DROP TABLE IF EXISTS `$it`") }
+            listOf("mode_rules", "modes", "todo_patterns", "todos", "calendar_ideas").forEach { db.execSQL("DROP TABLE IF EXISTS `$it`") }
             feedItemsAsV2(db)
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS `todos` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, " +
@@ -87,7 +87,7 @@ class MigrationTest {
             assertEquals(0, migrated.modes().rules().size)
             assertEquals(0, migrated.modes().count())
         }
-        assertEquals(5, migrated.openHelper.readableDatabase.version)
+        assertEquals(6, migrated.openHelper.readableDatabase.version)
         migrated.close()
     }
 
@@ -100,6 +100,7 @@ class MigrationTest {
         val path = context.getDatabasePath(TEST_DB).path
         SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
             feedItemsAsV2(db)
+            db.execSQL("DROP TABLE IF EXISTS `calendar_ideas`")
             db.execSQL(
                 "INSERT INTO feed_items (threadKey, packageName, appLabel, section, sender, conversationId, title, preview, " +
                     "isConversation, isGroup, unreadCount, totalCount, latestTime, lastMessageTime, lastKey, isDismissed, dismissedAt, " +
@@ -119,7 +120,7 @@ class MigrationTest {
             assertEquals(1, migrated.feed().dismissHandled(row.id, 9))
             assertTrue(migrated.feed().get(row.id)!!.clearedElsewhere)
         }
-        assertEquals(5, migrated.openHelper.readableDatabase.version)
+        assertEquals(6, migrated.openHelper.readableDatabase.version)
         migrated.close()
     }
 
@@ -153,7 +154,7 @@ class MigrationTest {
             assertTrue(id > 0)
             assertEquals("FLL – Team Meeting", migrated.ideas().get(id)!!.title)
         }
-        assertEquals(5, migrated.openHelper.readableDatabase.version)
+        assertEquals(6, migrated.openHelper.readableDatabase.version)
         migrated.close()
     }
 
@@ -179,6 +180,7 @@ class MigrationTest {
                 "INSERT INTO todos (title, dueAt, hasTime, datePhrase, sourceFeedItemId, sourcePackage, patternKey, origin, status, createdAt, doneAt, dedupeKey) " +
                     "VALUES ('Buy batteries', NULL, 0, NULL, NULL, NULL, NULL, 'manual', 'active', 1, NULL, 'k1')",
             )
+            ideasAsV5(db)
             db.execSQL("UPDATE room_master_table SET identity_hash = 'v4-for-test'")
             db.version = 4
         }
@@ -192,8 +194,78 @@ class MigrationTest {
             assertFalse(t.dirty)
             assertEquals(1, migrated.todos().toPush().size) // never synced, so it goes up on the first sync
         }
-        assertEquals(5, migrated.openHelper.readableDatabase.version)
+        assertEquals(6, migrated.openHelper.readableDatabase.version)
         migrated.close()
+    }
+
+    /** The update that made one Review: nothing that was waiting, listed or learned gets lost. */
+    @Test
+    fun v5ToV6MovesSuggestedToDosToReviewAndKeepsTheRest() {
+        val fresh = EnvDatabase.build(context, TEST_DB)
+        fresh.openHelper.writableDatabase
+        fresh.close()
+
+        val path = context.getDatabasePath(TEST_DB).path
+        SQLiteDatabase.openDatabase(path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            ideasAsV5(db)
+            db.execSQL(
+                "INSERT INTO feed_items (id, threadKey, packageName, appLabel, section, sender, conversationId, title, preview, isConversation, isGroup, unreadCount, " +
+                    "totalCount, latestTime, lastMessageTime, lastKey, isDismissed, dismissedAt, originalCleared, passThrough, isSample, firstSeen, clearedElsewhere) VALUES " +
+                    "(7, 'gm|c:luna', 'com.groupme.android', 'GroupMe', 'Clubs', 'Sam', NULL, 'Lunabotics', 'bring the drill', 1, 1, 0, 1, 5, 5, 'k', 0, NULL, 0, 0, 0, 1, 0)",
+            )
+            fun todo(title: String, status: String, origin: String, feed: String, key: String) = db.execSQL(
+                "INSERT INTO todos (title, dueAt, hasTime, datePhrase, sourceFeedItemId, sourcePackage, patternKey, origin, status, createdAt, doneAt, dedupeKey, dirty, deleted) " +
+                    "VALUES ('$title', 99, 0, NULL, $feed, 'com.groupme.android', NULL, '$origin', '$status', 3, NULL, '$key', 0, 0)",
+            )
+            todo("Bring the drill", "suggested", "suggested", "7", "a")
+            todo("An old one", "suggested", "suggested", "NULL", "b")
+            todo("On my list", "active", "suggested", "7", "c")
+            todo("Said no", "dismissed", "suggested", "7", "d")
+            db.execSQL("INSERT INTO todo_patterns (patternKey, accepted, dismissed) VALUES ('com.groupme.android|bring', 0, 3)")
+            db.execSQL(
+                "INSERT INTO calendar_ideas (createdAt, kind, title, calendar, startAt, hasTime, going, repeats, score, status, reason, sourceKey, sourcePackage, sourceLabel, " +
+                    "dedupeKey, byModel, fromShare, suspicious, autoAdded) VALUES (2, 'event', 'Workday', 'Clubs & Activities', 50, 1, 'unknown', 0, 0.8, 'review', 'No date I could read', " +
+                    "'gm|c:luna', 'com.groupme.android', 'GroupMe', 'workday|1', 0, 0, 0, 0)",
+            )
+            db.execSQL("UPDATE room_master_table SET identity_hash = 'v5-for-test'")
+            db.version = 5
+        }
+
+        val migrated = EnvDatabase.build(context, TEST_DB)
+        migrated.openHelper.writableDatabase
+        runBlocking {
+            val cards = migrated.ideas().waiting()
+            assertEquals(setOf("Workday", "Bring the drill", "An old one"), cards.map { it.title }.toSet())
+            val drill = cards.first { it.title == "Bring the drill" }
+            assertEquals("task", drill.kind)
+            assertEquals("Lunabotics", drill.chatName)
+            assertEquals("gm|c:luna", drill.sourceKey)
+            assertEquals("GroupMe", drill.sourceLabel)
+            assertEquals(7L, drill.feedItemId)
+            assertEquals(99L, drill.startAt)
+            assertEquals("all of them get read the new way once", 3, migrated.ideas().oldReadings().size)
+            assertEquals(setOf("On my list", "Said no"), migrated.todos().all().map { it.title }.toSet())
+            assertEquals(3, migrated.todos().pattern("com.groupme.android|bring")!!.dismissed)
+        }
+        assertEquals(6, migrated.openHelper.readableDatabase.version)
+        migrated.close()
+    }
+
+    /** calendar_ideas as builds up to v0.1.179 made it. */
+    private fun ideasAsV5(db: SQLiteDatabase) {
+        db.execSQL("DROP TABLE IF EXISTS `calendar_ideas`")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `calendar_ideas` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                "`kind` TEXT NOT NULL, `title` TEXT NOT NULL, `calendar` TEXT NOT NULL, `startAt` INTEGER, `endAt` INTEGER, " +
+                "`hasTime` INTEGER NOT NULL, `datePhrase` TEXT, `location` TEXT, `bring` TEXT, `going` TEXT NOT NULL, " +
+                "`repeats` INTEGER NOT NULL, `score` REAL NOT NULL, `status` TEXT NOT NULL, `reason` TEXT, `sourceKey` TEXT NOT NULL, " +
+                "`sourcePackage` TEXT NOT NULL, `sourceLabel` TEXT NOT NULL, `chatName` TEXT, `sender` TEXT, `feedItemId` INTEGER, " +
+                "`dedupeKey` TEXT NOT NULL, `eventId` INTEGER, `byModel` INTEGER NOT NULL, `fromShare` INTEGER NOT NULL, " +
+                "`suspicious` INTEGER NOT NULL, `autoAdded` INTEGER NOT NULL, `decidedAt` INTEGER)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_calendar_ideas_status` ON `calendar_ideas` (`status`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_calendar_ideas_startAt` ON `calendar_ideas` (`startAt`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_calendar_ideas_dedupeKey` ON `calendar_ideas` (`dedupeKey`)")
     }
 
     /** feed_items as builds up to v0.1.16 made it (before clearedElsewhere). */

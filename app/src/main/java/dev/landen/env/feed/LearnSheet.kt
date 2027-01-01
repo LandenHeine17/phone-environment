@@ -197,7 +197,7 @@ internal fun LearnMenu(
                     choices.firstOrNull()?.let { ch -> SheetLine("It's not a message, it's persistent") { onLearn(LearnAction.Persistent, ch) } }
                 }
                 if (onToggleScan != null && row.teachable && item.isConversation) {
-                    SheetLine(if (scanOff) "Read this chat for calendar plans again" else "Don't read this chat for calendar plans", onToggleScan)
+                    SheetLine(if (scanOff) "Read this chat for suggestions again" else "Don't read this chat for suggestions", onToggleScan)
                 }
                 SheetLine(if (row.quiet) "Show ${item.appLabel}'s previews and replies again" else "Never show ${item.appLabel}'s previews or replies", onToggleQuiet)
                 val who = if (item.isGroup) item.title else item.sender ?: item.title
@@ -266,17 +266,21 @@ private fun SectionPicks(onPick: (Section) -> Unit) {
 
 /** Shown at the bottom of the Feed for a few seconds after you teach it something. */
 @Composable
-fun UndoBar(undo: LearnUndo?, onUndo: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun UndoBar(undo: LearnUndo?, onUndo: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) = MessageBar(undo?.message, onUndo, onClose, modifier)
+
+/** One line at the bottom about what just happened, with Undo when there's something to undo. */
+@Composable
+fun MessageBar(message: String?, onUndo: (() -> Unit)?, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     AnimatedVisibility(
-        visible = undo != null,
+        visible = message != null,
         enter = slideInVertically { it } + fadeIn(),
         exit = slideOutVertically { it } + fadeOut(),
         modifier = modifier,
     ) {
         // Keep the last message while sliding out.
-        var last by remember { mutableStateOf(undo) }
-        if (undo != null) last = undo
+        var last by remember { mutableStateOf(message) }
+        if (message != null) last = message
         Row(
             Modifier
                 .navigationBarsPadding()
@@ -287,8 +291,8 @@ fun UndoBar(undo: LearnUndo?, onUndo: () -> Unit, onClose: () -> Unit, modifier:
                 .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(last?.message.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = scheme.inverseOnSurface, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
-            TextButton(onClick = onUndo) { Text("Undo", color = scheme.inversePrimary, fontWeight = FontWeight.SemiBold) }
+            Text(last.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = scheme.inverseOnSurface, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
+            if (onUndo != null) TextButton(onClick = onUndo) { Text("Undo", color = scheme.inversePrimary, fontWeight = FontWeight.SemiBold) }
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close", tint = scheme.inverseOnSurface) }
         }
     }

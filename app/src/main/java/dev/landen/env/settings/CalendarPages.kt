@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -45,7 +47,7 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
-/** Finding plans in messages: on or off, how much it does by itself, and which apps and chats it reads. */
+/** To-dos and plans suggested from messages: on or off, how much it does by itself, and which apps and chats it reads. */
 @Composable
 internal fun PlansPage(c: AppContainer, nav: SettingsNav) {
     val s by c.settings.state.collectAsStateWithLifecycle()
@@ -69,13 +71,15 @@ internal fun PlansPage(c: AppContainer, nav: SettingsNav) {
     Page(SettingsPage.Plans.title, nav::back) {
         RowGroup(Modifier.padding(top = 8.dp)) {
             SwitchRow(
-                "Look for plans in messages",
+                "Look for to-dos and plans in messages",
                 checked = s.ideasOn,
                 onCheckedChange = { on -> c.settings.update { it.copy(ideasOn = on) } },
-                subtitle = "Read on the phone. Questions wait in Review until you answer",
+                subtitle = "Read on the phone. They wait in Review until you answer",
             )
             GroupDivider()
             SettingRow("Open Review", icon = EnvIcons.Inbox, onClick = { nav.room(MainActivity.SCREEN_REVIEW) })
+            GroupDivider()
+            SettingRow("What I've learned", subtitle = "What your Noes quieted, and what you explained", icon = Icons.Filled.Star, onClick = { nav.open(SettingsPage.Learned) })
         }
         if (!s.ideasOn) return@Page
 
@@ -109,7 +113,7 @@ internal fun PlansPage(c: AppContainer, nav: SettingsNav) {
                 if (s.ideasIncludeLine) "On. Its first line goes to Google with the event" else "Off. Only says where it came from, like \"From GroupMe\"",
                 checked = s.ideasIncludeLine,
             ) { on -> c.settings.update { it.copy(ideasIncludeLine = on) } }
-            CardSwitch("Tell me about plans for today", "One silent notification when a new question is for today", checked = s.ideasTodayNote) { on ->
+            CardSwitch("Tell me about plans for today", "One silent notification when a new suggestion is for today", checked = s.ideasTodayNote) { on ->
                 c.settings.update { it.copy(ideasTodayNote = on) }
                 if (on) askNotes(listOf(Manifest.permission.POST_NOTIFICATIONS))
             }
@@ -134,7 +138,7 @@ internal fun PlansPage(c: AppContainer, nav: SettingsNav) {
     }
 }
 
-private fun chatName(key: String) = key.substringAfter('|').ifBlank { key }
+private fun chatName(key: String) = key.substringAfter('|').removePrefix("from|").ifBlank { key }
 
 @Composable
 private fun ChatLine(name: String, button: String, onClick: () -> Unit) {

@@ -10,7 +10,7 @@ import java.time.format.DateTimeFormatter
 /**
  * A school term: when classes start, the last day of classes, and the days off. Repeating plans
  * ("every Thursday at 7") follow it, the same way your calendar-update rules do: weekly until the
- * last day of classes, skipping break days. Kept in Settings → Calendar ideas, so next year's dates
+ * last day of classes, skipping break days. Kept in Settings → Suggestions from messages, so next year's dates
  * are a quick edit.
  */
 data class Term(val name: String, val start: LocalDate, val lastDay: LocalDate, val breaks: List<ClosedRange<LocalDate>>) {

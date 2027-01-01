@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TodoEntity::class, TodoPatternEntity::class, ModeEntity::class, RuleEntity::class,
         CalendarIdeaEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class EnvDatabase : RoomDatabase() {
@@ -119,6 +119,33 @@ abstract class EnvDatabase : RoomDatabase() {
             }
         }
 
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        /**
+         * v5 to v6: one Review. Cards remember what kind of message they came from, and to-do suggestions
+         * that were waiting on the To-do page become Review cards. Your own to-dos and what you taught stay as they are.
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val have = HashSet<String>()
+                db.query("PRAGMA table_info(`calendar_ideas`)").use { c ->
+                    val name = c.getColumnIndex("name")
+                    while (c.moveToNext()) have += c.getString(name)
+                }
+                for ((column, type) in listOf("sort" to "TEXT", "topic" to "TEXT", "messageAt" to "INTEGER", "place" to "TEXT")) {
+                    if (column !in have) db.execSQL("ALTER TABLE `calendar_ideas` ADD COLUMN `$column` $type")
+                }
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `calendar_ideas` (`createdAt`, `kind`, `title`, `calendar`, `startAt`, `endAt`, `hasTime`, `datePhrase`, `location`, `bring`, " +
+                        "`going`, `repeats`, `score`, `status`, `reason`, `sourceKey`, `sourcePackage`, `sourceLabel`, `chatName`, `sender`, `feedItemId`, `dedupeKey`, " +
+                        "`eventId`, `byModel`, `fromShare`, `suspicious`, `autoAdded`, `decidedAt`) " +
+                        "SELECT t.`createdAt`, 'task', t.`title`, 'Personal', t.`dueAt`, NULL, t.`hasTime`, t.`datePhrase`, NULL, NULL, " +
+                        "'unknown', 0, 0.6, 'review', NULL, COALESCE(f.`threadKey`, COALESCE(t.`sourcePackage`, '-') || '|'), COALESCE(t.`sourcePackage`, '-'), " +
+                        "COALESCE(f.`appLabel`, 'a notification'), CASE WHEN f.`isConversation` = 1 THEN f.`title` END, f.`sender`, t.`sourceFeedItemId`, 'todo|' || t.`dedupeKey`, " +
+                        "NULL, 0, 0, 0, 0, NULL FROM `todos` t LEFT JOIN `feed_items` f ON f.`id` = t.`sourceFeedItemId` WHERE t.`status` = 'suggested' AND t.`deleted` = 0",
+                )
+                db.execSQL("DELETE FROM `todos` WHERE `status` = 'suggested'")
+            }
+        }
+
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
     }
 }

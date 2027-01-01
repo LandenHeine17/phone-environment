@@ -13,9 +13,9 @@ import dev.landen.env.R
 import dev.landen.env.data.CalendarIdeaEntity
 
 /**
- * The one optional ping from calendar ideas (Settings → Calendar ideas, off by default): a quiet
+ * The one optional ping from Review (Settings → Suggestions from messages, off by default): a quiet
  * notification when a new Review card is for today. No sound, no buzz; tapping it opens Review.
- * It shows the card's question (title and time), never the message itself.
+ * It shows the card's name and time, never the message itself.
  */
 object TodayNote {
     private const val CHANNEL = "review_today"
@@ -28,7 +28,7 @@ object TodayNote {
         runCatching {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL, "Review cards for today", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "A quiet note when a calendar idea for today is waiting in Review"
+                    description = "A quiet note when something for today is waiting in Review"
                     setShowBadge(true)
                 },
             )
@@ -40,7 +40,7 @@ object TodayNote {
             val n = Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_feed_tile)
                 .setContentTitle("In Review for today")
-                .setContentText(ReviewText.question(idea, now))
+                .setContentText("${idea.title}, ${ReviewText.line(idea, now).replaceFirstChar { it.lowercase() }}")
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)

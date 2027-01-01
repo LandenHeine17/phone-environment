@@ -4,6 +4,7 @@ import dev.landen.env.alarms.Alarm
 import dev.landen.env.alarms.SavedCode
 import dev.landen.env.feedback.FeedbackEntry
 import dev.landen.env.feedback.FeedbackFormat
+import dev.landen.env.ideas.Taste
 import dev.landen.env.looks.ModeLook
 import dev.landen.env.looks.ModeLookCodec
 import dev.landen.env.looks.ScreenPictures
@@ -56,15 +57,18 @@ data class Backup(
     /** Your alarms and the codes they scan (version 9; empty in older files). A sound of your own stays on the phone. */
     val alarms: List<Alarm> = emptyList(),
     val codes: List<SavedCode> = emptyList(),
+    /** What you explained by holding a Review card: your own words (version 10; empty in older files). */
+    val tastes: List<Taste> = emptyList(),
 )
 
 /**
  * The backup file: modes, their rules, to-dos you typed yourself, your feedback notes and what the Feed learned
- * (keywords, a sender's name and the app; no notification text). Nothing else from notifications goes in it (no Feed, no suggested to-dos, nothing added from a notification), because the file
+ * (keywords, a sender's name and the app; no notification text), and what you explained in Review in your own words.
+ * Nothing else from notifications goes in it (no Feed, no suggestions, nothing added from a notification), because the file
  * is something you can move off the phone.
  */
 object BackupFormat {
-    const val VERSION = 9
+    const val VERSION = 10
 
     fun encode(b: Backup, now: Long): String {
         val o = JSONObject()
@@ -140,6 +144,7 @@ object BackupFormat {
         b.background?.let { o.put("background", ModeLookCodec.encode(it)) }
         b.panelHidden?.let { o.put("panelHidden", JSONArray(it.sorted())) }
         if (b.alarms.isNotEmpty()) o.put("alarms", JSONArray().apply { b.alarms.forEach { put(it.toJson()) } })
+        if (b.tastes.isNotEmpty()) o.put("tastes", JSONArray().apply { b.tastes.forEach { put(it.toJson()) } })
         if (b.codes.isNotEmpty()) o.put("alarmCodes", JSONArray().apply { b.codes.forEach { put(it.toJson()) } })
         return o.toString(2)
     }
@@ -239,7 +244,8 @@ object BackupFormat {
         val panelHidden = if (o.has("panelHidden")) o.optJSONArray("panelHidden").strings().map { it.take(200) }.toSet() else null
         val alarms = o.optJSONArray("alarms").objects().mapNotNull { Alarm.fromJson(it) }.take(100)
         val codes = o.optJSONArray("alarmCodes").objects().mapNotNull { SavedCode.fromJson(it) }.take(100)
-        return Backup(modes, rules, todos, feedback, learned, roomLayout, notesPage, appGrid, looks, background, notes = notes, screens = screens, panelHidden = panelHidden, alarms = alarms, codes = codes)
+        val tastes = o.optJSONArray("tastes").objects().mapNotNull { Taste.fromJson(it) }.take(100)
+        return Backup(modes, rules, todos, feedback, learned, roomLayout, notesPage, appGrid, looks, background, notes = notes, screens = screens, panelHidden = panelHidden, alarms = alarms, codes = codes, tastes = tastes)
     }
 
     private fun JSONArray?.objects(): List<JSONObject> =

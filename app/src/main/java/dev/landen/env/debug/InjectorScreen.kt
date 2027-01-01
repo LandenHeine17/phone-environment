@@ -118,7 +118,7 @@ fun InjectorScreen(container: AppContainer, onBack: () -> Unit) {
                 }) { Text("Clear samples") }
             }
             // Calendar samples go straight into the calendar pipeline (not the Feed) and land in Review.
-            Text("Calendar ideas", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))
+            Text("Suggestions", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(onClick = {
                     scope.launch {

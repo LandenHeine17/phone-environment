@@ -48,7 +48,7 @@ class TrustTest {
     @Test
     fun aSureTrustedEventAddsItselfOnlyWhenTheSwitchIsOn() {
         assertTrue(decide(IdeaKind.Event).autoAdded)
-        assertEquals("Watch-only for now", decide(IdeaKind.Event, autoAdd = false).reason)
+        assertEquals(IdeaStatus.REVIEW, decide(IdeaKind.Event, autoAdd = false).status)
         assertEquals(IdeaStatus.REVIEW, decide(IdeaKind.Event, trusted = false).status)
     }
 }

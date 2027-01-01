@@ -22,8 +22,8 @@ class ModelClient(private val context: Context, private val store: ModelStore) {
 
     data class Batch(val outputs: List<String>, val error: String?, val ms: Long)
 
-    /** Runs [prompts] through the model. Null when there's no model, or it didn't answer in time. */
-    suspend fun run(prompts: List<String>): Batch? {
+    /** Runs [prompts] through the model, each with its own instructions ([systems], or the usual ones). Null when there's no model, or it didn't answer in time. */
+    suspend fun run(prompts: List<String>, systems: List<String> = emptyList()): Batch? {
         if (prompts.isEmpty()) return Batch(emptyList(), null, 0)
         val path = store.verifiedPath() ?: return null
         val timeout = 90_000L + prompts.size * 30_000L
@@ -44,6 +44,7 @@ class ModelClient(private val context: Context, private val store: ModelStore) {
                             data = Bundle().apply {
                                 putString(ExtractService.KEY_PATH, path)
                                 putStringArrayList(ExtractService.KEY_PROMPTS, ArrayList(prompts))
+                                putStringArrayList(ExtractService.KEY_SYSTEMS, ArrayList(systems))
                             }
                         }
                         runCatching { Messenger(binder).send(msg) }.onFailure { if (cont.isActive) cont.resume(null) }

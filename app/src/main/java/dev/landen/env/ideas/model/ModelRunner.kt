@@ -3,16 +3,17 @@ package dev.landen.env.ideas.model
 import android.content.Context
 import dev.landen.env.data.CalendarIdeaEntity
 import dev.landen.env.data.EnvDatabase
-import dev.landen.env.ideas.IdeaInput
 import dev.landen.env.ideas.IdeaSettings
 import dev.landen.env.ideas.IdeasRepository
+import dev.landen.env.ideas.ReviewText
 import dev.landen.env.ideas.RuleExtractor
-import dev.landen.env.notifications.model.Section
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Reads ideas that are still on the rules' guess with the model, up to 20 at a time and 80 a day.
+ * The on-phone AI's look at new cards before you see them: is this worth asking about, going by the
+ * chat? It also fills in a name or a place the rules couldn't find. Up to 20
+ * questions at a time and 80 a day; past that, or without a model, cards show as the rules made them.
  * The message text comes back from the Feed (which keeps it 30 days anyway); Review never stores it.
  */
 class ModelRunner(
@@ -25,7 +26,7 @@ class ModelRunner(
 ) {
     private val mutex = Mutex()
 
-    /** Something new arrived: wake the batch (no-op without a model). */
+    /** Something new arrived: wake the batch (no-op without a model). A to-do without a day counts as soon. */
     fun wake(idea: CalendarIdeaEntity) {
         if (!store.isReady) return
         val soon = idea.startAt == null || idea.startAt - System.currentTimeMillis() < 36 * 3_600_000L
@@ -41,51 +42,46 @@ class ModelRunner(
     suspend fun runPending(): Int = mutex.withLock {
         val used = store.usage().runsToday
         val room = (ModelStore.DAILY_CAP - used).coerceAtMost(ModelStore.BATCH)
-        if (room <= 0) return 0
-        val pending = db().ideas().pendingForModel(room)
-        if (pending.isEmpty()) return 0
-        val inputs = pending.mapNotNull { idea -> inputFor(idea)?.let { idea to it } }
-        if (inputs.isEmpty()) return 0
-        val batch = client.run(inputs.map { (_, input) -> ModelPrompt.full(input) })
-        if (batch == null) {
-            store.record(0, 0, "the model didn't start")
+        if (room <= 0) {
+            ideas.showUnchecked()
             return 0
         }
-        val s = settings()
+        val pending = db().ideas().pendingForModel(room)
+        val inputs = pending.mapNotNull { idea -> ideas.message(idea)?.let { idea to it } }
+        // The message is gone, so there's nothing to look at.
+        (pending - inputs.map { it.first }.toSet()).forEach { ideas.pass(it.id) }
+        if (inputs.isEmpty()) return 0
+        val rules = settings().rules
+        // One question each, and a second one for plans the rules couldn't name or place.
+        val gaps = inputs.map { (idea, input) -> idea.kind == IdeasRepository.KIND_EVENT && (idea.location == null || idea.title.startsWith("Plans") || idea.title == "Meet up") && !input.isSelf }
+        val prompts = ArrayList<String>()
+        val systems = ArrayList<String>()
+        inputs.forEach { (idea, input) ->
+            prompts += ModelPrompt.check(input, idea.title, idea.kind == IdeasRepository.KIND_TASK, ReviewText.whenText(idea.startAt, idea.hasTime, input.postTime))
+            systems += ModelPrompt.CHECK
+        }
+        val second = HashMap<Int, Int>()
+        inputs.forEachIndexed { i, (_, input) ->
+            if (gaps[i] && prompts.size < room) { second[i] = prompts.size; prompts += ModelPrompt.full(input); systems += ModelPrompt.SYSTEM }
+        }
+        val batch = client.run(prompts, systems)
+        if (batch == null || batch.outputs.isEmpty()) {
+            store.record(0, batch?.ms ?: 0, batch?.error ?: "the model didn't start")
+            ideas.showUnchecked()
+            return 0
+        }
         var readable = 0
         inputs.forEachIndexed { i, (idea, input) ->
-            val fallback = RuleExtractor.extract(input, s.rules)
-            val ext = ModelPrompt.parse(batch.outputs.getOrNull(i), input, fallback)
-            if (ext != null) readable++
-            ideas.refine(idea.id, input, ext)
+            val fallback = RuleExtractor.extract(input, rules)
+            val ext = second[i]?.let { ModelPrompt.parse(batch.outputs.getOrNull(it), input, fallback) }
+            val answer = ModelPrompt.answer(batch.outputs.getOrNull(i))
+            if (answer != null) readable++
+            ideas.refine(idea.id, input, ext, keep = answer != false)
         }
         // Say so in Settings when the model ran but none of its answers were in the app's format
         // (a model file this LiteRT-LM can't fully read answers with chit-chat): the rules' guesses stand.
-        val error = batch.error ?: if (readable == 0 && batch.outputs.isNotEmpty()) "the model answered, but not in the app's format, so the rules' guesses stand" else null
-        store.record(inputs.size, batch.ms, error)
+        val error = batch.error ?: if (readable == 0) "the model answered, but not in the app's format, so the rules' guesses stand" else null
+        store.record(prompts.size, batch.ms, error)
         inputs.size
-    }
-
-    /** Rebuilds the message from the Feed row. Quiet apps stay unread by the model too. */
-    private suspend fun inputFor(idea: CalendarIdeaEntity): IdeaInput? {
-        val id = idea.feedItemId ?: return null
-        val feed = db().feed()
-        val item = feed.get(id) ?: return null
-        val messages = feed.recentMessages(id, 3).filter { !it.isSelf }
-        val text = if (item.isConversation) messages.lastOrNull()?.text ?: item.preview
-        else messages.firstOrNull()?.text ?: item.preview
-        return IdeaInput(
-            packageName = item.packageName,
-            appLabel = item.appLabel,
-            section = Section.parse(item.section) ?: Section.Updates,
-            sender = idea.sender,
-            title = if (item.isConversation) item.title else item.title,
-            text = text,
-            postTime = idea.createdAt,
-            isConversation = item.isConversation,
-            isGroup = item.isGroup,
-            threadKey = item.threadKey,
-            feedItemId = id,
-        )
     }
 }

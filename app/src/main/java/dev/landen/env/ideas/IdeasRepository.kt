@@ -28,11 +28,17 @@ data class IdeaSettings(
     val lockParty: String? = null,
     /** School terms for repeating plans (weekly until the last day of classes, skipping breaks). */
     val terms: List<Term> = Repeats.DEFAULT_TERMS,
+    /** Quiet apps: a to-do would show their words, so they only get plans. */
+    val quietApps: Set<String> = emptySet(),
+    /** Safe mode: nothing new is suggested. */
+    val paused: Boolean = false,
+    /** An on-phone AI is there to look at a card before you do. */
+    val aiFirst: Boolean = false,
 )
 
 /**
- * The calendar pipeline's storage and its Review answers. Runs after the Feed saved a message
- * (never allowed to break that), on the same one-at-a-time queue.
+ * Review: every suggestion from a message, a to-do or a plan, waits here for one answer. Runs after the
+ * Feed saved a message (never allowed to break that), on the same one-at-a-time queue.
  */
 class IdeasRepository(
     private val db: suspend () -> EnvDatabase,
@@ -45,25 +51,58 @@ class IdeasRepository(
     private val onNewIdea: (CalendarIdeaEntity) -> Unit = {},
     /** The message an idea came from (from the Feed, already redacted), for "Include the message line". */
     private val messageText: suspend (CalendarIdeaEntity) -> String? = { null },
+    /** What your answers and your own words taught. */
+    private val book: TasteBook? = null,
+    /** A card just became visible in Review. */
+    private val onShown: (CalendarIdeaEntity) -> Unit = {},
 ) {
     private val mutex = Mutex()
 
     fun observeReview(): Flow<List<CalendarIdeaEntity>> = flow { emitAll(db().ideas().observeReview()) }
     fun observeReviewCount(): Flow<Int> = flow { emitAll(db().ideas().observeReviewCount()) }
+    fun observeCheckingCount(): Flow<Int> = flow { emitAll(db().ideas().observeCheckingCount()) }
     fun observeSkipped(): Flow<List<CalendarIdeaEntity>> = flow { emitAll(db().ideas().observeSkipped(System.currentTimeMillis() - 7 * DAY)) }
 
     /**
      * One message. Returns the idea that was saved (in Review, added, skipped), or null when there
-     * was nothing in it. [extraction] lets the model's answer replace the rules' guess.
+     * was nothing in it for you. [extraction] lets the model's answer replace the rules' guess.
      */
     suspend fun consider(input: IdeaInput, extraction: Extraction? = null, now: Long = System.currentTimeMillis()): CalendarIdeaEntity? = mutex.withLock {
         val s = settings()
-        if (!s.on && !input.fromShare) return null
-        if (Prefilter.check(input, s.skipApps, s.skipChats, s.lockParty) != Prefilter.Verdict.Keep) return null
+        if ((!s.on || s.paused) && !input.fromShare) return null
+        val verdict = Prefilter.check(input, s.skipApps, s.skipChats, s.lockParty)
+        if (verdict == Prefilter.Verdict.Off) return null
+        // First what it does to a card that's already waiting: "can't, sorry" and "it's cancelled" settle it.
+        if (input.isConversation && !input.fromShare && input.packageName != s.lockParty && settle(input, now)) return null
+        if (verdict != Prefilter.Verdict.Keep) return null
         val ext = extraction ?: RuleExtractor.extract(input, s.rules)
+        if (ext.kind == IdeaKind.Task && !input.fromShare) {
+            if (input.packageName in s.quietApps) return null
+            if (todos.wasMuted(input.packageName, Prefilter.combined(input))) return null
+        }
         val c = build(input, ext, s, now) ?: return null
         val dao = db().ideas()
         if (dao.byDedupeKey(c.dedupeKey) != null) return null
+        // The next message about the same thing ("actually 8", "at Lazlo's") changes the card instead of adding one.
+        if (input.isConversation && c.status == IdeaStatus.REVIEW) {
+            val same = dao.waitingFrom(input.sourceKey, now - 2 * RuleExtractor.TALK).firstOrNull { it.kind == c.kind && it.sort != null && it.topic == c.topic && !it.fromShare && (ext.changes || goesWith(it, c)) }
+            if (same != null) {
+                val timed = c.startAt != null && (c.hasTime || same.startAt == null || !same.hasTime)
+                dao.update(
+                    same.copy(
+                        startAt = if (timed) c.startAt else same.startAt,
+                        endAt = if (timed) c.endAt else same.endAt,
+                        hasTime = if (timed) c.hasTime else same.hasTime,
+                        datePhrase = if (timed) c.datePhrase else same.datePhrase,
+                        location = c.location ?: same.location,
+                        bring = c.bring ?: same.bring,
+                        reason = if (timed) c.reason else same.reason,
+                        messageAt = c.messageAt,
+                    ),
+                )
+                return null
+            }
+        }
         // The same plan from two sources (the GroupMe post and the club email): one card, the second only adds detail.
         if (c.startAt != null) {
             val twin = dao.around(c.startAt - 3 * HOUR, c.startAt + 3 * HOUR).firstOrNull { o ->
@@ -76,7 +115,9 @@ class IdeasRepository(
                 return null
             }
         }
-        var saved = c.copy(id = dao.insert(c))
+        // With an AI on the phone, it looks before you do (what you shared yourself doesn't wait).
+        val first = if (c.status == IdeaStatus.REVIEW && s.aiFirst && !c.fromShare && c.feedItemId != null) c.copy(status = IdeaStatus.CHECKING) else c
+        var saved = first.copy(id = dao.insert(first))
         if (saved.id <= 0) return null
         if (saved.autoAdded) {
             val done = carryOut(saved)
@@ -84,34 +125,134 @@ class IdeasRepository(
             saved = done ?: saved.copy(status = IdeaStatus.REVIEW, reason = lastError ?: "Couldn't add it on its own", autoAdded = false, decidedAt = null)
             dao.update(saved)
         }
-        if (saved.status == IdeaStatus.REVIEW && !saved.byModel) runCatching { onNewIdea(saved) }
+        if (saved.status == IdeaStatus.REVIEW) runCatching { onShown(saved) }
+        if ((saved.status == IdeaStatus.REVIEW || saved.status == IdeaStatus.CHECKING) && !saved.byModel) runCatching { onNewIdea(saved) }
         saved
     }
 
-    /**
-     * The model read a waiting idea. Its answer replaces the rules' guess (same card, same
-     * place in Review); a confident "not a plan" moves it to Skipped. Null = the model gave nothing
-     * usable, so the rules' guess stays.
-     */
-    suspend fun refine(id: Long, input: IdeaInput, ext: Extraction?, now: Long = System.currentTimeMillis()) = mutex.withLock {
+    /** Same plan, more detail: one of them has no time yet, or they're within the same day. */
+    private fun goesWith(old: CalendarIdeaEntity, new: CalendarIdeaEntity): Boolean {
+        if (old.kind == KIND_TASK) return old.startAt == null && Dedupe.keyWords(old.title).intersect(Dedupe.keyWords(new.title)).isNotEmpty()
+        if (old.startAt == null || new.startAt == null) return true
+        return IdeaTime.day(old.startAt, old.hasTime) == IdeaTime.day(new.startAt, new.hasTime)
+    }
+
+    /** Does this message answer or call off the newest card from this chat? True = it did, and there's nothing more in it. */
+    private suspend fun settle(input: IdeaInput, now: Long): Boolean {
         val dao = db().ideas()
-        val old = dao.get(id) ?: return@withLock
-        if (old.status != IdeaStatus.REVIEW) return@withLock
-        if (ext == null) { dao.update(old.copy(byModel = true)); return@withLock }
-        if (ext.kind == IdeaKind.None) {
-            dao.update(
-                if (ext.confidence >= 0.7) old.copy(status = IdeaStatus.SKIPPED, reason = "Doesn't look like a plan", byModel = true, decidedAt = now)
-                else old.copy(byModel = true),
-            )
-            return@withLock
+        val card = dao.waitingFrom(input.sourceKey, now - 12 * HOUR).firstOrNull { it.sort != null && !it.fromShare } ?: return false
+        val close = RuleExtractor.closes(input.text, input.isSelf, input.isGroup, Sort.parse(card.sort))
+        if (close != null) {
+            dao.update(card.copy(status = IdeaStatus.SKIPPED, reason = close.why, decidedAt = now))
+            return input.isSelf || close != RuleExtractor.Close.Off || RuleExtractor.extract(input, settings().rules).kind == IdeaKind.None
         }
-        val fresh = build(input.copy(fromShare = old.fromShare), ext, settings(), now)
-        if (fresh == null) { dao.update(old.copy(byModel = true)); return@withLock }
-        var next = fresh.copy(id = old.id, createdAt = old.createdAt, dedupeKey = old.dedupeKey, feedItemId = old.feedItemId, byModel = true)
-        if (next.autoAdded) {
-            next = carryOut(next) ?: next.copy(status = IdeaStatus.REVIEW, reason = lastError ?: "Couldn't add it on its own", autoAdded = false, decidedAt = null)
+        if (input.isSelf && card.kind == KIND_EVENT && card.going != "yes" && RuleExtractor.agrees(input.text)) dao.update(card.copy(going = "yes"))
+        return input.isSelf
+    }
+
+    /**
+     * The model looked at a waiting card. [keep] = false puts it under Skipped instead; otherwise it shows
+     * in Review, with whatever [ext] could add (a name, a place). Null [ext] = the rules' reading stays.
+     */
+    suspend fun refine(id: Long, input: IdeaInput, ext: Extraction?, now: Long = System.currentTimeMillis(), keep: Boolean = true) {
+        var shown: CalendarIdeaEntity? = null
+        mutex.withLock {
+            val dao = db().ideas()
+            val old = dao.get(id) ?: return@withLock
+            if (old.status != IdeaStatus.REVIEW && old.status != IdeaStatus.CHECKING) return@withLock
+            if (!keep) {
+                dao.update(old.copy(status = IdeaStatus.SKIPPED, reason = "The AI didn't think it's for you", byModel = true, decidedAt = now))
+                return@withLock
+            }
+            val seen = old.copy(status = IdeaStatus.REVIEW, byModel = true)
+            val fresh = ext?.takeIf { it.kind != IdeaKind.None }?.let { build(input.copy(fromShare = old.fromShare), it, settings(), now) }
+            var next = if (fresh == null || (fresh.status != IdeaStatus.REVIEW && !fresh.autoAdded)) seen
+            else fresh.copy(id = old.id, createdAt = old.createdAt, dedupeKey = old.dedupeKey, feedItemId = old.feedItemId, byModel = true)
+            if (next.autoAdded) {
+                next = carryOut(next) ?: next.copy(status = IdeaStatus.REVIEW, reason = lastError ?: "Couldn't add it on its own", autoAdded = false, decidedAt = null)
+            }
+            dao.update(next)
+            if (old.status == IdeaStatus.CHECKING && next.status == IdeaStatus.REVIEW) shown = next
         }
-        dao.update(next)
+        shown?.let { runCatching { onShown(it) } }
+    }
+
+    /** The message is gone, so the AI can't look: the card shows as it is. */
+    suspend fun pass(id: Long) {
+        val shown = mutex.withLock {
+            val old = db().ideas().get(id)?.takeIf { it.status == IdeaStatus.REVIEW || it.status == IdeaStatus.CHECKING } ?: return
+            db().ideas().update(old.copy(status = IdeaStatus.REVIEW, byModel = true))
+            old
+        }
+        if (shown.status == IdeaStatus.CHECKING) runCatching { onShown(shown.copy(status = IdeaStatus.REVIEW)) }
+    }
+
+    /** The message a card came from with the chat before it, read back from the Feed. Null when it's gone. */
+    suspend fun message(idea: CalendarIdeaEntity): IdeaInput? {
+        val id = idea.feedItemId ?: return null
+        val feed = db().feed()
+        val item = feed.get(id) ?: return null
+        val lines = feed.recentMessages(id, 60).reversed()
+        val at = idea.messageAt
+        // Cards from before December 31 don't say which message; it's the last one that was there by then.
+        val i = if (at != null) lines.indexOfLast { !it.isSelf && it.time == at } else lines.indexOfLast { !it.isSelf && it.time <= idea.createdAt }
+        if (item.isConversation && i < 0) return null
+        val m = lines.getOrNull(i)
+        // A long email is only kept in part, and part of it isn't enough to judge it by.
+        if (!item.isConversation && (m?.text ?: item.preview).length >= 590) return null
+        return IdeaInput(
+            packageName = item.packageName,
+            appLabel = item.appLabel,
+            section = dev.landen.env.notifications.model.Section.parse(item.section) ?: dev.landen.env.notifications.model.Section.Updates,
+            sender = idea.sender ?: m?.sender,
+            title = item.title,
+            text = m?.text ?: item.preview,
+            postTime = at ?: m?.time ?: idea.createdAt,
+            isConversation = item.isConversation,
+            isGroup = item.isGroup,
+            threadKey = item.threadKey,
+            feedItemId = id,
+            before = if (item.isConversation) lines.take(i).takeLast(8).map { ChatLine(it.sender, it.text, it.time, it.isSelf) } else emptyList(),
+        )
+    }
+
+    /** The AI couldn't look (no battery, no memory, taking too long): show them as they are. */
+    suspend fun showUnchecked(olderThan: Long = 0L, now: Long = System.currentTimeMillis()) = mutex.withLock {
+        val dao = db().ideas()
+        val waiting = dao.waiting().filter { it.status == IdeaStatus.CHECKING && it.createdAt <= now - olderThan }
+        if (waiting.isNotEmpty() && dao.showUnchecked(now - olderThan + 1) > 0) waiting.forEach { runCatching { onShown(it.copy(status = IdeaStatus.REVIEW)) } }
+    }
+
+    /**
+     * Once, after the update that made one Review: cards the old reading left there are read again the new
+     * way. What it wouldn't have asked about goes to Skipped, where you can still get it back for a week.
+     * [find] gets the message (with the chat before it), or null when it's gone; then the card stays.
+     */
+    suspend fun readAgain(now: Long = System.currentTimeMillis(), find: suspend (CalendarIdeaEntity) -> IdeaInput? = ::message): Int = mutex.withLock {
+        val dao = db().ideas()
+        var moved = 0
+        val all = dao.oldReadings()
+        for (old in all) {
+            val input = if (old.fromShare) null else runCatching { find(old) }.getOrNull()
+            val ext = input?.let { RuleExtractor.extract(it, settings().rules) }
+            val asked = old.reason == ASKED || old.reason == UNDONE
+            val place = input?.placeKey ?: old.sourceKey
+            // A to-do and a plan from the same message: one card is enough.
+            val better = if (ext?.kind == IdeaKind.Task) KIND_TASK else KIND_EVENT
+            val twin = ext != null && !asked && old.kind != better && old.feedItemId != null &&
+                all.any { it.feedItemId == old.feedItemId && it.kind == better && kotlin.math.abs(it.createdAt - old.createdAt) < 60_000L }
+            if (ext != null && !asked && (ext.kind == IdeaKind.None || twin)) {
+                dao.update(old.copy(status = IdeaStatus.SKIPPED, reason = if (twin) "It was here twice" else "Not something for you, read again", sort = ext.sort.name, topic = ext.topic, place = place, decidedAt = now))
+                moved++
+            } else {
+                val sort = ext?.sort ?: if (old.kind == KIND_TASK) Sort.Ask else Sort.Notice
+                val reason = old.reason?.takeUnless { it in OLD_REASONS }
+                // The old reading named a to-do by quoting the message. A name you typed isn't in the message, so it stays.
+                val quoted = ext != null && ext.kind == IdeaKind.Task && old.kind == KIND_TASK && input.text.contains(old.title.removePrefix("${input.sender}: ").removeSuffix("…").trim(), ignoreCase = true)
+                dao.update(old.copy(title = if (quoted) ext.what else old.title, sort = sort.name, topic = ext?.topic.orEmpty(), place = place, messageAt = input?.postTime, reason = reason))
+            }
+        }
+        moved
     }
 
     /** Builds the candidate: resolve the time, pick the calendar and name, check the calendar, decide. */
@@ -125,11 +266,21 @@ class IdeasRepository(
         // A plan with no time looks at its whole day (an all-day event starts the evening before, in UTC).
         val existing = resolved?.let { writer.around(it.start - (if (it.hasTime) 3 else 30) * HOUR, (it.end ?: it.start) + 3 * HOUR) }.orEmpty()
         val dedupe = if (resolved != null && ext.kind == IdeaKind.Event) Dedupe.check(title, ext.org, resolved, ext.where, existing) else Dedupe.Result.New
-        val decision = Decide.decide(input, ext, calendar, resolved, dedupe, s.rules, ext.confidence, s.autoAdd, trusted(input), now) ?: return null
+        val facts = CardFacts(
+            place = input.placeKey, placeName = placeName(input), sender = input.sender, app = input.packageName, appLabel = input.appLabel,
+            sort = ext.sort, topic = ext.topic, kind = ext.kind, title = title, text = text, isGroup = input.isGroup, hasDay = resolved != null, hasTime = resolved?.hasTime == true,
+            at = localTime(resolved?.start, resolved?.hasTime == true),
+        )
+        val taught = if (input.fromShare || book == null) Verdict.ASK else Tastes.judge(facts, book.tastes, book.tally)
+        var decision = Decide.decide(input, ext, calendar, resolved, dedupe, s.rules, ext.confidence, s.autoAdd, trusted(input), now) ?: return null
+        if (taught.quiet && decision.status !in setOf(IdeaStatus.ALREADY, IdeaStatus.SKIPPED) && decision.reason?.startsWith("New place") != true) decision = Decision(IdeaStatus.SKIPPED, taught.why)
+        // "Put these on my to-do list" changes what's offered first, never what's added on its own.
+        val kind = taught.kind ?: ext.kind
+        if (kind != ext.kind && decision.autoAdded) decision = Decision(IdeaStatus.REVIEW, null)
         val dayKey = resolved?.start?.let { if (resolved.hasTime) it / (30 * 60_000L) else IdeaTime.day(it, hasTime = false).toEpochDay() }
         return CalendarIdeaEntity(
             createdAt = now,
-            kind = if (ext.kind == IdeaKind.Task) KIND_TASK else KIND_EVENT,
+            kind = if (kind == IdeaKind.Task) KIND_TASK else KIND_EVENT,
             title = title,
             calendar = calendar,
             startAt = resolved?.start,
@@ -156,8 +307,14 @@ class IdeasRepository(
             suspicious = InjectionGuard.isSuspicious(text),
             autoAdded = decision.autoAdded,
             decidedAt = if (decision.status == IdeaStatus.REVIEW) null else now,
+            sort = ext.sort.name,
+            topic = ext.topic,
+            messageAt = input.postTime,
+            place = input.placeKey,
         )
     }
+
+    private fun placeName(input: IdeaInput): String = (if (input.isConversation) input.title ?: input.sender else input.sender ?: input.title)?.takeIf { it.isNotBlank() } ?: input.appLabel
 
     // --- Review answers ---
 
@@ -186,19 +343,102 @@ class IdeasRepository(
         null
     }
 
+    /** The To-do button: onto your list, whatever it looked like. */
     suspend fun taskInstead(id: Long): String? = answer(id) { idea ->
-        val done = carryOut(idea.copy(kind = KIND_TASK)) ?: return@answer lastError ?: "Couldn't add the task."
+        val done = carryOut(idea.copy(kind = KIND_TASK)) ?: return@answer lastError ?: "Couldn't add the to-do."
         db().ideas().update(done)
         null
     }
 
-    suspend fun notGoing(id: Long): String? = decide(id, IdeaStatus.NOT_GOING)
-    suspend fun alreadyOnIt(id: Long): String? = decide(id, IdeaStatus.ALREADY)
-
-    private suspend fun decide(id: Long, status: String): String? = answer(id) { idea ->
-        db().ideas().update(idea.copy(status = status, decidedAt = System.currentTimeMillis()))
-        answered(idea, status)
+    /** The Calendar button. Needs a day; Review asks for one first when there isn't. */
+    suspend fun planInstead(id: Long): String? = answer(id) { idea ->
+        val end = idea.endAt ?: idea.startAt?.takeIf { idea.hasTime }?.plus(HOUR)
+        val done = carryOut(idea.copy(kind = KIND_EVENT, endAt = end)) ?: return@answer lastError ?: "Couldn't add it."
+        db().ideas().update(done)
         null
+    }
+
+    /** No. Counts toward quieting that kind of message from that chat. Returns what to tell you. */
+    suspend fun no(id: Long): Pair<String?, String> {
+        var said = "Okay, gone"
+        val why = answer(id) { idea ->
+            db().ideas().update(idea.copy(status = IdeaStatus.NOT_GOING, decidedAt = System.currentTimeMillis()))
+            answered(idea, IdeaStatus.NOT_GOING)
+            val f = facts(idea, "")
+            if (book != null && f != null) {
+                book.count(Tastes.key(f.place, f.sort, f.topic), 0, 1, f.placeName)
+                said = Tastes.afterNo(f, book.tally)
+            }
+            null
+        }
+        return why to said
+    }
+
+    /** Undo after a No: the card is back and the No doesn't count. */
+    suspend fun undoNo(id: Long): String? = mutex.withLock {
+        val idea = db().ideas().get(id) ?: return@withLock "That card is gone."
+        if (idea.status != IdeaStatus.NOT_GOING) return@withLock null
+        db().ideas().update(idea.copy(status = IdeaStatus.REVIEW, decidedAt = null))
+        val f = facts(idea, "")
+        if (book != null && f != null) book.count(Tastes.key(f.place, f.sort, f.topic), 0, -1, f.placeName)
+        null
+    }
+
+    suspend fun alreadyOnIt(id: Long): String? = answer(id) { idea ->
+        db().ideas().update(idea.copy(status = IdeaStatus.ALREADY, reason = "You said it's already there", decidedAt = System.currentTimeMillis()))
+        null
+    }
+
+    private fun localTime(at: Long?, hasTime: Boolean): java.time.LocalDateTime? = at?.let {
+        if (hasTime) java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime() else IdeaTime.day(it, hasTime = false).atStartOfDay()
+    }
+
+    /** What learning knows about a card. Null for one from before December 31 with nothing to go on. */
+    fun facts(idea: CalendarIdeaEntity, text: String): CardFacts? {
+        val sort = Sort.parse(idea.sort) ?: return null
+        return CardFacts(
+            place = idea.place ?: idea.sourceKey, placeName = idea.chatName ?: idea.sender ?: idea.sourceLabel, sender = idea.sender,
+            app = idea.sourcePackage, appLabel = idea.sourceLabel, sort = sort, topic = idea.topic.orEmpty(),
+            kind = if (idea.kind == KIND_TASK) IdeaKind.Task else IdeaKind.Event, title = idea.title, text = text,
+            isGroup = idea.chatName != null && idea.chatName != idea.sender, hasDay = idea.startAt != null, hasTime = idea.hasTime, at = localTime(idea.startAt, idea.hasTime),
+        )
+    }
+
+    /** The same with the message it came from, for the hold view. Cards from before December 31 get a fair guess. */
+    suspend fun factsOf(idea: CalendarIdeaEntity): CardFacts? {
+        val sorted = if (idea.sort != null) idea else idea.copy(sort = (if (idea.kind == KIND_TASK) Sort.Ask else Sort.Notice).name)
+        return facts(sorted, runCatching { messageText(idea) }.getOrNull().orEmpty())
+    }
+
+    /**
+     * You explained something. It's kept, and what's already waiting follows it too. Returns how many
+     * cards it put away.
+     */
+    suspend fun teach(taste: Taste, now: Long = System.currentTimeMillis()): Int = mutex.withLock {
+        val b = book ?: return@withLock 0
+        b.save(taste)
+        val dao = db().ideas()
+        var gone = 0
+        for (idea in dao.waiting()) {
+            if (idea.fromShare) continue
+            val f = facts(idea, runCatching { messageText(idea) }.getOrNull().orEmpty()) ?: continue
+            if (!Tastes.about(taste, f)) continue
+            val v = Tastes.judge(f, listOf(taste), emptyMap())
+            when {
+                v.quiet -> { dao.update(idea.copy(status = IdeaStatus.SKIPPED, reason = v.why, decidedAt = now)); gone++ }
+                v.kind == IdeaKind.Task && idea.kind != KIND_TASK -> dao.update(idea.copy(kind = KIND_TASK))
+                v.kind == IdeaKind.Event && idea.kind != KIND_EVENT -> dao.update(idea.copy(kind = KIND_EVENT))
+            }
+        }
+        gone
+    }
+
+    /** Undo after explaining: forget it and bring back what it put away. */
+    suspend fun unteach(taste: Taste) = mutex.withLock {
+        book?.forget(taste.id)
+        val dao = db().ideas()
+        dao.recent(taste.at - 30 * DAY).filter { it.status == IdeaStatus.SKIPPED && it.decidedAt != null && it.decidedAt >= taste.at && it.reason == "You said: “${taste.said}”" }
+            .forEach { dao.update(it.copy(status = IdeaStatus.REVIEW, reason = null, decidedAt = null)) }
     }
 
     /** Changes a waiting card's name or calendar. */
@@ -210,7 +450,7 @@ class IdeasRepository(
     suspend fun backToReview(id: Long): String? = mutex.withLock {
         val idea = db().ideas().get(id) ?: return@withLock "That card is gone."
         if (idea.status == IdeaStatus.SKIPPED) {
-            db().ideas().update(idea.copy(status = IdeaStatus.REVIEW, reason = "You asked to see it", decidedAt = null))
+            db().ideas().update(idea.copy(status = IdeaStatus.REVIEW, reason = ASKED, decidedAt = null))
         }
         null
     }
@@ -240,16 +480,25 @@ class IdeasRepository(
         if (!idea.autoAdded || idea.status != IdeaStatus.ADDED) return@withLock "Only things added on their own can be undone here."
         val eventId = idea.eventId ?: return@withLock "Couldn't find the event."
         if (!writer.delete(eventId)) return@withLock "Couldn't remove it. It may have been changed or deleted already."
-        dao.update(idea.copy(status = IdeaStatus.REVIEW, reason = "You undid this one", eventId = null, autoAdded = false, decidedAt = null))
+        dao.update(idea.copy(status = IdeaStatus.REVIEW, reason = UNDONE, eventId = null, autoAdded = false, decidedAt = null))
         answered(idea, IdeaStatus.NOT_GOING)
         null
     }
 
-    /** Long-press → "Never from this chat": its waiting cards go, and it's never scanned again (Settings can undo). */
-    suspend fun dropWaitingFrom(sourceKey: String) = db().ideas().dropWaitingFrom(sourceKey)
+    /** Hold → "Never read this chat": its waiting cards go under Skipped. [place] is the chat's key, or a sender's for email. */
+    suspend fun dropWaitingFrom(place: String) = mutex.withLock { db().ideas().dropWaitingFrom(place, NOT_READ, System.currentTimeMillis()) }
+
+    /** Undo for that. */
+    suspend fun bringBackFrom(place: String) = mutex.withLock { db().ideas().bringBackFrom(place, NOT_READ) }
 
     /** Hook for learning (M14 counts your answers per source). */
     var answered: (CalendarIdeaEntity, String) -> Unit = { _, _ -> }
+
+    private fun saidYes(idea: CalendarIdeaEntity, status: String) {
+        answered(idea, status)
+        val f = facts(idea, "") ?: return
+        if (!idea.fromShare) book?.count(Tastes.key(f.place, f.sort, f.topic), 1, 0, f.placeName)
+    }
 
     @Volatile private var lastError: String? = null
 
@@ -263,11 +512,11 @@ class IdeasRepository(
                 todos.addFromIdea(taskTitle(idea), due, idea.hasTime, idea.datePhrase, idea.sourcePackage, idea.feedItemId)
             }.onFailure { e ->
                 Log.w(TAG, "task add failed: ${e.javaClass.simpleName}")
-                lastError = "Couldn't add the task."
+                lastError = "Couldn't add the to-do."
                 return null
             }
             val done = idea.copy(status = IdeaStatus.TASK, decidedAt = now)
-            if (!idea.autoAdded) answered(idea, IdeaStatus.TASK)
+            if (!idea.autoAdded) saidYes(idea, IdeaStatus.TASK)
             return done
         }
         val start = idea.startAt ?: run { lastError = "Pick a date first."; return null }
@@ -286,7 +535,7 @@ class IdeasRepository(
         return when (result) {
             is WriteResult.Added -> {
                 val done = idea.copy(status = IdeaStatus.ADDED, eventId = result.eventId, decidedAt = now)
-                if (!idea.autoAdded) answered(idea, IdeaStatus.ADDED)
+                if (!idea.autoAdded) saidYes(idea, IdeaStatus.ADDED)
                 done
             }
             is WriteResult.Failed -> {
@@ -298,7 +547,7 @@ class IdeasRepository(
 
     /**
      * "From GroupMe: Lunabotics, Dec 21" and what to bring. The message itself only goes in when
-     * you turned on "Include the message line" (Settings → Calendar ideas), and then just one line.
+     * you turned on "Include the message line" (Settings → Suggestions from messages), and then just one line.
      */
     fun description(idea: CalendarIdeaEntity, repeat: RepeatRule? = null, line: String? = null): String = buildList {
         val day = DateTimeFormatter.ofPattern("MMM d", Locale.US).format(Instant.ofEpochMilli(idea.createdAt).atZone(IdeaTime.phone()))
@@ -328,6 +577,13 @@ class IdeasRepository(
         private const val TAG = "EnvIdeas"
         const val KIND_EVENT = "event"
         const val KIND_TASK = "task"
+        private const val ASKED = "You asked to see it"
+        private const val UNDONE = "You undid this one"
+        private const val NOT_READ = "You said not to read this chat"
+        /** What cards used to say when there was nothing to say. */
+        private val OLD_REASONS = setOf("Watch-only for now", "Tasks always wait for you", "You're invited", "No date I could read", "Doesn't look like a plan")
+        /** The longest a card waits for the AI before it shows anyway. */
+        const val AI_WAIT = 45 * 60_000L
         const val HOUR = 60 * 60_000L
         const val DAY = 24 * HOUR
 

@@ -43,6 +43,9 @@ import dev.landen.env.core.ui.EmptyState
 import dev.landen.env.core.ui.EnvCard
 import dev.landen.env.core.ui.EnvIcons
 import dev.landen.env.core.ui.IconBadge
+import dev.landen.env.core.ui.SectionLabel
+import dev.landen.env.feed.MessageBar
+import dev.landen.env.ideas.Tastes
 import dev.landen.env.feed.UndoBar
 import dev.landen.env.feed.LearnUndo
 import dev.landen.env.feed.detail
@@ -59,8 +62,8 @@ import dev.landen.env.notifications.model.LearnedRules
 import kotlinx.coroutines.delay
 
 /**
- * Settings → What I've learned: every rule you taught by long-pressing a Feed card.
- * Change what it does or which ones it covers, or forget it (with Undo).
+ * Settings → What I've learned: what you explained in Review, what your Noes quieted there, and every
+ * rule you taught by long-pressing a Feed card. Forget any of it, with Undo.
  */
 @Composable
 fun LearnedScreen(container: AppContainer, onBack: () -> Unit) {
@@ -68,6 +71,12 @@ fun LearnedScreen(container: AppContainer, onBack: () -> Unit) {
     val hits by container.learnedStats.hits.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<LearnedRule?>(null) }
     var forgotten by remember { mutableStateOf<Pair<LearnedRule, Int>?>(null) }
+    val tastes by container.tastes.all.collectAsStateWithLifecycle()
+    val counts by container.tastes.counts.collectAsStateWithLifecycle()
+    val quieted = remember(counts) { Tastes.quieted(counts) }
+    /** Something from Review was forgotten: what to say, and how to put it back. */
+    var dropped by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    LaunchedEffect(dropped) { if (dropped != null) { delay(7_000); dropped = null } }
 
     LaunchedEffect(forgotten) {
         if (forgotten != null) {
@@ -81,21 +90,34 @@ fun LearnedScreen(container: AppContainer, onBack: () -> Unit) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp)) {
                 item("intro") {
                     Text(
-                        "Hold anything in the Feed to teach it. Each pick shows up here. Calls, alarms, sign-in codes and Lock Party are never affected.",
+                        "Hold anything in the Feed or Review to teach it, and it shows up here. Calls, alarms, sign-in codes and Lock Party are never affected.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp),
                     )
                 }
-                if (s.learnedRules.isEmpty()) {
+                if (s.learnedRules.isEmpty() && tastes.isEmpty() && quieted.isEmpty()) {
                     item("empty") {
                         EmptyState(
                             icon = EnvIcons.Inbox,
                             title = "Nothing learned yet",
-                            body = "Hold a notification in the Feed and pick Hide, Persistent, Quiet or Important.",
+                            body = "Hold a notification in the Feed, or a card in Review and say what you want less of.",
                         )
                     }
                 }
+                if (tastes.isNotEmpty() || quieted.isNotEmpty()) item("review-label") { SectionLabel("Review") }
+                items(tastes, key = { "t-${it.id}" }) { t ->
+                    TaughtCard(Tastes.describe(t), "You said “${t.said}”") { container.tastes.forget(t.id); forgotten = null; dropped = "Forgot that." to { container.tastes.restore(listOf(t)) } }
+                }
+                items(quieted, key = { "q-${it.key}" }) { q ->
+                    val who = container.tastes.placeName(q.key)
+                    TaughtCard("No ${q.kind} from $who.", if (q.no == 1) "You said no once" else if (q.no == 2) "You said no twice" else "You said no ${q.no} times") {
+                        val was = container.tastes.forgetCount(q.key)
+                        forgotten = null
+                        dropped = "Forgot that." to { was?.let { container.tastes.putBack(q.key, it) } }
+                    }
+                }
+                if (s.learnedRules.isNotEmpty() && (tastes.isNotEmpty() || quieted.isNotEmpty())) item("feed-label") { SectionLabel("Feed") }
                 items(s.learnedRules, key = { it.id }) { r ->
                     RuleCard(
                         r,
@@ -104,6 +126,7 @@ fun LearnedScreen(container: AppContainer, onBack: () -> Unit) {
                         onForget = {
                             val index = container.settings.current.learnedRules.indexOfFirst { it.id == r.id }
                             container.settings.update { st -> st.copy(learnedRules = st.learnedRules.filterNot { it.id == r.id }) }
+                            dropped = null
                             forgotten = r to index.coerceAtLeast(0)
                         },
                     )
@@ -129,6 +152,7 @@ fun LearnedScreen(container: AppContainer, onBack: () -> Unit) {
             },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+        MessageBar(dropped?.first, onUndo = { dropped?.second?.invoke(); dropped = null }, onClose = { dropped = null }, modifier = Modifier.align(Alignment.BottomCenter))
     }
 
     editing?.let { r ->
@@ -140,6 +164,19 @@ fun LearnedScreen(container: AppContainer, onBack: () -> Unit) {
                 editing = null
             },
         )
+    }
+}
+
+/** One thing Review learned. */
+@Composable
+private fun TaughtCard(what: String, why: String, onForget: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    EnvCard(Modifier.padding(bottom = 10.dp)) {
+        Text(what, style = MaterialTheme.typography.bodyLarge, color = scheme.onSurface)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(why, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            TextButton(onClick = onForget) { Text("Forget", color = scheme.error) }
+        }
     }
 }
 

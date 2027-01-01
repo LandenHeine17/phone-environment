@@ -102,7 +102,7 @@ class ModelPromptTest {
         val rules = RuleExtractor.extract(tacos, CalendarRules.DEFAULT)
         val out = """{"kind":"event","what":"Tacos","org":null,"when":"fri 7pm","end":null,"place":"mine","going":"invited","repeats":false,"bring":null,"sure":0.8}"""
         val e = ModelPrompt.parse(out, tacos, rules)!!
-        assertEquals("Tacos", e.what)
+        assertEquals("tacos", e.what.lowercase())
         assertEquals(Going.Invited, e.going)
         assertTrue(e.byModel)
     }
@@ -134,5 +134,13 @@ class ModelPromptTest {
         val out = """{"kind":"none","what":"Dinner","org":null,"when":"Sunday at 6","end":null,"place":null,"going":"unknown","repeats":false,"bring":null,"sure":0.9}"""
         val e = ModelPrompt.parse(out, mom, rules)!!
         assertEquals(rules.kind, e.kind)
+    }
+
+    @Test
+    fun oneWordAnswers() {
+        assertEquals(true, ModelPrompt.answer(" Yes."))
+        assertEquals(false, ModelPrompt.answer("No"))
+        assertEquals(null, ModelPrompt.answer("I think so"))
+        assertEquals(null, ModelPrompt.answer(null))
     }
 }

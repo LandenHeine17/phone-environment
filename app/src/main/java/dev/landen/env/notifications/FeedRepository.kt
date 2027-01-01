@@ -19,7 +19,8 @@ import dev.landen.env.notifications.model.RunningNote
 import dev.landen.env.notifications.model.StatusNote
 import dev.landen.env.notifications.model.Section
 import dev.landen.env.notifications.model.ShadeSync
-import dev.landen.env.todo.DetectInput
+import dev.landen.env.todo.TodoDetector
+import dev.landen.env.ideas.ChatLine
 import dev.landen.env.ideas.IdeaInput
 import dev.landen.env.todo.TodoRepository
 import kotlinx.coroutines.sync.Mutex
@@ -35,12 +36,12 @@ class FeedRepository(
     private val pipeline: Pipeline,
     private val codes: CodeStore,
     private val todos: TodoRepository? = null,
-    /** Quiet apps, Lock Party and safe mode: no to-do suggestions from these. */
+    /** Quiet apps and safe mode: Canvas due dates from these don't go on To-do. */
     private val skipTodos: (String) -> Boolean = { false },
     private val problems: ProblemLog? = null,
     /** A learned rule decided a notification (for the "caught N times" count). Never allowed to throw. */
     private val onLearnedHit: (String) -> Unit = {},
-    /** Calendar ideas. Each new message goes through the prefilter; never allowed to break saving. */
+    /** Suggestions for Review. Every new message goes there; never allowed to break saving. */
     private val ideas: (suspend (IdeaInput) -> Unit)? = null,
 ) {
     private val mutex = Mutex()
@@ -193,21 +194,25 @@ class FeedRepository(
                 },
             )
         }
-        // 5. To-do suggestions. Never allowed to break saving: a failure is noted in the Raw log.
+        // 5. Canvas due dates go straight on To-do. Never allowed to break saving: a failure is noted in the Raw log.
         val chatter = draft.handler == StatusNote.BATCH
-        if (todos != null && !chatter && merged.newMessages.isNotEmpty() && !draft.passThrough && !skipTodos(c.packageName)) {
-            runCatching { suggestTodos(c, draft, merged.newMessages, id) }.onFailure { e ->
+        val list = todos
+        if (list != null && c.packageName == TodoDetector.CANVAS && merged.newMessages.isNotEmpty() && !draft.passThrough && !skipTodos(c.packageName)) {
+            runCatching {
+                val body = c.bigText?.takeIf { it.isNotBlank() } ?: c.text ?: draft.preview
+                list.addCanvasDue(c.title ?: draft.title, body, c.postTime, id)
+            }.onFailure { e ->
                 Log.w(TAG, "to-do check failed for ${c.packageName}: ${e.javaClass.simpleName}")
                 problems?.add("to-do check (${c.packageName})", e)
                 runCatching { dao.raw().setHandlerError(rawId, "todo: ${e.javaClass.simpleName}") }
             }
         }
-        // 6. Calendar ideas. Apps Lock Party blocks are read like any other; Lock Party's own posts never are.
+        // 6. Suggestions for Review. Apps Lock Party blocks are read like any other; Lock Party's own posts never are.
         // An email from the inbox goes there by itself, with its whole text.
         if (ideas != null && source != MAIL && !chatter && merged.newMessages.isNotEmpty() && !draft.passThrough) {
             runCatching { suggestIdeas(c, draft, merged.newMessages, id, hadCode) }.onFailure { e ->
                 Log.w(TAG, "idea check failed for ${c.packageName}: ${e.javaClass.simpleName}")
-                problems?.add("calendar idea check (${c.packageName})", e)
+                problems?.add("suggestion check (${c.packageName})", e)
             }
         }
         IngestResult(true, draft.threadKey, id, hadCode, c, draft.passThrough, prepared = prepared)
@@ -247,14 +252,18 @@ class FeedRepository(
     private suspend fun suggestIdeas(c: Captured, draft: FeedDraft, newMessages: List<CapturedMessage>, feedItemId: Long, hadCode: Boolean) {
         val consider = ideas ?: return
         if (draft.isConversation) {
+            // The chat so far, so "tomorrow at 7" is read with the question before it. Your own replies count too.
+            val chat = db().feed().recentMessages(feedItemId, 20).reversed().map { ChatLine(it.sender, it.text, it.time, it.isSelf) }
             // A chat that reposts the same notification with one more message: only the new ones count.
-            for (m in newMessages.filter { !it.isSelf }.takeLast(3)) {
+            for (m in newMessages.sortedBy { it.time }.takeLast(5)) {
+                val at = m.time.takeIf { it > 0 } ?: c.postTime
                 consider(
                     IdeaInput(
                         packageName = c.packageName, appLabel = c.label, section = draft.section,
                         sender = m.sender ?: draft.sender, title = draft.title, text = m.text,
-                        postTime = m.time.takeIf { it > 0 } ?: c.postTime, isConversation = true, isGroup = draft.isGroup,
+                        postTime = at, isConversation = true, isGroup = draft.isGroup, isSelf = m.isSelf,
                         hadCode = hadCode, threadKey = draft.threadKey, feedItemId = feedItemId,
+                        before = chat.takeWhile { !(it.at == at && it.text == m.text) }.filter { it.at <= at }.takeLast(8),
                     ),
                 )
             }
@@ -267,42 +276,6 @@ class FeedRepository(
                     postTime = c.postTime, isConversation = false, hadCode = hadCode,
                     threadKey = draft.threadKey, feedItemId = feedItemId,
                 ),
-            )
-        }
-    }
-
-    private suspend fun suggestTodos(c: Captured, draft: FeedDraft, newMessages: List<CapturedMessage>, feedItemId: Long) {
-        val repo = todos ?: return
-        if (draft.isConversation) {
-            for (m in newMessages.filter { !it.isSelf }.takeLast(5)) {
-                repo.consider(
-                    DetectInput(
-                        packageName = c.packageName,
-                        appLabel = c.label,
-                        section = draft.section,
-                        sender = m.sender ?: draft.sender,
-                        title = draft.title,
-                        text = m.text,
-                        postTime = m.time.takeIf { it > 0 } ?: c.postTime,
-                        isConversation = true,
-                    ),
-                    feedItemId,
-                )
-            }
-        } else {
-            val body = c.bigText?.takeIf { it.isNotBlank() } ?: c.text ?: draft.preview
-            repo.consider(
-                DetectInput(
-                    packageName = c.packageName,
-                    appLabel = c.label,
-                    section = draft.section,
-                    sender = draft.sender,
-                    title = c.title ?: draft.title,
-                    text = body,
-                    postTime = c.postTime,
-                    isConversation = false,
-                ),
-                feedItemId,
             )
         }
     }

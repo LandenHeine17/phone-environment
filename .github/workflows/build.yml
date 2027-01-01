@@ -93,7 +93,7 @@ jobs:
         run: |
           ./gradlew --no-daemon :pretend:assembleDebug
           mkdir -p out/pretend
-          for f in vpn snaps maps tunes; do cp pretend/build/outputs/apk/$f/debug/*.apk out/pretend/$f.apk; done
+          for f in vpn snaps maps tunes chats; do cp pretend/build/outputs/apk/$f/debug/*.apk out/pretend/$f.apk; done
 
       - name: Check signature
         run: |
@@ -181,7 +181,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: ${{ fromJSON(inputs.tests || '["phone-test","running-test","rooms-test","calendar-test","pictures-test","dark-test","immich-test","install-test","speed-test","alarms-test","alarms-ui-test","alarm-zones-test","alarm-quiet-test","camera-test"]') }}
+        test: ${{ fromJSON(inputs.tests || '["phone-test","review-test","running-test","rooms-test","calendar-test","pictures-test","dark-test","immich-test","install-test","speed-test","alarms-test","alarms-ui-test","alarm-zones-test","alarm-quiet-test","camera-test"]') }}
     env:
       IMAGE: system-images;android-35;google_apis;x86_64
     steps:

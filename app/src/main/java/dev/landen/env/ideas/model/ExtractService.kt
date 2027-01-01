@@ -109,6 +109,7 @@ class ExtractService : Service() {
         val data = msg.data
         val path = data.getString(KEY_PATH)
         val prompts = data.getStringArrayList(KEY_PROMPTS).orEmpty()
+        val systems = data.getStringArrayList(KEY_SYSTEMS).orEmpty()
         val out = ArrayList<String>()
         var error: String? = null
         val started = SystemClock.elapsedRealtime()
@@ -120,8 +121,8 @@ class ExtractService : Service() {
                 val shared = warm
                 val engine = shared ?: load(path)
                 try {
-                    for (p in prompts) {
-                        out += runCatching { ask(engine, ModelPrompt.SYSTEM, p) }.getOrElse { e ->
+                    prompts.forEachIndexed { i, p ->
+                        out += runCatching { ask(engine, systems.getOrNull(i) ?: ModelPrompt.SYSTEM, p) }.getOrElse { e ->
                             Log.w(TAG, "one message failed: ${e.javaClass.simpleName}")
                             ""
                         }
@@ -155,6 +156,7 @@ class ExtractService : Service() {
         const val MSG_COOL = 6
         const val KEY_PATH = "path"
         const val KEY_PROMPTS = "prompts"
+        const val KEY_SYSTEMS = "systems"
         const val KEY_OUTPUTS = "outputs"
         const val KEY_ERROR = "error"
         const val KEY_MS = "ms"

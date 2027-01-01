@@ -62,6 +62,9 @@ object DateParser {
     private val relDayRegex = Regex("(?i)\\b(today|tonight|tonite|tomorrow|tmrw|tmr|tomm?orow)\\b")
     private val eodRegex = Regex("(?i)\\b(end of (the )?day|eod|by midnight)\\b")
     private val inDaysRegex = Regex("(?i)\\bin\\s+(\\d{1,2}|one|two|three|four|five|six|seven)\\s+days?\\b")
+    /** Only as a day: "on Christmas", "New Year's Eve at 9", never "Christmas shopping". */
+    private val holidayRegex = Regex("(?i)\\b((?:christmas|xmas|new year[’']?s) eve|nye|new year[’']?s day|christmas day|valentine[’']?s day|(?<=\\b(?:on|by|before|this|until) )(?:christmas|xmas|halloween|new year[’']?s))\\b(?!\\s+(party|break|shopping|gifts?|presents?|cards?|lights?|music|movies?|sweaters?|list|tree|costumes?|eve)\\b)")
+    private val dayOfMonthRegex = Regex("(?i)\\bthe (\\d{1,2})(?:st|nd|rd|th)\\b(?!\\s+(time|floor|one|grade|place|of|street|st|ave|person|day|week|year|anniversary|birthday|edition|chapter|round))")
     private val numericDateRegex = Regex("(?<![\\d/.:])(\\d{1,2})/(\\d{1,2})(?:/(\\d{2}|\\d{4}))?(?![\\d/])")
     private val monthDayRegex = Regex(
         "(?i)\\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\\.?\\s+(\\d{1,2})(st|nd|rd|th)?\\b",
@@ -131,12 +134,38 @@ object DateParser {
             val year = m.groupValues[3].takeIf { it.isNotEmpty() }?.toInt()?.let { if (it < 100) 2000 + it else it }
             resolveMonthDay(month, day, year, base)?.let { return DatePart(it, m.value, false, m.range.first) }
         }
+        holidayRegex.find(text)?.let { m ->
+            val w = m.groupValues[1].lowercase().replace("’", "").replace("'", "")
+            val (month, day) = when {
+                w.startsWith("christmas eve") || w == "xmas eve" -> 12 to 24
+                w.startsWith("christmas") || w == "xmas" -> 12 to 25
+                w.endsWith("eve") || w == "nye" -> 12 to 31
+                w.startsWith("new") -> 1 to 1
+                w == "halloween" -> 10 to 31
+                else -> 2 to 14
+            }
+            val d = LocalDate.of(base.year, month, day).let { if (it.isBefore(base)) it.plusYears(1) else it }
+            return DatePart(d, m.groupValues[1], false, m.groups[1]!!.range.first)
+        }
+        dayOfMonthRegex.find(text)?.let { m ->
+            // "the 21st": the next one there is.
+            val day = m.groupValues[1].toInt()
+            generateSequence(base.withDayOfMonth(1)) { it.plusMonths(1) }.take(4).mapNotNull { runCatching { it.withDayOfMonth(day) }.getOrNull() }.firstOrNull { !it.isBefore(base) }
+                ?.let { return DatePart(it, m.value, false, m.range.first) }
+        }
         dayRegex.findAll(text).forEach { m ->
             val prefix = m.groupValues[1].lowercase().trim()
             val word = m.groupValues[2].lowercase()
             val dow = days[word] ?: return@forEach
             // "sun", "sat" and "wed" alone are too often other words; need "on"/"next"/"this" or a capital.
-            if (word in ambiguousShortDays && prefix.isEmpty() && !m.groupValues[2][0].isUpperCase()) return@forEach
+            // or to end the message or stand right before a time ("game sat", "sat 7pm", but not "we sat").
+            if (word in ambiguousShortDays && prefix.isEmpty() && !m.groupValues[2][0].isUpperCase()) {
+                val after = text.substring(m.range.last + 1)
+                val before = text.substring(0, m.range.first).trimEnd().substringAfterLast(' ').lowercase()
+                if (!Regex("^\\s*(@|\\d|night|morning|afternoon|evening|[?!.,]?\\s*$)").containsMatchIn(after) ||
+                    before in setOf("the", "i", "we", "he", "she", "they", "it", "you", "just", "who", "and", "of", "a", "got")
+                ) return@forEach
+            }
             var d = base.with(TemporalAdjusters.nextOrSame(dow))
             val sameDay = d == base
             if (prefix == "next") {

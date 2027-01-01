@@ -238,21 +238,23 @@ class CalendarIdeasTest {
     }
 
     @Test
-    fun reviewAsksTheWayYoudSayIt() {
+    fun reviewSaysWhenAndWhyInPlainWords() {
         val fll = run(samples.first { it.name.startsWith("Outlook: FLL team meeting") })!!
-        assertEquals("Should I add FLL – Team Meeting, Sun at 2 PM?", ReviewText.question(fll, now))
+        assertEquals("FLL – Team Meeting", fll.title)
+        assertTrue(ReviewText.line(fll, now), ReviewText.line(fll, now).startsWith("Sun at 2 PM"))
         val invite = run(samples.first { it.name.startsWith("GroupMe: Lunabotics workday") })!!
-        assertEquals("Are you going to Lunabotics – Workday, Sat at 10 AM?", ReviewText.question(invite, now))
+        assertTrue(ReviewText.line(invite, now), ReviewText.line(invite, now).startsWith("Sat at 10 AM"))
+        assertTrue(ReviewText.why(invite), ReviewText.why(invite).endsWith("· GroupMe"))
         val task = run(samples.first { it.name.startsWith("GroupMe: bring the parts list") })!!
-        assertTrue(ReviewText.question(task, now), ReviewText.question(task, now).startsWith("Add \u201cBring the robot parts list"))
+        assertTrue(ReviewText.line(task, now), ReviewText.line(task, now).startsWith("Due "))
     }
 
     @Test
-    fun repeatingPlansAskAboutTheTermAndSayWhatTheyWrite() {
+    fun repeatingPlansSayTheTermAndWhatTheyWrite() {
         val bible = run(samples.first { it.name.startsWith("GroupMe: bible") })!!
-        val q = ReviewText.question(bible, now)
+        val q = ReviewText.line(bible, now)
         // Read Dec 14, so the series starts when spring classes do and skips spring break.
-        assertTrue(q, q.startsWith("Should I add ") && q.endsWith(" every week, starting Thu Jan 14 at 7 PM? Weekly until Sat May 1, skipping 1 break day."))
+        assertTrue(q, q.startsWith("Every week from Thu Jan 14 at 7 PM") && q.endsWith("Weekly until Sat May 1, skipping 1 break day"))
         val rule = Repeats.rule(bible.startAt!!, Repeats.DEFAULT_TERMS)!!
         val notes = repo(emptyList(), IdeaSettings(), false).description(bible, rule)
         assertTrue(notes, notes.contains("Weekly until Sat May 1, skipping 1 break day (Spring 2027)"))

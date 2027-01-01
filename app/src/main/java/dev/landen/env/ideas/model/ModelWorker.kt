@@ -13,6 +13,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.landen.env.EnvApp
+import dev.landen.env.ideas.IdeasRepository
 import java.util.concurrent.TimeUnit
 
 /**
@@ -21,16 +22,22 @@ import java.util.concurrent.TimeUnit
  *  - something for today or tomorrow runs soon (expedited), unless the battery is low;
  *  - everything else waits up to 30 minutes, or runs right away while charging;
  *  - Battery Saver on or under 20%: hold until charging (Review shows the rules' guess meanwhile).
+ * A card never waits for this longer than [IdeasRepository.AI_WAIT].
  */
 class ModelWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val c = (applicationContext as EnvApp).container
-        if (!c.modelStore.isReady || !c.settings.current.modelOn) return Result.success()
-        if (ModelQueue.holdForCharging(applicationContext)) {
-            ModelQueue.scheduleWhenCharging(applicationContext)
+        if (!c.modelStore.isReady || !c.settings.current.modelOn) {
+            runCatching { c.ideas.showUnchecked() }
             return Result.success()
         }
-        runCatching { c.modelRunner.runPending() }
+        if (ModelQueue.holdForCharging(applicationContext)) {
+            ModelQueue.scheduleWhenCharging(applicationContext)
+            // Saving battery: don't keep cards from you until then.
+            runCatching { c.ideas.showUnchecked() }
+            return Result.success()
+        }
+        runCatching { c.modelRunner.runPending() }.onFailure { runCatching { c.ideas.showUnchecked() } }
         return Result.success()
     }
 }

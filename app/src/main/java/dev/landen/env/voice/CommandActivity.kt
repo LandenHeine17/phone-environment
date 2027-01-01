@@ -171,6 +171,7 @@ class CommandActivity : ComponentActivity() {
                 maybeWarm(text)
             }
             override fun onEnd(end: SpeechEnd) = container.speechLog.add(VoiceInput.Kind.Command, end)
+            override fun onTry(t: SpeechTry) = container.speechLog.add(t)
             override fun onHeard(guesses: List<String>) = heard(guesses)
             override fun onNothing() = missed(null)
             override fun onProblem(problem: SpeechProblem) { level = 0f; ui = Ui.Problem(problem.message); container.uses.add(Used.SpeechProblem) }

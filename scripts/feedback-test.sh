@@ -87,11 +87,11 @@ import json, sys
 body = json.load(sys.stdin)["body"]
 sent = [l[2:].strip() for l in body.splitlines() if l.startswith("- ")][0]
 note = lambda i, t: {"id": i, "time": i, "text": t, "spoken": False, "mode": "Normal", "screen": "Home", "version": "0.1.1"}
-json.dump([note(1798000000002, "A brand new test note"), note(1798000000001, sent)], open("feedback.json", "w"))' || bad "couldn't read an issue from GitHub"
+json.dump([note(1798000000002, "A brand new test note"), note(1797970000001, sent)], open("feedback.json", "w"))' || bad "couldn't read an issue from GitHub"
 adb push feedback.json /data/local/tmp/feedback.json > /dev/null
 S "cp /data/local/tmp/feedback.json $D/files/feedback.json; chown $owner:$owner $D/files/feedback.json; restorecon $D/files/feedback.json"
 room feedback 9; page=$(texts); shot 84-on-github
-has "a note from an old issue steps aside" "1 note is already on GitHub" "$page"
+has "a note from an old issue steps aside" "1 note is already on GitHub. It goes away once it" "$page"
 has "and only the new one is left to send" "1 note isn" "$page"
 
 say "--- speaking a note"
@@ -100,7 +100,12 @@ S "cmd speech_recognition help" | head -12 | sed 's/^/   /' | tee -a "$OUT/resul
 say "   before: $(S settings get secure voice_recognition_service), on the phone: $(S dumpsys speech_recognition | grep -iE 'default|service' | head -4 | tr '\n' ';')"
 S settings put secure voice_recognition_service $CHATS/dev.landen.pretend.Ears
 S "cmd speech_recognition set temporary-service 0 $CHATS/dev.landen.pretend.Ears 900000" | tee -a "$OUT/result.txt"
-speak() { S settings put global pretend_ears "$1" > /dev/null; S am force-stop $P; S rm -f $D/shared_prefs/feedback_draft.xml; room feedback 5; adb logcat -c; S input tap $(at Talk); }
+# One voice box on the phone, and it's the pretend one.
+adb uninstall $SHOP > /dev/null
+for a in $(S "cmd package query-activities --brief -a android.speech.action.RECOGNIZE_SPEECH" | grep / | sed 's/^ *//; s|/.*||' | sort -u); do [ "$a" = "$CHATS" ] || { say "   voice box of $a off"; S pm disable-user --user 0 "$a" > /dev/null; }; done
+BOX="Said in the voice box"
+again() { S settings put global pretend_ears "$1" > /dev/null; adb logcat -c; S input tap $(at Talk); }
+speak() { S am force-stop $P; S rm -f $D/shared_prefs/feedback_draft.xml $D/shared_prefs/mic_way.xml $D/shared_prefs/phone_ear.xml; room feedback 5; again "$1"; }
 speak good; sleep 6; shot big-85-heard; page=$(texts)
 adb logcat -d -s PretendEars | tr -d '\r' | tail -4 | sed 's/^/   /' | tee -a "$OUT/result.txt"
 has "an ordinary recognizer: the words are in the note" "The button is too small" "$page"
@@ -111,16 +116,22 @@ done
 speak hang; sleep 3; S input tap $(at "Stop listening"); sleep 6; page=$(texts); shot 87-hang
 has "one that never finishes: tap stop and the words are kept" "the button is too small" "$page"
 has "and the mic is ready again" 'content-desc="Talk"' "$page"
-speak silent; sleep 5; page=$(texts); shot big-88-silent
-has "nothing heard: it says so" "catch that" "$page"
-has "and offers another way" "voice box" "$page"
+speak silent; sleep 7; page=$(texts); shot big-88-silent
+has "nothing heard, and it never worked here: the voice box opens by itself and its words are in the note" "$BOX" "$page"
+speak good; sleep 6; again silent; sleep 5; page=$(texts); shot 88-silent-once
+has "nothing heard where it did work: it says so" "catch that" "$page"
+has "and offers another way" "Use Android" "$page"
+hasnt "without opening it" "$BOX" "$page"
+again silent; sleep 7; has "twice in a row: the voice box opens" "$BOX" "$(texts)"
+again good; sleep 5; has "and from then on right away" "$BOX $BOX" "$(texts)"
+hasnt "without listening here first" "start" "$(adb logcat -d -s PretendEars)"
 speak mute; sleep 1; has "one that doesn't answer: you see it's trying" "Getting ready" "$(texts)"
-sleep 20; page=$(texts); shot big-89-mute
+sleep 24; page=$(texts); shot big-89-mute
 hasnt "and it doesn't try forever" "Getting ready" "$page"
-S input keyevent KEYCODE_BACK; sleep 1; room feedback 3; page=$(texts); shot 90-after-mute
+has "the voice box takes over" "$BOX" "$page"
 S pm revoke $CHATS android.permission.RECORD_AUDIO
-speak good; sleep 6; shot big-91-no-mic; S input keyevent KEYCODE_BACK; sleep 2
-has "a speech app without the mic: it doesn't blame Phone Env" "not for Phone Env" "$(texts)"
+speak good; sleep 12; shot big-91-no-mic
+has "a speech app without the mic: the voice box takes over" "$BOX" "$(texts)"
 S pm grant $CHATS android.permission.RECORD_AUDIO
 speak good; sleep 6; home; sleep 2; room feedback 4; has "looking at Home for a moment keeps the note you're writing" "The button is too small" "$(texts)"
 S am force-stop $P; room feedback 5; has "and so does Android closing the app" "The button is too small" "$(texts)"
@@ -129,6 +140,6 @@ texts | python3 -c '
 import html,re,sys
 for m in re.findall(r" text=\"([^\"]*)\"", sys.stdin.read()):
     t=html.unescape(m)
-    if "PHONE ENV STATUS" in t: print(t[t.find("Listening"):][:600])' | sed 's/^/   /' | tee -a "$OUT/result.txt"
-has "Share status says how listening went" "feedback notes: heard" "$(texts)"
+    if "PHONE ENV STATUS" in t: print(t[t.find("Listening"):][:2200])' | sed 's/^/   /' | tee -a "$OUT/result.txt"
+page=$(texts); has "Share status says how listening went" "feedback notes: heard" "$page"; has "and what each recognizer did" "latest try, feedback note" "$page"
 finish

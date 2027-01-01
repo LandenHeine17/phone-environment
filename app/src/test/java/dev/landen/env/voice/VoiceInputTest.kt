@@ -5,8 +5,10 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Looper
 import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.test.core.app.ApplicationProvider
+import dev.landen.env.status.StatusWords
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,10 +27,12 @@ class VoiceInputTest {
         val opened = ArrayList<Boolean>()
         var closed = 0
         lateinit var listener: RecognitionListener
+        lateinit var intent: Intent
         override fun open(onDevice: Boolean): Ear {
             opened += onDevice
             return object : Ear {
-                override fun listen(intent: Intent, listener: RecognitionListener) { this@PretendEars.listener = listener }
+                override val name = if (onDevice) VoiceInput.ON_PHONE else "com.google.pretend"
+                override fun listen(intent: Intent, listener: RecognitionListener) { this@PretendEars.listener = listener; this@PretendEars.intent = intent }
                 override fun stop() {}
                 override fun close() { closed++ }
             }
@@ -39,6 +43,10 @@ class VoiceInputTest {
         var starting = 0
         var stopped = 0
         val ends = ArrayList<SpeechEnd>()
+        val tries = ArrayList<SpeechTry>()
+        var who = ""
+        override fun onTry(t: SpeechTry) { tries += t }
+        override fun onWho(who: String) { this.who = who }
         override fun onStarting() { starting++ }
         override fun onStopped() { stopped++ }
         override fun onEnd(end: SpeechEnd) { ends += end }
@@ -198,7 +206,7 @@ class VoiceInputTest {
         input.start()
         assertEquals("you see it's trying", 1, heard.starting)
         passTime(VoiceInput.READY_MS + 1_000)
-        assertEquals(listOf(true, false), ears.opened)
+        assertEquals(listOf(false, true), ears.opened)
         passTime(VoiceInput.READY_MS + 1_000)
         assertEquals(SpeechProblem.NoAnswer, heard.problem)
         assertEquals(SpeechEnd.NO_ANSWER, heard.ends.single().error)
@@ -233,16 +241,100 @@ class VoiceInputTest {
         assertEquals(listOf("a very long note"), heard.guesses)
     }
 
-    @Test fun anOnPhoneRecognizerThatHearsYouButNoWordsGivesWay() {
+    /** On some phones it runs fine and never makes a word: "no match", every time, and without saying how loud you were. */
+    @Test fun anOnPhoneRecognizerWithoutWordsGivesWayAndThatsRemembered() {
         val ears = PretendEars()
-        val input = note(ears, Heard())
-        repeat(3) {
+        val heard = Heard()
+        input(ears, heard).start()
+        ears.listener.onReadyForSpeech(null)
+        assertEquals("this phone", heard.who)
+        ears.listener.onError(SpeechRecognizer.ERROR_NO_MATCH)
+        letTimePass()
+        assertEquals("the regular one gets a turn right away", listOf(true, false), ears.opened)
+        assertEquals(1, heard.startedOver)
+        assertEquals(0, heard.nothing)
+        ears.listener.onReadyForSpeech(null)
+        assertEquals("Google", heard.who)
+        ears.listener.onResults(words("call mom"))
+        assertEquals(listOf("call mom"), heard.guesses)
+        assertEquals(listOf(SpeechRecognizer.ERROR_NO_MATCH, 0), heard.tries.map { it.error })
+        // The next mic is a new one: the twist, the shake.
+        val later = PretendEars()
+        input(later, Heard()).start()
+        assertEquals(listOf(false), later.opened)
+    }
+
+    @Test fun oneThatWorksIsntSwappedForASilence() {
+        val ears = PretendEars()
+        val heard = Heard()
+        val input = input(ears, heard)
+        input.start()
+        ears.listener.onResults(words("call mom"))
+        repeat(2) {
             input.start()
-            ears.listener.onReadyForSpeech(null)
-            ears.listener.onRmsChanged(9f)
             ears.listener.onError(SpeechRecognizer.ERROR_NO_MATCH)
         }
-        assertEquals(listOf(true, true, false), ears.opened)
+        input.start()
+        assertEquals(listOf(true, true, true, true), ears.opened)
+        assertEquals(2, heard.nothing)
+    }
+
+    @Test fun tappingStopDoesntStartItOver() {
+        val ears = PretendEars()
+        val heard = Heard()
+        val input = input(ears, heard)
+        input.start()
+        ears.listener.onReadyForSpeech(null)
+        input.stop()
+        ears.listener.onError(SpeechRecognizer.ERROR_NO_MATCH)
+        letTimePass()
+        assertEquals(1, ears.opened.size)
+        assertEquals(1, heard.nothing)
+    }
+
+    /** A note asks the recognizer behind Android's voice box first, and with nothing extra. */
+    @Test fun aNoteStartsLikeTheVoiceBox() {
+        val ears = PretendEars()
+        val heard = Heard()
+        note(ears, heard).start()
+        assertEquals(listOf(false), ears.opened)
+        assertEquals(
+            setOf(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.EXTRA_PARTIAL_RESULTS),
+            ears.intent.extras!!.keySet(),
+        )
+        ears.listener.onError(SpeechRecognizer.ERROR_NO_MATCH)
+        assertEquals("then the screen opens the voice box", 1, heard.nothing)
+        val only = PretendEars(regular = false)
+        note(only, heard).start()
+        assertEquals(listOf(true), only.opened)
+    }
+
+    @Test fun theMicGoesToTheVoiceBoxWhenListeningHereDoesnt() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val way = MicWay(app)
+        assertFalse(way.box)
+        assertTrue("it never worked here, so the box opens at once", way.missedHere())
+        way.heardByBox()
+        assertFalse("once can be bad luck", way.box)
+        assertTrue(way.missedHere())
+        way.heardByBox()
+        assertTrue(MicWay(app).box)
+        way.heardHere()
+        assertFalse(way.box)
+        assertFalse("it works here, so one silence is just that", way.missedHere())
+        assertTrue(way.missedHere())
+    }
+
+    @Test fun triesAreKeptWithoutWords() {
+        val log = SpeechLog(ApplicationProvider.getApplicationContext())
+        val t = SpeechTry(VoiceInput.Kind.Dictation, "com.a, b", 7, 200, 3_100, null, 0, false)
+        repeat(9) { log.add(t.copy(error = it)) }
+        assertEquals(listOf(8, 7, 6, 5, 4, 3), log.tries().map { it.error })
+        assertEquals(t, log.tries()[1])
+        assertEquals(
+            "feedback note, the on-phone recognizer: error 7: it listened but made no words of it, after 3.1 s, ready after 0.2 s, no voice came in, words shown 0 times",
+            StatusWords.turn(t.copy(who = VoiceInput.ON_PHONE, loud = false)),
+        )
     }
 
     @Test fun itAsksForPlainEnglish() {

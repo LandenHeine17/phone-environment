@@ -286,7 +286,13 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
         val maker = when { "google" in whose -> " (Google's)"; "samsung" in whose || "com.sec" in whose -> " (Samsung's)"; else -> "" }
         return listOf("recognizers: on the phone ${yesNo(onPhone)}, regular ${yesNo(regular)}$maker") +
             listOf("feedback notes" to VoiceInput.Kind.Dictation, "commands" to VoiceInput.Kind.Command, "app launcher" to VoiceInput.Kind.AppName)
-                .map { (what, kind) -> "$what: " + StatusWords.speech(c.speechLog.get(kind), now()) }
+                .map { (what, kind) -> "$what: " + StatusWords.speech(c.speechLog.get(kind), now()) } +
+            listOf(
+                "the mic in Feedback: " + if (c.micWay.box) "opens Android's voice box right away, because listening here missed you and the box didn't"
+                else "listens with the voice box's own recognizer first, then the on-phone one, then opens Android's voice box",
+                "the on-phone recognizer: " + c.phoneEar.run { StatusWords.onPhone(works, misses, proven, skip) },
+            ) +
+            c.speechLog.tries().mapIndexed { i, t -> (if (i == 0) "latest try, " else "before that, ") + StatusWords.turn(t) }
     }
 
     private fun taught(): List<String> {

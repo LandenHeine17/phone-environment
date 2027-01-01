@@ -22,6 +22,8 @@ data class FeedbackEntry(
     val appVersion: String,
     /** When it went into a GitHub issue, if it did. */
     val sentAt: Long? = null,
+    /** That issue's number, when this app made it. */
+    val issue: Int? = null,
     /** Pictures that go with it, by file name (see [FeedbackPictures]). */
     val pictures: List<String> = emptyList(),
 )
@@ -48,6 +50,7 @@ object FeedbackFormat {
         .put("screen", e.screen ?: JSONObject.NULL)
         .put("version", e.appVersion)
         .put("sentAt", e.sentAt ?: JSONObject.NULL)
+        .put("issue", e.issue ?: JSONObject.NULL)
         .put("pictures", JSONArray(e.pictures))
 
     fun fromJson(o: JSONObject): FeedbackEntry? = runCatching {
@@ -62,6 +65,7 @@ object FeedbackFormat {
             screen = o.optStringOrNull("screen"),
             appVersion = o.optString("version", "?"),
             sentAt = if (o.isNull("sentAt") || !o.has("sentAt")) null else o.getLong("sentAt"),
+            issue = o.optInt("issue", 0).takeIf { it > 0 },
             // A backup file can say anything, so only names this app makes.
             pictures = o.optJSONArray("pictures")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { PICTURE.matches(it) } }.orEmpty().take(MAX_PICTURES),
         )
@@ -135,21 +139,56 @@ object FeedbackFormat {
 
     /**
      * Which notes already sit in one of the repo's issues. A note counts as sent when its text
-     * (case, spacing and punctuation ignored) appears in an issue body. Cut-down notes match on
-     * their first 60 characters.
+     * (case, spacing and punctuation ignored) appears in the body of an issue made after it: saying the same
+     * thing again later is a new note. Cut-down notes match on their first 60 characters.
      */
-    fun sentIn(entries: List<FeedbackEntry>, issueBodies: List<String>): Set<Long> {
-        if (issueBodies.isEmpty()) return emptySet()
-        val bodies = issueBodies.map { norm(it) }
+    fun sentIn(entries: List<FeedbackEntry>, issues: List<FeedbackIssue>): Set<Long> {
+        val bodies = issues.map { it to norm(it.body) }
         return entries.filter { e ->
-            if (e.pictures.any { p -> issueBodies.any { it.contains(p) } }) return@filter true
+            val later = bodies.filter { (i, _) -> after(i, e) }
+            if (e.pictures.any { p -> later.any { (i, _) -> p in i.body } }) return@filter true
             // Many notes can say only this.
             if (e.text == ONLY_PICTURE) return@filter false
             val t = norm(e.text)
             if (t.length < 4) return@filter false
             val probe = if (t.length > 60) t.take(60) else t
-            bodies.any { it.contains(probe) }
+            later.any { (_, body) -> probe in body }
         }.map { it.id }.toSet()
+    }
+
+    /**
+     * Sent notes that can go, because every issue they're in is solved. Only when that's certain: the issue
+     * this app made for it, or one made after it that has the whole note, its pictures included.
+     */
+    fun solved(entries: List<FeedbackEntry>, issues: List<FeedbackIssue>): Set<Long> {
+        val inside = issues.associateWith { notesIn(it.body) }
+        return entries.filter { e ->
+            if (e.sentAt == null) return@filter false
+            val t = norm(e.text)
+            val holds = issues.filter { i ->
+                i.number == e.issue || after(i, e) && if (e.pictures.isNotEmpty()) e.pictures.all { it in i.body }
+                else t.length >= 4 && e.text != ONLY_PICTURE && t in inside.getValue(i)
+            }
+            // Part of it in an issue that's still open is enough to stay.
+            val probe = t.take(60)
+            val open = e.text != ONLY_PICTURE && issues.any { i -> !i.solved && after(i, e) && probe.length >= 4 && probe in norm(i.body) }
+            holds.isNotEmpty() && holds.all { it.solved } && !open && (e.issue == null || holds.any { it.number == e.issue })
+        }.map { it.id }.toSet()
+    }
+
+    /** The phone's clock and GitHub's can be a few minutes apart. */
+    private fun after(i: FeedbackIssue, e: FeedbackEntry) = i.createdAt >= e.time - 5 * 60_000L
+
+    /** The notes in an [issueBody], each in full. */
+    private fun notesIn(body: String): Set<String> {
+        val out = HashSet<String>()
+        var now: StringBuilder? = null
+        for (line in body.lines()) when {
+            line.startsWith("- ") -> now = StringBuilder(line.drop(2))
+            line.trimStart().startsWith("<sub>") -> { now?.let { out += norm(it.toString()) }; now = null }
+            else -> now?.append('\n')?.append(line)
+        }
+        return out
     }
 
     private fun norm(s: String): String =

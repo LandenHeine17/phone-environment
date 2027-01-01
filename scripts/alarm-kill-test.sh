@@ -15,8 +15,6 @@ end_it() { S "kill -9 \$(pidof $P:alarm)"; sleep 0.3; }
 seconds() { local t; t=$(ms); while [ $(($(ms) - t)) -lt $(($1 * 1000)) ]; do [ "$(sound)" = playing ] && { echo $((($(ms) - t + 500) / 1000)); return; }; done; echo never; }
 within() { # what, most seconds, got
   if [ "$3" != never ] && [ "$3" -le "$2" ]; then ok "$1: $3 s"; else bad "$1: $3 (at most $2 s)"; fi; }
-# A sound that plays but that Android mutes counts as playing above, so this says whether it does.
-muted() { S dumpsys audio | grep -E "AudioPlaybackConfiguration.*state:started" | grep -oE "usage=USAGE_[A-Z_]+|mutedState:[a-zA-Z ]+" | sort -u | tr '\n' ' '; }
 late() { book | grep -oE '"lastLate":[0-9]+' | cut -d: -f2; }
 # What Android wrote down about the last time it ended: why, and what the process was doing ("importance", 400 is idle).
 exits() { S dumpsys activity exit-info $P; }
@@ -44,13 +42,15 @@ nobody() { false; }
 others_gone() { [ $(($(killed) - before)) -ge 12 ] || [ "$(free_mb)" -lt 500 ]; }
 # After filling everything, with it still full: it's the same one, or a new one rings soon.
 still() { # its process before, what
-  local t; t=$(seconds_any 60)
-  if [ "$(pid)" = "$1" ]; then ok "$2: the same process is still at it"; else
+  local t; if [ "$(pid)" = "$1" ]; then ok "$2: the same process is still at it"; else
     adb logcat -d -b all | grep -E "Kill '$P:alarm" | tail -1 | cut -c1-260; say "   Android's note: $(last_exit)"
-    within "$2: even this was ended, and came back while it was still full" 20 "$t"
+    within "$2: even this was ended, and rings again while it's still full" 60 "$(seconds 75)"; audible
   fi
   let_go; within "$2: and it's there when there's room again" 20 "$(seconds_any 30)"
 }
+# Android 17 silences sounds it thinks come from the background, without saying so.
+audible() { check "and Android lets it be heard" none "$(until_is 6 none heard)"; }
+heard() { S dumpsys audio | grep -E "AudioPlaybackConfiguration.*state:started" | grep USAGE_ALARM | grep -oE "mutedState:[a-zA-Z]+" | head -1 | cut -d: -f2 | grep . || echo nothing; }
 # Like seconds, but a process that is silent for a challenge counts as well.
 seconds_any() { local t; t=$(ms); while [ $(($(ms) - t)) -lt $(($1 * 1000)) ]; do [ -n "$(pid)" ] && [ "$(rings)" = on ] && { echo $((($(ms) - t + 500) / 1000)); return; }; done; echo never; }
 
@@ -71,13 +71,13 @@ let_go; sleep 10; check "nothing starts it again by itself" gone "$(alive_or_not
 # A clock change is one of the things that do.
 clock 123006592026.30; sleep 2; say "   after the clock was set: $(alive_or_not)"
 end_it; check "ended again, 25 seconds before the alarm" gone "$(alive_or_not)"
-sleep 20; within "it rings on time" 15 "$(seconds 40)"; say "   $(muted)"; say "   the alarm started $(late) ms after its time"
+sleep 20; within "it rings on time" 15 "$(seconds 40)"; audible; say "   the alarm started $(late) ms after its time"
 
 say "--- while it rings"
 say "   level $(adj), $(S dumpsys activity processes $P | grep -A40 "$P:alarm" | grep -oE "curProcState=[0-9]+|procState=[0-9A-Z]+" | head -1)"
 was=$(pid); squeeze others_gone; check "the phone is short of memory and ends what's idle: this rings on" "$was playing" "$(pid) $(sound)"; let_go
 was=$(pid); squeeze nobody; still "$was" "everything is full"; sleep 8
-for n in 1 2 3 4; do end_it; within "ended by force, time $n: it rings again" 20 "$(seconds 70)"; say "   $(muted)"; sleep 4; done
+for n in 1 2 3 4; do end_it; within "ended by force, time $n: it rings again" 20 "$(seconds 70)"; audible; sleep 4; done
 say "   Android's note: $(last_exit)"
 check "its screen is up" up "$(until_is 15 up screen)"
 
@@ -100,7 +100,7 @@ say "--- silent, in the middle of a challenge"
 until_is 10 up screen > /dev/null; sleep 2; tap "Start the challenge"; check "silent" quiet "$(until_is 3 quiet sound)"; say "   level $(adj)"
 was=$(pid); squeeze nobody; still "$was" "everything is full"
 [ "$(sound)" = playing ] && { S input tap $((W / 2)) $((H / 5)); sleep 1; }
-end_it; within "ended by force: it rings" 20 "$(seconds 70)"; check "and its screen is back" up "$(until_is 15 up screen)"
+end_it; within "ended by force: it rings" 20 "$(seconds 70)"; audible; check "and its screen is back" up "$(until_is 15 up screen)"
 
 say "--- asleep, and without any of the extra permissions"
 S am force-stop $P; S dumpsys deviceidle whitelist -$P > /dev/null; S appops set $P SYSTEM_ALERT_WINDOW ignore; S locksettings set-pin 1234 > /dev/null
@@ -109,7 +109,7 @@ clock 123006592026.20; alarms "$(one "[]")"
 S dumpsys battery unplug; S input keyevent KEYCODE_SLEEP; sleep 2; say "   $(S dumpsys deviceidle force-idle | head -1)"; end_it
 check "ended, asleep" gone "$(alive_or_not)"; within "it rings on time" 50 "$(seconds 70)"; say "   the alarm started $(late) ms after its time"
 S input keyevent KEYCODE_SLEEP; sleep 1; S dumpsys deviceidle force-idle > /dev/null
-for n in 1 2 3; do end_it; within "ended while it rings with the screen off, time $n" 20 "$(seconds 90)"; say "   $(muted)"; sleep 3; done
+for n in 1 2 3; do end_it; within "ended while it rings with the screen off, time $n" 20 "$(seconds 90)"; audible; sleep 3; done
 say "   screen $(awake), $(S dumpsys deviceidle get deep)"
 S dumpsys deviceidle unforce > /dev/null; S dumpsys battery reset; S dumpsys deviceidle whitelist +$P > /dev/null; S appops set $P SYSTEM_ALERT_WINDOW allow
 S cmd notification allow_listener $P/$P.notifications.EnvNotificationListener > /dev/null; unlock

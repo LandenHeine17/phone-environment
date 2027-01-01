@@ -204,7 +204,6 @@ fun ReviewScreen(container: AppContainer, onOpenLearned: () -> Unit, onBack: () 
         fun done(block: () -> Unit) { held = null; block() }
         ExplainSheet(
             facts = facts,
-            aiOn = settings.modelOn && container.modelStore.isReady,
             onSave = { taste ->
                 done {
                     answer {

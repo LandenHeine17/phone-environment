@@ -2,6 +2,8 @@ package dev.landen.env.ideas
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.DayOfWeek
+import java.time.LocalDateTime
 
 /** What learning needs to know about one card. Plain facts; [text] is only looked at, never kept. */
 data class CardFacts(
@@ -19,6 +21,8 @@ data class CardFacts(
     val isGroup: Boolean,
     val hasDay: Boolean,
     val hasTime: Boolean,
+    /** When it is, on your phone's clock. The time means nothing without [hasTime]. */
+    val at: LocalDateTime? = null,
 ) {
     /** Aimed at you, not at a room. */
     val toYou: Boolean get() = Regex("(?i)\\blanden\\b").containsMatchIn(text) || (!isGroup && (sort == Sort.Ask || sort == Sort.Invite))
@@ -38,11 +42,51 @@ enum class Wish {
     /** "Put these on my to-do list, not my calendar." */
     AsTodo,
     AsPlan,
-    /** Your words as they are, for the on-phone AI to read with each new card. The rules can't use these. */
-    Note,
 }
 
 enum class Need(val words: String) { ToYou("they ask you directly"), HasDay("there's a day"), HasTime("there's a time") }
+
+/** "On weekends", "before 9am". Minutes since midnight; [from] after [to] runs past midnight. */
+data class Times(val days: Set<DayOfWeek> = emptySet(), val from: Int? = null, val to: Int? = null) {
+    /** Null when the card doesn't say. */
+    fun fits(f: CardFacts): Boolean? {
+        val at = f.at ?: return null
+        val minute = at.hour * 60 + at.minute
+        val night = from != null && to != null && from > to
+        // 1 AM on Saturday is still Friday night.
+        val day = if (night && f.hasTime && minute < to!!) at.toLocalDate().minusDays(1).dayOfWeek else at.dayOfWeek
+        if (days.isNotEmpty() && day !in days) return false
+        if (from == null && to == null) return true
+        if (!f.hasTime) return null
+        return if (night) minute >= from!! || minute < to!! else minute >= (from ?: 0) && minute < (to ?: 1440)
+    }
+
+    fun words(): String {
+        fun clock(m: Int) = when (m) {
+            0, 1440 -> "midnight"
+            720 -> "noon"
+            else -> "${(m / 60 + 11) % 12 + 1}${if (m % 60 == 0) "" else ":%02d".format(m % 60)} ${if (m < 720) "AM" else "PM"}"
+        }
+        val day = when {
+            days.isEmpty() -> null
+            days == WEEKEND -> "on weekends"
+            days == WEEKDAYS -> "on weekdays"
+            else -> "on " + days.sorted().map { it.name.lowercase().replaceFirstChar { c -> c.uppercase() } + "s" }.let { if (it.size == 1) it[0] else it.dropLast(1).joinToString(", ") + " and " + it.last() }
+        }
+        val time = when {
+            from == null && to == null -> null
+            from == null -> "before ${clock(to!!)}"
+            to == null -> "after ${clock(from)}"
+            else -> "between ${clock(from)} and ${clock(to)}"
+        }
+        return listOfNotNull(day, time).joinToString(" ")
+    }
+
+    companion object {
+        val WEEKEND = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
+        val WEEKDAYS = DayOfWeek.entries.toSet() - WEEKEND
+    }
+}
 
 /** One thing you explained by holding a card. */
 data class Taste(
@@ -60,13 +104,14 @@ data class Taste(
     /** What you typed. */
     val said: String,
     val at: Long,
-    /** A part of it only the on-phone AI can follow ("on weekends"). */
-    val missed: String? = null,
+    /** Only cards at these times. For [Wish.OnlyIf]: the only times that are fine. */
+    val times: Times? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().put("id", id).put("wish", wish.name).put("where", where.name)
         .put("place", place ?: JSONObject.NULL).put("placeName", placeName ?: JSONObject.NULL)
         .put("words", JSONArray(words)).put("sorts", JSONArray(sorts.map { it.name })).put("need", need?.name ?: JSONObject.NULL)
-        .put("said", said).put("at", at).put("missed", missed ?: JSONObject.NULL)
+        .put("said", said).put("at", at)
+        .put("times", times?.let { JSONObject().put("days", JSONArray(it.days.map { d -> d.value })).put("from", it.from ?: JSONObject.NULL).put("to", it.to ?: JSONObject.NULL) } ?: JSONObject.NULL)
 
     companion object {
         const val MAX_SAID = 300
@@ -82,7 +127,12 @@ data class Taste(
                 wish = Wish.entries.firstOrNull { it.name == o.optString("wish") } ?: return null,
                 where = where, place = place, placeName = str("placeName"),
                 words = list("words").take(12), sorts = list("sorts").mapNotNull { Sort.parse(it) }.toSet(),
-                need = Need.entries.firstOrNull { it.name == str("need") }, said = str("said").orEmpty(), at = o.optLong("at"), missed = str("missed"),
+                need = Need.entries.firstOrNull { it.name == str("need") }, said = str("said").orEmpty(), at = o.optLong("at"),
+                times = o.optJSONObject("times")?.let { t ->
+                    val days = t.optJSONArray("days")?.let { a -> (0 until a.length()).mapNotNull { a.optInt(it).takeIf { d -> d in 1..7 }?.let(DayOfWeek::of) } }.orEmpty().toSet()
+                    fun minute(k: String) = if (t.isNull(k)) null else t.optInt(k, -1).takeIf { it in 0..1440 }
+                    Times(days, minute("from"), minute("to"))
+                },
             )
         }
     }
@@ -115,26 +165,16 @@ object Tastes {
             if (!about(t, f)) continue
             when (t.wish) {
                 Wish.Never -> return Verdict(true, "You said: “${t.said}”")
-                Wish.OnlyIf -> if (t.need != null && !holds(t.need, f)) return Verdict(true, "You said: “${t.said}”")
+                Wish.OnlyIf -> if ((t.need != null && !holds(t.need, f)) || t.times?.fits(f) == false) return Verdict(true, "You said: “${t.said}”")
                 Wish.Always -> return Verdict(false, kind = kind)
                 Wish.AsTodo -> if (kind == null) kind = IdeaKind.Task
                 Wish.AsPlan -> if (kind == null && f.hasDay) kind = IdeaKind.Event
-                Wish.Note, Wish.OnlyAbout -> Unit
+                Wish.OnlyAbout -> Unit
             }
         }
         val quiet = isQuiet(f.place, f.sort, f.topic, f.toYou, tally)
         return Verdict(quiet, if (quiet) "You said no to ${kindName(f.sort, f.topic)} from ${f.placeName}" else null, kind)
     }
-
-    /** Your own words that fit where this message came from and that the rules can't (fully) follow, for the AI. */
-    fun notes(tastes: List<Taste>, input: IdeaInput): List<String> = tastes.sortedByDescending { it.at }.filter { it.wish == Wish.Note || it.missed != null }.filter { t ->
-        when (t.where) {
-            Where.Everywhere -> true
-            Where.Chat -> t.place == input.placeKey
-            Where.Sender -> t.place.equals(input.sender, ignoreCase = true)
-            Where.App -> t.place == input.packageName || (t.place == MAIL && input.packageName in MAIL_APPS)
-        }
-    }.map { it.said }.distinct()
 
     fun isQuiet(place: String, sort: Sort, topic: String, toYou: Boolean, tally: Map<String, Tally>): Boolean {
         val t = tally[key(place, sort, topic)] ?: Tally()
@@ -167,6 +207,7 @@ object Tastes {
         if (!inPlace(t, f)) return false
         if (t.wish == Wish.OnlyAbout) return true
         if (t.sorts.isNotEmpty() && f.sort !in t.sorts) return false
+        if (t.times != null && t.wish != Wish.OnlyIf && t.times.fits(f) != true) return false
         return t.words.isEmpty() || t.words.any { hears(it, f) }
     }
 
@@ -174,6 +215,7 @@ object Tastes {
     fun hears(word: String, f: CardFacts): Boolean {
         val all = relatives(word)
         val text = (f.title + "\n" + f.topic + "\n" + f.text).lowercase().replace('’', '\'')
+        if (stem(word) in setOf("money", "cost", "paid", "expensive") && Regex("[$]\\s?\\d").containsMatchIn(text)) return true
         val stems = text.split(Regex("[^\\p{L}\\p{N}']+")).map { stem(it) }.toSet()
         return all.any { w -> if (' ' in w) text.contains(w) else stem(w) in stems }
     }
@@ -243,7 +285,7 @@ object Tastes {
             Where.Everywhere -> "from anywhere"
             Where.App -> if (t.place == MAIL) "from email" else "from ${t.placeName ?: "that app"}"
             else -> "from ${t.placeName ?: "that chat"}"
-        }
+        } + (t.times?.let { " " + it.words() } ?: "")
         val oneKind = t.sorts.size == 1 && t.words.size == 1
         val what = when {
             oneKind -> kindName(t.sorts.first(), t.words.first())
@@ -254,12 +296,11 @@ object Tastes {
         }
         return when (t.wish) {
             Wish.Never -> "Never suggest $what $place."
-            Wish.OnlyIf -> "Only suggest $what $place when ${t.need?.words ?: "it fits"}."
+            Wish.OnlyIf -> "Only suggest $what $place${t.need?.let { " when ${it.words}" } ?: ""}."
             Wish.OnlyAbout -> "Only suggest $what $place."
             Wish.Always -> "Always ask about $what $place."
             Wish.AsTodo -> "Offer $what $place as a to-do first."
             Wish.AsPlan -> "Offer $what $place for the calendar first."
-            Wish.Note -> "The phone's AI reads your words with every new suggestion."
         }
     }
 

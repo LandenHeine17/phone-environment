@@ -266,7 +266,7 @@ class AppContainer(context: Context) {
     // --- The on-phone model ---
     val modelStore: ModelStore by lazy { ModelStore(appContext) }
     val modelClient: ModelClient by lazy { ModelClient(appContext, modelStore) }
-    val modelRunner: ModelRunner by lazy { ModelRunner(appContext, ::database, ideas, modelStore, modelClient, ::ideaSettings, notes = { dev.landen.env.ideas.Tastes.notes(tastes.tastes, it) }) }
+    val modelRunner: ModelRunner by lazy { ModelRunner(appContext, ::database, ideas, modelStore, modelClient, ::ideaSettings) }
 
     /** "Caught N times" for each learned rule. */
     /** The Apps room's widgets (Phone Env is their host). */

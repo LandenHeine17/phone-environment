@@ -1,5 +1,7 @@
 package dev.landen.env.ideas
 
+import java.time.DayOfWeek
+
 /**
  * Turns what you type after holding a card ("don't suggest stuff like this", "practices are never for
  * me", "only if they ask me") into a [Taste] the app can follow exactly. No AI: it knows a few ways of
@@ -37,6 +39,42 @@ object TasteParser {
 
     /** Things the rules have no way to check, so they say so instead of guessing. */
     private val tooFine = Regex("\\b(weekends?|weekdays?|weeks?|months?|hours?|minutes?|nights?|mornings?|evenings?|afternoons?|(too )?(far|early|late|soon)|more than|less than|\\d+|away)\\b")
+    private val dayNames = listOf("mondays?", "tue(s|sdays?)", "wed(s|nesdays?)", "thu(rs?|rsdays?)", "fri(days?)?", "sat(s|urdays?)", "sundays?").mapIndexed { i, r -> Regex("\\b(?:on |every |any |an? )*$r\\b") to setOf(DayOfWeek.of(i + 1)) }
+    private val weekParts = listOf(Regex("\\b(?:on |during |over |an? |the |any )*weekends?\\b") to Times.WEEKEND, Regex("\\b(?:on |during |an? |the |any )*(?:week ?days?|school (?:nights?|days?))\\b") to Times.WEEKDAYS)
+    private val clock = Regex("\\b(before|earlier than|after|later than|past) (?:(noon|midnight)|(\\d{1,2})(?::(\\d\\d))? ?(am|pm|a\\.m\\.?|p\\.m\\.?|o'?clock)?(?![\\p{L}\\d:])(?! ?(?:days?|weeks?|hours?|minutes?|mins?|people|times)\\b))")
+    private val dayParts = listOf(
+        Regex("\\b(?:in the |early |on |the )*mornings?\\b") to (240 to 720), Regex("\\b(?:in the |on |the )*afternoons?\\b") to (720 to 1020),
+        Regex("\\b(?:in the |on |the )*evenings?\\b") to (1020 to 1440), Regex("\\b(?:late |at |during the |in the )+nights?\\b|(?<=days? )nights?\\b") to (1080 to 240),
+    )
+    private val oneTime = Regex("\\b(this|next|last) (mon|tues?|wed|thu|fri|sat|sun|week|month|morning|afternoon|evening)")
+    private val cant = Regex("\\b(can'?t|cannot|busy|i work|i'?m working|i have (class|work|church|practice)|i sleep( in)?|i'?m asleep)\\b")
+
+    /** The times in [s], and [s] without them. Null when it names none. */
+    private fun timesIn(s: String, notThese: String): Pair<Times, IntRange>? {
+        var first = s.length; var last = -1
+        fun Regex.hit(): MatchResult? = find(s)?.takeIf { it.value.trim() !in notThese }?.also { first = minOf(first, it.range.first); last = maxOf(last, it.range.last) }
+        val days = (weekParts + dayNames).filter { it.first.hit() != null }.flatMap { it.second }.toSet()
+        var from: Int? = null; var to: Int? = null
+        clock.findAll(s).forEach { m ->
+            first = minOf(first, m.range.first); last = maxOf(last, m.range.last)
+            val before = m.groupValues[1] in setOf("before", "earlier than")
+            val half = m.groupValues[5].take(1)
+            val hour = m.groupValues[3].toIntOrNull()
+            val minute = when {
+                m.groupValues[2] == "noon" -> 720
+                m.groupValues[2] == "midnight" -> if (before) 1440 else 0
+                hour == null || hour > 23 -> return null
+                hour > 12 || hour == 0 -> hour * 60
+                // No am or pm: "before 9" is the morning, "after 9" the evening. The preview shows the guess.
+                else -> (hour % 12 + (if (half == "p" || (half != "a" && (!before || hour == 12 || hour < 5))) 12 else 0)) * 60
+            } + (m.groupValues[4].toIntOrNull() ?: 0)
+            if (before) to = minute else from = minute
+            if (!before && minute == 0) to = 240
+        }
+        if (from == null && to == null) dayParts.firstOrNull { it.first.hit() != null }?.let { from = it.second.first; to = it.second.second }
+        return if (last < 0) null else Times(days, from, to) to first..last
+    }
+
     private val wrong = Regex("\\b((got|has|have) .{0,20}wrong|(is|was|are|its|it's) (wrong|incorrect|off by)|wrong (time|day|date|name|chat|place)|duplicates?|(was|is|its|it's|here) (here |in here )?twice|same (one|thing) (again|twice))\\b")
     private val aboutOnly = Regex("\\b(?:only\\b.*?\\b(?:if|when)|unless|except(?: if| when| for)?) (?:(?:it'?s |they'?re |it is |they are |that'?s |its )(?:about |for |an? |the |some )*|about |for )(?:an? |the |some )*([a-z][a-z' /]{2,40}?)\\W*$")
     /** The whole of it: "not for me", "this isn't for me". */
@@ -59,7 +97,7 @@ object TasteParser {
     private val asTodo = Regex("\\b(as|be|into|on|to|in|onto) (an? |my |the )?(to-?dos?|to do|task|list)( list)?\\b|\\b(not|never|instead of|don'?t (put|add|want)( \\w+)?)( an?| my| the| on| to| for)* calendar\\b")
     private val asPlan = Regex("\\b(as|be|into|on|to|in|onto) (an? |my |the )?(calendar|event|plan)\\b|\\b(not|instead of)( an?| my| the| on| to)* (to-?do|task)( list)?\\b")
 
-    private val likeThis = Regex("\\b(like (this|that|these|those)|this (one|stuff|kind|type|sort)|these|those|this|that(?! (is|are|isn'?t|aren'?t|has|have|do|does|don'?t|doesn'?t|says?|asks?|someone|people)\\b)|(this|that) (kind|type|sort) of \\w+|similar)\\b")
+    private val likeThis = Regex("\\b(like (this|that|these|those)|this (one|stuff|kind|type|sort)|these|those|this|that(?! (starts?|begins?|happens?|goes|costs?|needs?|is|are|isn'?t|aren'?t|has|have|do|does|don'?t|doesn'?t|says?|asks?|someone|people)\\b)|(this|that) (kind|type|sort) of \\w+|similar)\\b")
     private val because = Regex("\\b(because|since|cause|cuz|coz|bc|b/c|as i|i'?m not|i am not|i don'?t (go|do|care|need|play|have)|they'?re|it'?s|its|that'?s)\\b")
 
     private val empty = (
@@ -70,7 +108,7 @@ object TasteParser {
             "annoying junk spam pointless you your we us he she him her his isn't isnt aren't arent any all every ever some one ones way have has had will would should could can can't cant get gets getting got " +
             "going go sends send says say asked invited what whatever which where how why um uh hey ok okay lol tbh honestly actually literally even much many lot lots of as by card cards review app put add make made " +
             "making to-do todo to-dos todos task tasks list calendar event events plan plans chat chats group groups gc channel thread conversation time date day directly name mention mentions other others matter person guy girl " +
-            "sick tired leave out important exactly similar anywhere everywhere period general phone notification notifications reminder reminders random new old thanks thank landen up into onto be it'll sure think know mean means whole else notify let see mentioned tagged club team server instead post posts posting posted was were been being already already now today there's theres i've i'd youre you're they're theyre dont suggesting telling listed list"
+            "sick tired leave out important exactly similar anywhere everywhere period general phone notification notifications reminder reminders random new old thanks thank landen start starts starting begin begins happen happens happening goes scheduled up into onto be it'll sure think know mean means whole else notify let see mentioned tagged club team server instead post posts posting posted was were been being already already now today there's theres i've i'd youre you're they're theyre dont suggesting telling listed list"
         ).split(' ').toSet()
 
     fun parse(said: String, f: CardFacts, id: String, now: Long): Heard {
@@ -94,6 +132,23 @@ object TasteParser {
 
         if (wrong.containsMatchIn(s)) return Heard(null, hint = "You can tap the card to fix its name or day. I can't learn from that kind of mistake yet.")
 
+        // "On weekends", "before 9am": taken out first, so what's left says the rest.
+        val once = oneTime.find(s)?.takeIf { it.value !in nameOfPlace }
+        if (once != null) return Heard(null, once.value.trim(), "I can't do just one day. No puts this one away.")
+        val found = timesIn(s, nameOfPlace)
+        var times = found?.first
+        val timeWords = found?.second?.let { s.substring(it).trim() }
+        var onlyThen = false
+        if (found != null) {
+            val o = only.find(s)?.range?.takeIf { it.first < found.second.first }
+            if (o != null) {
+                val between = s.substring(o.last + 1, found.second.first.coerceAtLeast(o.last + 1))
+                if (between.split(Regex("[^\\p{L}\\p{N}'-]+")).any { it.length >= 3 && it !in empty }) return Heard(null, timeWords)
+                onlyThen = true
+            }
+            s = (dayParts.map { it.first } + weekParts.map { it.first } + dayNames.map { it.first }).fold(clock.replace(s, " ")) { t, r -> r.replace(t) { m -> if (m.value.trim() in nameOfPlace) m.value else " " } }.replace(Regex("\\s+"), " ")
+        }
+
         // "Only show these if it's a meeting", "nothing unless it's about lunch".
         val onlyIf = aboutOnly.find(s)?.groupValues?.get(1)?.trim()?.split(' ', '/')?.filter { it.length >= 3 && it !in empty && it != "or" }.orEmpty()
 
@@ -112,7 +167,8 @@ object TasteParser {
             makeTodo.containsMatchIn(s) -> Wish.AsTodo
             makePlan.containsMatchIn(s) -> Wish.AsPlan
             shortNo.containsMatchIn(s) -> Wish.Never
-            needs != null -> Wish.OnlyIf
+            needs != null -> { if (times != null && !onlyThen) { missed = timeWords; times = null }; Wish.OnlyIf }
+            onlyThen && onlyIf.isEmpty() -> Wish.OnlyIf
             onlyIf.isNotEmpty() -> Wish.OnlyAbout
             // "Only tell me about exams and homework."
             only.find(s)?.let { it.value == "only" && it.range.first < 12 } == true && Regex("\\b(about|show|suggest|want|care about|for|recommend)\\b").containsMatchIn(s) && !Regex("\\bif\\b|\\bwhen\\b").containsMatchIn(s) -> Wish.OnlyAbout
@@ -129,7 +185,7 @@ object TasteParser {
                 Wish.Never
             }
             Regex("\\bmore (of |like |stuff|things)").containsMatchIn(s) && !Regex("\\b(no|not|don'?t|stop|any) (\\w+ )?(any )?more\\b").containsMatchIn(s) -> Wish.Always
-            negative.containsMatchIn(s) -> Wish.Never
+            negative.containsMatchIn(s) || (times != null && cant.containsMatchIn(s)) -> Wish.Never
             positive.containsMatchIn(s) -> Wish.Always
             else -> return Heard(null)
         }
@@ -142,6 +198,7 @@ object TasteParser {
         apps.forEach { rest = it.first.replace(rest, " ") }
         val sorts = if (wish == Wish.AsTodo || wish == Wish.AsPlan) emptySet() else sortWords.filter { it.first.containsMatchIn(rest) }.flatMap { it.second }.toSet()
         sortWords.forEach { rest = it.first.replace(rest, " ") }
+        if (times != null) rest = cant.replace(rest, " ")
         if (tooFine.containsMatchIn(rest)) return Heard(null, tooFine.find(rest)!!.value)
         val own = if (wish == Wish.OnlyAbout && onlyIf.isNotEmpty()) onlyIf.take(4) else rest.split(Regex("[^\\p{L}\\p{N}'-]+")).map { it.trim('\'', '-') }.filter { it.length >= 3 && it !in empty }.distinct()
         // "stuff like this" with a word from the card narrows it to that word; words of its own stand by themselves.
@@ -154,14 +211,14 @@ object TasteParser {
             points -> { missed = missed ?: own.joinToString(" "); emptyList() }
             else -> own.take(4)
         }
-        if (wish == Wish.OnlyAbout && about.isEmpty()) return Heard(null, missed)
+        if (wish == Wish.OnlyAbout && (about.isEmpty() || times != null)) return Heard(null, missed ?: timeWords)
         val wholePlace = own.isEmpty() && sorts.isEmpty() && !points && (saidSender || saidChat || app != null)
         val (topicWords, topicSorts) = when {
             about.isNotEmpty() -> about to sorts
             sorts.isNotEmpty() && !points -> emptyList<String>() to sorts
             wholePlace -> emptyList<String>() to emptySet()
             // Nothing but a need ("only if they ask me"): about everything in that place.
-            wish == Wish.OnlyIf && !points -> emptyList<String>() to sorts
+            (wish == Wish.OnlyIf || times != null) && !points -> emptyList<String>() to sorts
             else -> listOf(f.topic).filter { it.isNotBlank() } to setOf(f.sort)
         }
 
@@ -175,12 +232,12 @@ object TasteParser {
             else -> Where.Chat
         }
         // "Never suggest anything from anyone" is what the switch in Settings is for.
-        if (where == Where.Everywhere && own.isEmpty() && sorts.isEmpty() && !points && wish == Wish.Never) return Heard(null)
+        if (where == Where.Everywhere && own.isEmpty() && sorts.isEmpty() && !points && wish == Wish.Never && times == null) return Heard(null)
         val taste = Taste(
             id = id, wish = wish, where = where,
             place = when (where) { Where.Everywhere -> null; Where.Chat -> f.place; Where.Sender -> f.sender; Where.App -> app!!.first },
             placeName = when (where) { Where.Everywhere -> null; Where.Chat -> f.placeName; Where.Sender -> f.sender; Where.App -> app!!.second },
-            words = topicWords, sorts = topicSorts, need = needs, said = words, at = now,
+            words = topicWords, sorts = topicSorts, need = needs, said = words, at = now, times = times,
         )
         return Heard(taste, missed)
     }

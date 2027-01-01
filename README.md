@@ -128,7 +128,7 @@ If Home is broken or crashing:
   chat together. When someone needs something from you or there's a plan you might join, it's one card with three
   answers: To-do, Calendar (through the phone's own calendar sync) or No. A No quiets that kind of message from that
   chat. Hold a card to say it in your own words ("don't suggest stuff like this", "only if they ask me", "no practices
-  from anyone"); it reads back what it understood before you save, and Settings → Feed → What I've learned can
+  from anyone", "nothing before 9am"); it reads back what it understood before you save, and Settings → Feed → What I've learned can
   forget it. An optional on-phone model (Gemma 3 1B) looks at each card before you do and reads the words the app
   itself can't follow.
 - **Voice:** twist your wrist twice (or double-press the side key) and say an app's name to open it.

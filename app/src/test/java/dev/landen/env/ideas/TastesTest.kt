@@ -164,4 +164,59 @@ class TastesTest {
         assertNotNull(hear("it got the time wrong").hint)
         assertNull(hear("only tell me if it's due soon").taste)
     }
+
+    // --- Days and times ---
+
+    private fun at(day: Int, hour: Int, minute: Int = 0) = java.time.LocalDateTime.of(2027, 1, day, hour, minute)   // January 2, 2027 is a Saturday
+
+    @Test fun daysAndTimesInYourWords() {
+        mapOf(
+            "nothing on weekends" to "Never suggest anything from Lunabotics on weekends.",
+            "nothing before 9am" to "Never suggest anything from Lunabotics before 9 AM.",
+            "I never go to anything that starts before 9" to "Never suggest anything from Lunabotics before 9 AM.",
+            "no practices on weekends" to "Never suggest anything about practice, rehearsal or training from anywhere on weekends.",
+            "don't suggest stuff like this on tuesdays" to "Never suggest practice announcements from Lunabotics on Tuesdays.",
+            "nothing on tuesdays and thursdays after 5pm" to "Never suggest anything from Lunabotics on Tuesdays and Thursdays after 5 PM.",
+            "no morning practices" to "Never suggest anything about practice, rehearsal or training from anywhere between 4 AM and noon.",
+            "nothing after 10 from anyone" to "Never suggest anything from anywhere after 10 PM.",
+            "nothing past midnight" to "Never suggest anything from Lunabotics between midnight and 4 AM.",
+            "only on weekends" to "Only suggest anything from Lunabotics on weekends.",
+            "only show these if it's after 5:30" to "Only suggest practice announcements from Lunabotics after 5:30 PM.",
+            "i can't go on friday nights" to "Never suggest anything from Lunabotics on Fridays between 6 PM and 4 AM.",
+            "i work on saturdays" to "Never suggest anything from Lunabotics on Saturdays.",
+            "don't suggest practice unless it's on a weekend" to "Only suggest anything about practice, rehearsal or training from anywhere on weekends.",
+        ).forEach { (said, does) -> assertEquals(said, does, does(said)) }
+        assertEquals("not a day of its own", null, hear("not this saturday").taste)
+        assertTrue(hear("not this saturday").hint != null)
+        assertEquals("a game night is a thing, not a time", null, hear("no game nights").taste?.times)
+        val named = practice.copy(placeName = "Friday Night Lights")
+        assertEquals("Never suggest anything from Friday Night Lights.", does("nothing from friday night lights", named))
+    }
+
+    @Test fun daysAndTimesHoldOnlyThen() {
+        val weekend = hear("nothing on weekends").taste!!
+        assertTrue(quiet(weekend, practice.copy(at = at(2, 10))))
+        assertFalse(quiet(weekend, practice.copy(at = at(4, 10))))
+        assertFalse("no day, so it can't tell", quiet(weekend, practice.copy(hasDay = false, hasTime = false)))
+        val early = hear("nothing before 9am").taste!!
+        assertTrue(quiet(early, practice.copy(at = at(4, 8, 59))))
+        assertFalse(quiet(early, practice.copy(at = at(4, 9))))
+        assertFalse("a day with no time", quiet(early, practice.copy(at = at(4, 0), hasTime = false)))
+        val only = hear("only on weekends").taste!!
+        assertFalse(quiet(only, practice.copy(at = at(3, 10))))
+        assertTrue(quiet(only, practice.copy(at = at(5, 10))))
+        assertFalse("a to-do without a day still asks", quiet(only, send.copy(hasDay = false)))
+        val night = hear("i can't go on friday nights").taste!!
+        assertTrue(quiet(night, practice.copy(at = at(8, 21))))
+        assertTrue("still Friday night", quiet(night, practice.copy(at = at(9, 1))))
+        assertFalse(quiet(night, practice.copy(at = at(8, 15))))
+        assertFalse(quiet(night, practice.copy(at = at(9, 21))))
+        for (t in listOf(weekend, early, only, night)) assertEquals(t, Taste.fromJson(org.json.JSONObject(t.toJson().toString())))
+    }
+
+    @Test fun moneyIsAlsoADollarSign() {
+        val t = hear("no stuff that costs money").taste!!
+        assertTrue(quiet(t, practice.copy(text = "Ski trip Jan 9, it's \$120 each, who's coming?", title = "Ski trip", topic = "trip")))
+        assertFalse(quiet(t, practice.copy(text = "Free pizza at 6", title = "Pizza", topic = "pizza")))
+    }
 }

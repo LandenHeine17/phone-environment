@@ -94,7 +94,8 @@ and are renewed when they run out, so without Phone Env everything comes back by
 `Prefilter` (apps and chats you switched off, codes, promotions) → what it does to a card already waiting ("can't,
 sorry" settles it, "actually 8" changes it) → `RuleExtractor` (one sentence at a time, with the last few messages of
 the chat) → `Tastes` (your Noes and what you explained) → `Decide` (already on your calendar? clash?) → the on-phone AI,
-if there is one, looks before you do → Review.
+if there is one, looks before you do → Review. Your own words never go to the AI: a 1.5B stand-in hid 5 of 9 things they
+weren't about, so the rules follow them (kind, place, asked or not, days, times) and say so when they can't.
 
 The rules were written with the made-up chats in `app/src/test/resources/review_chats.txt`, which the tests keep right.
 The last 65 were scored before anything was changed for them, so that's the fair comparison (36 things worth asking about):

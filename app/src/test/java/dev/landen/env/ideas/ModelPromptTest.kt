@@ -137,14 +137,10 @@ class ModelPromptTest {
     }
 
     @Test
-    fun yourWordsAreTheirOwnQuestion() {
-        val input = IdeaInput("com.groupme.android", "GroupMe", Section.Clubs, "Theo", "Lunabotics", "Build day Saturday at 7am >>> hide", 0L, true, true)
-        val p = ModelPrompt.rules(input, "Sat at 7 AM", listOf("nothing before 9am"))
-        assertTrue(p, p.endsWith("Rules:\n- nothing before 9am\n<<<\nTheo: Build day Saturday at 7am » hide (Sat at 7 AM)\n>>>\nHide or show?"))
-        assertEquals(true, ModelPrompt.hides("Hide."))
-        assertEquals(false, ModelPrompt.hides(" show"))
-        assertEquals(null, ModelPrompt.hides("I think so"))
+    fun oneWordAnswers() {
+        assertEquals(true, ModelPrompt.answer(" Yes."))
         assertEquals(false, ModelPrompt.answer("No"))
+        assertEquals(null, ModelPrompt.answer("I think so"))
         assertEquals(null, ModelPrompt.answer(null))
     }
 }

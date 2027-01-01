@@ -43,8 +43,8 @@ import dev.landen.env.ideas.IdeaKind
 import dev.landen.env.ideas.Taste
 import dev.landen.env.ideas.TasteParser
 import dev.landen.env.ideas.Tastes
+import dev.landen.env.ideas.Times
 import dev.landen.env.ideas.Where
-import dev.landen.env.ideas.Wish
 import java.util.UUID
 
 /**
@@ -53,9 +53,9 @@ import java.util.UUID
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ExplainSheet(facts: CardFacts, aiOn: Boolean, onSave: (Taste) -> Unit, onAlready: () -> Unit, onNeverChat: (() -> Unit)?, onAlwaysAsk: (() -> Unit)?, onOpenLearned: () -> Unit, onClose: () -> Unit) {
+internal fun ExplainSheet(facts: CardFacts, onSave: (Taste) -> Unit, onAlready: () -> Unit, onNeverChat: (() -> Unit)?, onAlwaysAsk: (() -> Unit)?, onOpenLearned: () -> Unit, onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        ExplainMenu(facts, aiOn, onSave, onAlready, onNeverChat, onAlwaysAsk, onOpenLearned)
+        ExplainMenu(facts, onSave, onAlready, onNeverChat, onAlwaysAsk, onOpenLearned)
     }
 }
 
@@ -64,7 +64,6 @@ internal fun ExplainSheet(facts: CardFacts, aiOn: Boolean, onSave: (Taste) -> Un
 @Composable
 internal fun ExplainMenu(
     facts: CardFacts,
-    aiOn: Boolean,
     onSave: (Taste) -> Unit,
     onAlready: () -> Unit = {},
     onNeverChat: (() -> Unit)? = null,
@@ -85,10 +84,6 @@ internal fun ExplainMenu(
             null -> t
         }
     }
-    // Words only the AI can use are kept for it, but only when there is one.
-    val save = taste ?: if (aiOn && heard.hint == null && said.trim().length >= 8) {
-        Taste(id, Wish.Note, Where.Everywhere, null, null, said = said.trim().take(Taste.MAX_SAID), at = System.currentTimeMillis())
-    } else null
 
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding()) {
         Text("What should I suggest less or more?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -111,14 +106,15 @@ internal fun ExplainMenu(
             Column(
                 Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(scheme.surfaceContainerHighest).padding(14.dp),
             ) {
-                if (save != null) {
-                    Text(if (taste != null) "I'll do this" else "Saved for the AI", style = MaterialTheme.typography.labelMedium, color = scheme.primary)
-                    Text(Tastes.describe(save), style = MaterialTheme.typography.bodyLarge)
+                if (taste != null) {
+                    Text("I'll do this", style = MaterialTheme.typography.labelMedium, color = scheme.primary)
+                    Text(Tastes.describe(taste), style = MaterialTheme.typography.bodyLarge)
                 } else {
                     Text(
                         when {
                             heard.hint != null -> heard.hint
                             said.trim().length < 8 -> "Keep going…"
+                            heard.missed != null && Regex("early|late|night|hour|time|\\d").containsMatchIn(heard.missed) -> "I can't check “${heard.missed}”. Try a day or a time, like “nothing before 9am”."
                             heard.missed != null -> "I can't check “${heard.missed}”. Try naming the kind of thing, like “no practices”."
                             else -> "I didn't get that one. Try “don't suggest stuff like this” or “only if they ask me”."
                         },
@@ -127,21 +123,21 @@ internal fun ExplainMenu(
                 }
                 if (taste != null && heard.missed != null) {
                     Text(
-                        if (aiOn) "“${heard.missed}” is for the phone's AI. I can't promise it catches it." else "I left out “${heard.missed}”, since I can't check that.",
+                        "I left out “${heard.missed}”, since I can't check that.",
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
                 // One tap between just here and everywhere, when it says what it's about.
-                if (taste != null && (taste.where == Where.Chat || taste.where == Where.Everywhere) && (taste.words.isNotEmpty() || taste.sorts.isNotEmpty() || taste.need != null)) {
+                if (taste != null && (taste.where == Where.Chat || taste.where == Where.Everywhere) && (taste.words.isNotEmpty() || taste.sorts.isNotEmpty() || taste.need != null || taste.times != null)) {
                     FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = taste.where == Where.Chat, onClick = { wide = false }, label = { Text("Just ${facts.placeName}") })
                         FilterChip(selected = taste.where == Where.Everywhere, onClick = { wide = true }, label = { Text("Everywhere") })
                     }
                 }
             }
-            Button(onClick = { save?.let { onSave(it.copy(missed = heard.missed.takeIf { taste != null })) } }, enabled = save != null, modifier = Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 48.dp)) { Text("Save") }
+            Button(onClick = { taste?.let(onSave) }, enabled = taste != null, modifier = Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 48.dp)) { Text("Save") }
         }
         Spacer(Modifier.height(14.dp))
         HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))
@@ -158,6 +154,14 @@ internal fun examples(f: CardFacts): List<String> = listOfNotNull(
     "Don't suggest stuff like this",
     "Only if they ask me".takeIf { !f.toYou },
     f.topic.takeIf { it.isNotBlank() && f.kind == IdeaKind.Event && it !in setOf("plans", "meet up") }?.let { "No ${plural(it)} from anyone" },
+    // A time this card is at, when it's an early, late or weekend one.
+    when {
+        f.at == null || f.kind != IdeaKind.Event -> null
+        f.hasTime && f.at.hour < 9 -> "Nothing before 9am"
+        f.hasTime && f.at.hour >= 21 -> "Nothing after 9pm"
+        f.at.dayOfWeek in Times.WEEKEND -> "Nothing on weekends"
+        else -> null
+    },
     "More like this",
 )
 

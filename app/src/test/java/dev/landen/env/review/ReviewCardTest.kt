@@ -86,7 +86,7 @@ class ReviewCardTest {
         assertEquals(listOf("update"), did)
     }
 
-    private fun explain(ai: Boolean = false) = rule.setContent { EnvTheme { ExplainMenu(facts, ai, onSave = { saved += it }) } }
+    private fun explain() = rule.setContent { EnvTheme { ExplainMenu(facts, onSave = { saved += it }) } }
     private fun type(t: String) { rule.onNode(hasSetTextAction()).performTextInput(t); rule.waitForIdle() }
 
     @Test fun yourWordsAreReadBackBeforeYouSave() {
@@ -118,11 +118,11 @@ class ReviewCardTest {
         assertTrue(saved.isEmpty())
     }
 
-    @Test fun withTheAiItsKeptForTheAi() {
-        explain(ai = true)
-        type("the vibe of these is off somehow")
-        rule.onNodeWithText("The phone's AI reads your words with every new suggestion.").assertIsDisplayed()
+    @Test fun daysAndTimesAreReadBackToo() {
+        explain()
+        type("nothing before 9am on weekends")
+        rule.onNodeWithText("on weekends before 9 AM.", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Save").performScrollTo().performClick()
-        assertEquals(Wish.Note, saved.single().wish)
+        assertEquals(540, saved.single().times?.to)
     }
 }

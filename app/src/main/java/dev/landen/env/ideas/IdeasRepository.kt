@@ -154,14 +154,14 @@ class IdeasRepository(
      * The model looked at a waiting card. [keep] = false puts it under Skipped instead; otherwise it shows
      * in Review, with whatever [ext] could add (a name, a place). Null [ext] = the rules' reading stays.
      */
-    suspend fun refine(id: Long, input: IdeaInput, ext: Extraction?, now: Long = System.currentTimeMillis(), keep: Boolean = true, why: String? = null) {
+    suspend fun refine(id: Long, input: IdeaInput, ext: Extraction?, now: Long = System.currentTimeMillis(), keep: Boolean = true) {
         var shown: CalendarIdeaEntity? = null
         mutex.withLock {
             val dao = db().ideas()
             val old = dao.get(id) ?: return@withLock
             if (old.status != IdeaStatus.REVIEW && old.status != IdeaStatus.CHECKING) return@withLock
             if (!keep) {
-                dao.update(old.copy(status = IdeaStatus.SKIPPED, reason = why ?: "The AI didn't think it's for you", byModel = true, decidedAt = now))
+                dao.update(old.copy(status = IdeaStatus.SKIPPED, reason = "The AI didn't think it's for you", byModel = true, decidedAt = now))
                 return@withLock
             }
             val seen = old.copy(status = IdeaStatus.REVIEW, byModel = true)
@@ -269,6 +269,7 @@ class IdeasRepository(
         val facts = CardFacts(
             place = input.placeKey, placeName = placeName(input), sender = input.sender, app = input.packageName, appLabel = input.appLabel,
             sort = ext.sort, topic = ext.topic, kind = ext.kind, title = title, text = text, isGroup = input.isGroup, hasDay = resolved != null, hasTime = resolved?.hasTime == true,
+            at = localTime(resolved?.start, resolved?.hasTime == true),
         )
         val taught = if (input.fromShare || book == null) Verdict.ASK else Tastes.judge(facts, book.tastes, book.tally)
         var decision = Decide.decide(input, ext, calendar, resolved, dedupe, s.rules, ext.confidence, s.autoAdd, trusted(input), now) ?: return null
@@ -388,6 +389,10 @@ class IdeasRepository(
         null
     }
 
+    private fun localTime(at: Long?, hasTime: Boolean): java.time.LocalDateTime? = at?.let {
+        if (hasTime) java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime() else IdeaTime.day(it, hasTime = false).atStartOfDay()
+    }
+
     /** What learning knows about a card. Null for one from before December 31 with nothing to go on. */
     fun facts(idea: CalendarIdeaEntity, text: String): CardFacts? {
         val sort = Sort.parse(idea.sort) ?: return null
@@ -395,7 +400,7 @@ class IdeasRepository(
             place = idea.place ?: idea.sourceKey, placeName = idea.chatName ?: idea.sender ?: idea.sourceLabel, sender = idea.sender,
             app = idea.sourcePackage, appLabel = idea.sourceLabel, sort = sort, topic = idea.topic.orEmpty(),
             kind = if (idea.kind == KIND_TASK) IdeaKind.Task else IdeaKind.Event, title = idea.title, text = text,
-            isGroup = idea.chatName != null && idea.chatName != idea.sender, hasDay = idea.startAt != null, hasTime = idea.hasTime,
+            isGroup = idea.chatName != null && idea.chatName != idea.sender, hasDay = idea.startAt != null, hasTime = idea.hasTime, at = localTime(idea.startAt, idea.hasTime),
         )
     }
 

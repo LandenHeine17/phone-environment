@@ -170,6 +170,7 @@ class CommandActivity : ComponentActivity() {
                 if (u is Ui.Listening) ui = u.copy(partial = text, hint = null)
                 maybeWarm(text)
             }
+            override fun onEnd(end: SpeechEnd) = container.speechLog.add(VoiceInput.Kind.Command, end)
             override fun onHeard(guesses: List<String>) = heard(guesses)
             override fun onNothing() = missed(null)
             override fun onProblem(problem: SpeechProblem) { level = 0f; ui = Ui.Problem(problem.message); container.uses.add(Used.SpeechProblem) }

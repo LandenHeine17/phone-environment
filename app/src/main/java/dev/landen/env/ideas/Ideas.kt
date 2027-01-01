@@ -1,5 +1,6 @@
 package dev.landen.env.ideas
 
+import dev.landen.env.notifications.model.PhoneItself
 import dev.landen.env.notifications.model.Section
 
 /**
@@ -42,6 +43,8 @@ data class IdeaInput(
     val fromShare: Boolean = false,
     /** The last few lines of the chat before this one, oldest first (yours too). */
     val before: List<ChatLine> = emptyList(),
+    /** Android or Samsung itself wrote it, not a person or an app of yours. */
+    val fromPhone: Boolean = PhoneItself.isIt(packageName),
 ) {
     /** One key per chat/email sender, for learning and "Never from this chat". */
     val sourceKey: String get() = threadKey ?: "$packageName|${(title ?: sender ?: "").lowercase()}"

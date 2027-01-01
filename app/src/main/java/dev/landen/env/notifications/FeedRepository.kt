@@ -110,6 +110,12 @@ class FeedRepository(
             ),
         )
         if (normalized.running != null) leaveCards(dao, c.key)
+        // Only the whole mail showed that it's an ad, so the card its notification just got goes too.
+        if (source == MAIL && normalized.learnedRuleId == Pipeline.PROMO_RULE) {
+            dao.feed().around(c.packageName, c.postTime - MailCards.CLOSE, c.postTime + MailCards.CLOSE)
+                .filter { !it.threadKey.startsWith(MailCards.THREADS) && MailCards.same(it.sender, it.title, it.latestTime, c.title, c.text.orEmpty(), c.postTime) }
+                .forEach { dao.feed().dismissHandled(it.id, System.currentTimeMillis()) }
+        }
         if (draft == null) return IngestResult(true, null, null, hadCode, c, false, running = normalized.running, prepared = prepared)
 
         // 4. Merge into the Feed row.
@@ -264,6 +270,7 @@ class FeedRepository(
                         postTime = at, isConversation = true, isGroup = draft.isGroup, isSelf = m.isSelf,
                         hadCode = hadCode, threadKey = draft.threadKey, feedItemId = feedItemId,
                         before = chat.takeWhile { !(it.at == at && it.text == m.text) }.filter { it.at <= at }.takeLast(8),
+                        fromPhone = c.fromPhone,
                     ),
                 )
             }
@@ -274,7 +281,7 @@ class FeedRepository(
                     packageName = c.packageName, appLabel = c.label, section = draft.section,
                     sender = draft.sender, title = c.title ?: draft.title, text = body,
                     postTime = c.postTime, isConversation = false, hadCode = hadCode,
-                    threadKey = draft.threadKey, feedItemId = feedItemId,
+                    threadKey = draft.threadKey, feedItemId = feedItemId, fromPhone = c.fromPhone,
                 ),
             )
         }

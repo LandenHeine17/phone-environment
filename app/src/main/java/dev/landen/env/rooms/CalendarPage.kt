@@ -76,6 +76,7 @@ import dev.landen.env.core.ui.EmptyState
 import dev.landen.env.core.ui.EnvPanel
 import dev.landen.env.core.ui.SectionLabel
 import dev.landen.env.core.ui.WhileVisible
+import dev.landen.env.core.ui.rememberZone
 import dev.landen.env.core.ui.rememberHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -99,7 +100,7 @@ internal fun CalendarSide(container: AppContainer, onOpenSettings: () -> Unit, h
     val view = CalendarView.entries.firstOrNull { it.name == settings.calendarView } ?: CalendarView.Week
     val first = remember { WeekFields.of(Locale.getDefault()).firstDayOfWeek }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val zone = ZoneId.systemDefault()
+    val zone = rememberZone()
     val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
     // The day you've gone to, or null for today (which moves along at midnight).
     var picked by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -109,7 +110,7 @@ internal fun CalendarSide(container: AppContainer, onOpenSettings: () -> Unit, h
     var events by remember { mutableStateOf<List<CalendarEvent>?>(null) }
     var allowed by remember { mutableStateOf(true) }
     val days = remember(view, day, first) { CalendarGrid.days(view, day, first) }
-    WhileVisible(settings.calendarIds, view, days.first()) {
+    WhileVisible(settings.calendarIds, view, days.first(), zone) {
         while (true) {
             withContext(Dispatchers.IO) {
                 runCatching {
@@ -157,7 +158,7 @@ internal fun CalendarPage(
     onOpenSettings: () -> Unit = {},
     header: @Composable () -> Unit = {},
 ) {
-    val zone = ZoneId.systemDefault()
+    val zone = rememberZone()
     val locale = Locale.getDefault()
     val haptics = rememberHaptics()
     val list = events.orEmpty()
@@ -336,7 +337,7 @@ private fun CalendarEvent.colors(): Pair<Color, Color> {
 @Composable
 private fun DayColumn(blocks: List<CalendarGrid.Block>, big: Boolean, onOpen: (CalendarEvent) -> Unit, modifier: Modifier) {
     val context = LocalContext.current
-    val times = remember { DateFormat.getTimeFormat(context) }
+    val times = remember(rememberZone()) { DateFormat.getTimeFormat(context) }
     Layout(
         modifier = modifier,
         content = {
@@ -455,7 +456,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.MonthGrid(
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.Upcoming(events: List<CalendarEvent>, today: LocalDate, now: Long, zone: ZoneId, onOpen: (CalendarEvent) -> Unit) {
     val context = LocalContext.current
-    val timeFormat = remember { DateFormat.getTimeFormat(context) }
+    val timeFormat = remember(zone) { DateFormat.getTimeFormat(context) }
     val days = remember(events, now) { CalendarDays.group(events, now, zone).filterKeys { it <= today.plusDays(7) } }
     if (days.isEmpty()) {
         EmptyState(Icons.Filled.DateRange, "Nothing coming up", "Your next 7 days are clear.", Modifier.padding(Dimens.ScreenPad))

@@ -3,6 +3,8 @@ package dev.landen.env.ideas
 import android.util.Log
 import dev.landen.env.data.CalendarIdeaEntity
 import dev.landen.env.data.EnvDatabase
+import dev.landen.env.notifications.model.PhoneItself
+import dev.landen.env.notifications.model.Stores
 import dev.landen.env.todo.TodoRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -231,6 +233,17 @@ class IdeasRepository(
     suspend fun readAgain(now: Long = System.currentTimeMillis(), find: suspend (CalendarIdeaEntity) -> IdeaInput? = ::message): Int = mutex.withLock {
         val dao = db().ideas()
         var moved = 0
+        // Cards from notifications that aren't read anymore: the phone's own, and ads from shops.
+        for (card in dao.waiting()) {
+            if (card.fromShare || card.reason == ASKED || card.reason == UNDONE) continue
+            val phone = PhoneItself.isIt(card.sourcePackage)
+            if (!phone && !Stores.isStore(card.sourceLabel, card.sourcePackage)) continue
+            val said = if (phone) "" else runCatching { find(card) }.getOrNull()?.let { Prefilter.combined(it) } ?: card.title
+            if (phone || Stores.isAd(card.sourceLabel, card.sourcePackage, said)) {
+                dao.update(card.copy(status = IdeaStatus.SKIPPED, reason = if (phone) "From the phone itself, not from a person" else "Looks like an ad", decidedAt = now))
+                moved++
+            }
+        }
         val all = dao.oldReadings()
         for (old in all) {
             val input = if (old.fromShare) null else runCatching { find(old) }.getOrNull()

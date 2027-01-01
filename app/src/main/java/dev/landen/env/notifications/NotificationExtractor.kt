@@ -2,7 +2,9 @@ package dev.landen.env.notifications
 
 import android.app.Notification
 import android.app.Person
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.UserHandle
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import dev.landen.env.notifications.model.Captured
@@ -14,12 +16,27 @@ import java.util.concurrent.ConcurrentHashMap
  * Copies a StatusBarNotification into a plain [Captured]. Every read is defensive: apps put all
  * sorts of things (or nothing) in their extras.
  */
-class NotificationExtractor(private val pm: PackageManager) {
+class NotificationExtractor(
+    private val pm: PackageManager,
+    /** Whether this app has an icon you can open, for that user (a work profile has its own apps). */
+    private val opens: (pkg: String, user: UserHandle) -> Boolean = { _, _ -> true },
+) {
 
     private val labels = ConcurrentHashMap<String, String>()
 
     fun label(pkg: String): String = labels.getOrPut(pkg) {
         runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+    }
+
+    private val parts = ConcurrentHashMap<String, Boolean>()
+
+    /** Part of the system image and nothing you can open. When in doubt it's an app. */
+    private fun isPhonePart(sbn: StatusBarNotification): Boolean = parts.getOrPut("${sbn.packageName}|${sbn.user.hashCode()}") {
+        runCatching {
+            // The notification brings this along, also for packages Android doesn't let apps look up.
+            val info = sbn.notification.extras?.getParcelable("android.appInfo", ApplicationInfo::class.java) ?: pm.getApplicationInfo(sbn.packageName, 0)
+            info.flags and ApplicationInfo.FLAG_SYSTEM != 0 && !opens(sbn.packageName, sbn.user)
+        }.getOrDefault(false)
     }
 
     fun extract(sbn: StatusBarNotification): Captured {
@@ -87,6 +104,7 @@ class NotificationExtractor(private val pm: PackageManager) {
                 (extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0) ?: 0) > 0 && extras?.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE) != true
             }.getOrDefault(false),
             isMedia = runCatching { extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true }.getOrDefault(false),
+            isPhonePart = isPhonePart(sbn),
         )
     }
 }

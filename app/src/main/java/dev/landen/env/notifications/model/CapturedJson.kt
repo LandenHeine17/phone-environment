@@ -59,6 +59,7 @@ object CapturedJson {
         put("hasContentIntent", c.hasContentIntent)
         if (c.hasProgress) put("hasProgress", true)
         if (c.isMedia) put("isMedia", true)
+        if (c.isPhonePart) put("isPhonePart", true)
     }
 
     fun decode(json: String, fallbackTime: Long = 0L): Captured = decode(JSONObject(json), fallbackTime)
@@ -109,6 +110,7 @@ object CapturedJson {
             hasContentIntent = o.optBoolean("hasContentIntent", false),
             hasProgress = o.optBoolean("hasProgress", false),
             isMedia = o.optBoolean("isMedia", false),
+            isPhonePart = o.optBoolean("isPhonePart", false),
         )
     }
 

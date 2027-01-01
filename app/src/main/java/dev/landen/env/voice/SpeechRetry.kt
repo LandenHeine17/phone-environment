@@ -23,6 +23,7 @@ class SpeechRetry {
     /** A new "say something": the count starts over. */
     fun fresh() {
         retries = 0
+        silent = false
     }
 
     fun after(error: Int, onDevice: Boolean): Next = when (error) {
@@ -37,6 +38,15 @@ class SpeechRetry {
         SpeechRecognizer.ERROR_AUDIO -> again(onDevice, SpeechProblem.MicInUse)
         else -> again(onDevice, SpeechProblem.Dropped)
     }
+
+    /** The recognizer never said it was ready. The other one gets a turn, if the phone has it; then it says so. */
+    fun noAnswer(onDevice: Boolean, other: Boolean): Next {
+        val use = !onDevice
+        if (silent || !other || (use && noLanguagePack)) return Next.GiveUp(SpeechProblem.NoAnswer)
+        silent = true
+        return Next.Again(onDevice = use, waitMs = 250)
+    }
+    private var silent = false
 
     private fun again(onDevice: Boolean, otherwise: SpeechProblem): Next {
         if (retries >= MAX) return Next.GiveUp(otherwise)
@@ -57,5 +67,6 @@ enum class SpeechProblem(val message: String) {
     NoMic("The microphone is off for Phone Env."),
     NoConnection("Speech needs a connection right now."),
     MicInUse("Something else is using the microphone."),
+    NoAnswer("Android's speech service isn't answering."),
     Dropped("Android's speech service keeps stopping. Give it a few seconds and try again."),
 }

@@ -1,6 +1,9 @@
 package dev.landen.env.feedback
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +20,12 @@ import java.io.File
  */
 class FeedbackStore(context: Context, private val scope: CoroutineScope) {
     val pictures = FeedbackPictures(context)
+
+    /** The note you're writing. Kept here so looking at another room for a moment doesn't lose it. */
+    var draft by mutableStateOf("")
+    var draftSpoken by mutableStateOf(false)
+    var draftPictures by mutableStateOf(emptyList<String>())
+
     private val file = File(context.filesDir, "feedback.json")
     private val writeLock = Mutex()
 

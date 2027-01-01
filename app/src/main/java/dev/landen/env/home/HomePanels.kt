@@ -63,13 +63,13 @@ import dev.landen.env.cards.WeatherParse
 import dev.landen.env.core.AppContainer
 import dev.landen.env.core.theme.TextFamily
 import dev.landen.env.core.ui.WhileVisible
+import dev.landen.env.core.ui.rememberZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -147,7 +147,7 @@ fun WeatherPanel(container: AppContainer, onSetUp: () -> Unit, onCollapse: () ->
 
 @Composable
 internal fun WeatherPanel(w: Weather, failed: Boolean, busy: Boolean, onRefresh: () -> Unit, onSetUp: () -> Unit, onCollapse: () -> Unit, now: Long = System.currentTimeMillis()) {
-    val zone = remember { ZoneId.systemDefault() }
+    val zone = rememberZone()
     val is24h = android.text.format.DateFormat.is24HourFormat(LocalContext.current)
     val hourFormat = remember(is24h) { DateTimeFormatter.ofPattern(if (is24h) "HH" else "h a", Locale.getDefault()) }
     val dayFormat = remember { DateTimeFormatter.ofPattern("EEEE", Locale.getDefault()) }

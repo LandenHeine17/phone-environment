@@ -101,6 +101,7 @@ import dev.landen.env.core.ui.rememberHaptics
 import dev.landen.env.settings.SettingsActivity
 import dev.landen.env.settings.SettingsPage
 import dev.landen.env.status.Used
+import dev.landen.env.voice.SpeechEnd
 import dev.landen.env.voice.SpeechProblem
 import dev.landen.env.voice.VoiceInput
 import kotlinx.coroutines.Dispatchers
@@ -114,10 +115,14 @@ data class FeedbackUi(
     val contextLine: String = "",
     val draft: String = "",
     val listening: Boolean = false,
+    /** Listening for real. Until then the phone is still getting its recognizer going. */
+    val ready: Boolean = true,
     val level: Float = 0f,
     /** Words heard so far while you're still talking. */
     val partial: String? = null,
     val speechNote: String? = null,
+    /** Listening here didn't work out, so Android's own voice box is offered too. */
+    val otherWay: Boolean = false,
     val notice: String? = null,
     /** Pictures waiting with the draft. */
     val pictures: List<String> = emptyList(),
@@ -135,9 +140,10 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
     val entries by container.feedback.entries.collectAsStateWithLifecycle()
     val mode by container.modes.active.collectAsStateWithLifecycle()
 
-    var draft by rememberSaveable { mutableStateOf("") }
-    var spokenPart by rememberSaveable { mutableStateOf(false) }
+    val store = container.feedback
     var listening by remember { mutableStateOf(false) }
+    var ready by remember { mutableStateOf(false) }
+    var otherWay by remember { mutableStateOf(false) }
     var level by remember { mutableFloatStateOf(0f) }
     var partial by remember { mutableStateOf<String?>(null) }
     var speechNote by remember { mutableStateOf<String?>(null) }
@@ -146,7 +152,6 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
     var askIssueDone by remember { mutableStateOf(false) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     val login by container.github.login.collectAsStateWithLifecycle()
-    var draftPictures by rememberSaveable { mutableStateOf(emptyList<String>()) }
     /** The saved note the picked pictures are for; null is the draft. */
     var picturesFor by rememberSaveable { mutableStateOf<Long?>(null) }
     var looking by rememberSaveable { mutableStateOf<String?>(null) }
@@ -164,8 +169,8 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
     }
 
     fun appendHeard(text: String) {
-        draft = listOf(draft.trimEnd(), text).filter { it.isNotBlank() }.joinToString(if (draft.isBlank()) "" else " ")
-        spokenPart = true
+        store.draft = listOf(store.draft.trimEnd(), text).filter { it.isNotBlank() }.joinToString(if (store.draft.isBlank()) "" else " ")
+        store.draftSpoken = true
     }
 
     val dialogLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -175,10 +180,10 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(FeedbackFormat.MAX_PICTURES)) { uris ->
         val note = picturesFor
-        val room = FeedbackFormat.MAX_PICTURES - (if (note == null) draftPictures.size else entries.firstOrNull { it.id == note }?.pictures?.size ?: 0)
+        val room = FeedbackFormat.MAX_PICTURES - (if (note == null) store.draftPictures.size else entries.firstOrNull { it.id == note }?.pictures?.size ?: 0)
         if (uris.isNotEmpty()) scope.launch {
             val names = uris.take(room).mapNotNull { container.feedback.pictures.keep(it) }
-            if (note == null) draftPictures = (draftPictures + names).take(FeedbackFormat.MAX_PICTURES) else container.feedback.addPictures(note, names)
+            if (note == null) store.draftPictures = (store.draftPictures + names).take(FeedbackFormat.MAX_PICTURES) else container.feedback.addPictures(note, names)
             if (names.size < uris.size) flash(if (room < uris.size) "At most ${FeedbackFormat.MAX_PICTURES} pictures a note" else "Couldn't read one of them")
         }
     }
@@ -213,13 +218,15 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
 
     fun openDialog() {
         runCatching { dialogLauncher.launch(VoiceInput.popup("Say your feedback")) }
-            .onFailure { speechNote = "This phone has no speech service. Typing works." }
+            .onFailure { speechNote = "This phone has no speech service. Typing works."; otherWay = false }
     }
 
     val setLevel: (Float) -> Unit = { level = it }
     val speech = remember {
         VoiceInput(context, VoiceInput.Kind.Dictation, object : VoiceInput.Events {
-            override fun onListening() { listening = true; speechNote = null }
+            override fun onStarting() { listening = true; ready = false; speechNote = null; otherWay = false }
+            override fun onListening() { ready = true }
+            override fun onEnd(end: SpeechEnd) = container.speechLog.add(VoiceInput.Kind.Dictation, end)
             override fun onLevel(level: Float) = setLevel(level)
             override fun onPartial(text: String) { partial = text }
             override fun onHeard(guesses: List<String>) {
@@ -230,6 +237,7 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
             override fun onNothing() {
                 partial = null
                 speechNote = "Didn't catch that. Try again?"
+                otherWay = true
             }
             override fun onStartedOver() {
                 // What it had so far is kept, so only the rest has to be said again.
@@ -241,13 +249,21 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
                 partial?.let(::appendHeard)
                 partial = null
                 speechNote = problem.message
+                otherWay = true
+                container.uses.add(Used.SpeechProblem)
                 // Android's own popup works without this app's mic or recognizer.
-                if (problem == SpeechProblem.NoService || problem == SpeechProblem.NoMic) openDialog()
+                if (problem == SpeechProblem.NoService || problem == SpeechProblem.NoMic || problem == SpeechProblem.NoAnswer) openDialog()
             }
             override fun onStopped() { listening = false; level = 0f }
         })
     }
-    DisposableEffect(Unit) { onDispose { speech.cancel() } }
+    // Leaving while it listens: what it has so far stays in the note.
+    fun leave() {
+        partial?.let(::appendHeard)
+        partial = null
+        speech.cancel()
+    }
+    DisposableEffect(Unit) { onDispose { leave() } }
 
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) speech.start() else openDialog()
@@ -277,20 +293,22 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
         }
         onPauseOrDispose {
             sync.cancel()
-            if (speech.listening) speech.cancel()
+            if (speech.listening) leave()
         }
     }
 
     val ui = FeedbackUi(
         entries = entries,
         contextLine = listOf("From $fromScreen", "${mode.mode.name} mode", "v${BuildConfig.VERSION_NAME}").joinToString(" · "),
-        draft = draft,
+        draft = store.draft,
         listening = listening,
+        ready = ready,
         level = level,
         partial = partial,
         speechNote = speechNote,
+        otherWay = otherWay && !listening,
         notice = notice,
-        pictures = draftPictures,
+        pictures = store.draftPictures,
         direct = login != null,
         sending = sending,
     )
@@ -298,14 +316,15 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
     FeedbackContent(
         ui = ui,
         onBack = onBack,
-        onDraftChange = { draft = it.take(FeedbackFormat.MAX_TEXT) },
+        onDraftChange = { store.draft = it.take(FeedbackFormat.MAX_TEXT) },
         onMic = ::onMic,
+        onOtherWay = { haptics.tick(); speechNote = null; otherWay = false; openDialog() },
         onSave = {
-            val saved = container.feedback.add(draft, spokenPart, mode.mode.name, fromScreen, BuildConfig.VERSION_NAME, draftPictures.filter { container.feedback.pictures.file(it).exists() })
+            val saved = container.feedback.add(store.draft, store.draftSpoken, mode.mode.name, fromScreen, BuildConfig.VERSION_NAME, store.draftPictures.filter { container.feedback.pictures.file(it).exists() })
             if (saved != null) {
-                draft = ""
-                draftPictures = emptyList()
-                spokenPart = false
+                store.draft = ""
+                store.draftPictures = emptyList()
+                store.draftSpoken = false
                 haptics.confirm()
                 flash("Saved. Thanks!")
             }
@@ -332,7 +351,7 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
         onDeleteAll = { confirmDeleteAll = true },
         onClearSent = { container.feedback.clearSent() },
         onAddPictures = { e -> pickPictures(e?.id) },
-        onRemovePicture = { name -> draftPictures = draftPictures - name },
+        onRemovePicture = { name -> store.draftPictures = store.draftPictures - name },
         onOpenPicture = { looking = it },
         loadPicture = container.feedback.pictures::read,
     )
@@ -342,7 +361,7 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
         PictureDialog(
             name, container.feedback.pictures::read,
             onRemove = if (note?.sentAt != null) null else ({
-                if (note != null) container.feedback.removePicture(note.id, name) else draftPictures = draftPictures - name
+                if (note != null) container.feedback.removePicture(note.id, name) else store.draftPictures = store.draftPictures - name
                 looking = null
             }),
             onClose = { looking = null },
@@ -437,6 +456,7 @@ fun FeedbackContent(
     onBack: () -> Unit,
     onDraftChange: (String) -> Unit,
     onMic: () -> Unit,
+    onOtherWay: () -> Unit = {},
     onSave: () -> Unit,
     onCopy: (FeedbackEntry) -> Unit,
     onDelete: (FeedbackEntry) -> Unit,
@@ -475,7 +495,7 @@ fun FeedbackContent(
                 }
             }
         },
-        bottomBar = { Composer(ui, onDraftChange, onMic, onSave, { onAddPictures(null) }, onRemovePicture, onOpenPicture, loadPicture) },
+        bottomBar = { Composer(ui, onDraftChange, onMic, onOtherWay, onSave, { onAddPictures(null) }, onRemovePicture, onOpenPicture, loadPicture) },
     ) {
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
@@ -559,6 +579,7 @@ private fun Composer(
     ui: FeedbackUi,
     onDraftChange: (String) -> Unit,
     onMic: () -> Unit,
+    onOtherWay: () -> Unit,
     onSave: () -> Unit,
     onAddPictures: () -> Unit,
     onRemovePicture: (String) -> Unit,
@@ -578,7 +599,7 @@ private fun Composer(
         TextField(
             value = ui.draft,
             onValueChange = onDraftChange,
-            placeholder = { Text(if (ui.listening) "Listening…" else "What would make this better?") },
+            placeholder = { Text(if (ui.listening && ui.ready) "Listening…" else if (ui.listening) "Getting ready…" else "What would make this better?") },
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             maxLines = 6,
             shape = RoundedCornerShape(16.dp),
@@ -599,11 +620,12 @@ private fun Composer(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
             )
         }
+        if (ui.otherWay) TextButton(onClick = onOtherWay) { Text("Use Android's voice box") }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
             MicButton(listening = ui.listening, level = ui.level, onClick = onMic)
             Spacer(Modifier.width(12.dp))
             Text(
-                if (ui.listening) "Tap to stop" else "Tap to talk",
+                if (ui.listening && !ui.ready) "Getting ready…" else if (ui.listening) "Tap to stop" else "Tap to talk",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),

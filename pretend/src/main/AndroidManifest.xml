@@ -8,6 +8,10 @@
         <service android:name=".Pretend" android:exported="true" android:permission="android.permission.DUMP" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Emulator test" />
         </service>
+        <!-- A speech recognizer that behaves the way the test asks for: the emulator has nobody to talk to it. -->
+        <service android:name=".Ears" android:exported="true" android:label="Pretend ears">
+            <intent-filter><action android:name="android.speech.RecognitionService" /></intent-filter>
+        </service>
         <activity android:name=".Blank" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

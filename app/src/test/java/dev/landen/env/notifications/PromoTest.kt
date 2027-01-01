@@ -71,7 +71,7 @@ class PromoTest {
             assertTrue(text, run(pipeline(true), notif("com.target.app", title, text).copy(appLabel = "Target")).draft != null)
         }
         // Names that only start the same, and apps that mostly bring you things.
-        for (app in listOf("Target Practice Timer", "Subway Surfers", "Sonic Visualiser", "Wishbone", "DoorDash", "Amazon Shopping")) {
+        for (app in listOf("Target Practice Timer", "Subway Surfers", "Sonic Visualiser", "Wishbone", "Nike Run Club", "DoorDash", "Amazon Shopping")) {
             assertTrue(app, run(pipeline(true), notif("com.some.app", "Almost there", "Two stops away").copy(appLabel = app)).draft != null)
         }
     }

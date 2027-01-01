@@ -10,7 +10,7 @@ object Stores {
         "(?i)^(maveri(c?k)|mcdonald'?s|starbucks|taco bell|taco john'?s|chipotle|chick-?fil-?a|wendy'?s|burger king|arby'?s|dairy queen|dq\\b|kfc|popeyes|panera|panda express|" +
             "raising cane'?s|runza|scooter'?s|casey'?s|dunkin'?|sonic( drive-in)?$|subway$|culver'?s|jimmy john'?s|jersey mike'?s|five guys|freddy'?s|qdoba|crumbl|dutch bros|7brew|caribou coffee|" +
             "domino'?s|pizza hut|papa john'?s|little caesars|7-?eleven|circle k|kum (&|and) go|love'?s|pilot flying|sheetz|wawa|quiktrip|" +
-            "kohl'?s|old navy|nike|adidas|ulta|sephora|best buy|gamestop|dollar general|hobby lobby|target$|walmart|sam'?s club|costco|hy-?vee|" +
+            "kohl'?s|old navy|nike$|adidas$|ulta( beauty)?$|sephora|best buy|gamestop|dollar general|hobby lobby|target$|walmart|sam'?s club|costco|hy-?vee|" +
             "temu|shein|aliexpress|wish$|fetch( rewards|:|$)|ibotta|groupon|shopkick|rakuten)",
     )
 

@@ -97,6 +97,7 @@ class StatusReportTest {
         c.uses.add(Used.ShakeText)
         runBlocking {
             val db = c.database()
+            c.modeRepository.modes() // the three it comes with
             c.modeRepository.saveMode(StarterModes.normal.copy(name = "Zebra mode", isDefault = false))
             db.modes().insertRule(dev.landen.env.data.RuleEntity(0, db.modes().modes().first { it.name == "Zebra mode" }.id, "Wifi", true, "", 0, 0, "Zebra wifi", null, null, null, 100))
             listOf(

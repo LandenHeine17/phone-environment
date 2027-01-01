@@ -220,7 +220,7 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
                     else -> "but Android has it planned later"
                 }
             },
-            "in the way of ringing: ${list(AlarmHealth.check(context, b).map { it.text })}",
+            "in the way of ringing: ${AlarmHealth.check(context, b).joinToString(" ") { it.text }.ifEmpty { "nothing" }}",
             if (t.rang + t.missed == 0) "none rang since this was counted (build ${c.uses.sinceBuild})"
             else "rang ${times(t.rang)}, last ${ago(t.lastRang, now())} and ${span(t.lastLate)} late (most ever ${span(t.mostLate)}); turned off ${times(t.off)}, ${t.challenges} with a challenge; snoozed ${times(t.snoozed)}; missed ${times(t.missed)}",
         )
@@ -309,7 +309,7 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
         ApplicationExitInfo.REASON_ANR -> "froze"
         ApplicationExitInfo.REASON_LOW_MEMORY -> "out of memory"
         ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "used too much"
-        ApplicationExitInfo.REASON_USER_REQUESTED -> "force stopped or cleared"
+        ApplicationExitInfo.REASON_USER_REQUESTED -> "stopped by hand"
         ApplicationExitInfo.REASON_FREEZER -> "stopped while frozen"
         ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "couldn't start"
         else -> null

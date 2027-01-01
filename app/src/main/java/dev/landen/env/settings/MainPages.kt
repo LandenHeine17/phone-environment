@@ -93,7 +93,7 @@ internal fun MainPage(c: AppContainer, nav: SettingsNav) {
             SettingRow(SettingsPage.About.title, subtitle = "Updates, backup, feedback · ${BuildConfig.VERSION_NAME}", icon = Icons.Filled.Info, onClick = { nav.open(SettingsPage.About) })
         }
         RowGroup(Modifier.padding(top = 12.dp)) {
-            SettingRow(SettingsPage.Status.title, subtitle = "Shows Claude how Phone Env is set up and doing", icon = Icons.Filled.Share, onClick = { nav.open(SettingsPage.Status) })
+            SettingRow(SettingsPage.Status.title, subtitle = "Show Claude how Phone Env is doing", icon = Icons.Filled.Share, onClick = { nav.open(SettingsPage.Status) })
         }
     }
 }

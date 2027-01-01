@@ -66,7 +66,9 @@ has "coming back it's read again" "laptop command (WRITE_SECURE_SETTINGS) went t
 
 say "--- sharing"
 tap Share; sleep 2; shot 72-share-sheet
+S input swipe $((W / 2)) $((H * 60 / 100)) $((W / 2)) $((H * 15 / 100)) 300; sleep 2; shot 72-share-sheet-up
 page=$(texts)
+for _ in 1 2 3; do [ -n "$(at "Stand-in" "$page")" ] && break; S input swipe $((W / 2)) $((H * 85 / 100)) $((W / 2)) $((H * 45 / 100)) 400; sleep 2; page="$page$(texts)"; [ -n "$(at "Stand-in")" ] && { page="$(texts)"; break; }; done
 hasnt "Phone Env itself isn't offered" 'text="Phone Env"' "$page"
 xy=$(at "Stand-in" "$page"); [ -n "$xy" ] && S input tap $xy || bad "the stand-in isn't in the share sheet"; sleep 3; shot 73-shared
 got=$(S cat /data/data/$KEEP/files/got.txt)

@@ -77,7 +77,7 @@ class FeedbackFormatTest {
         val b = FeedbackEntry(2, 2, "Brand new note", false, null, "Home", "0.1.44")
         val long = FeedbackEntry(3, 3, "x".repeat(10) + " a very long spoken note that goes on and on about the review tab and what it shows", true, null, null, "0.1.44")
         val body = FeedbackFormat.issueBody(listOf(a, long), ZoneId.of("America/Chicago"))
-        assertEquals(setOf(1L, 3L), FeedbackFormat.sentIn(listOf(a, b, long), listOf(body)))
+        assertEquals(setOf(1L, 3L), FeedbackFormat.sentIn(listOf(a, b, long), listOf(issue(1, body))))
         assertEquals(emptySet<Long>(), FeedbackFormat.sentIn(listOf(a, b), emptyList()))
     }
 
@@ -90,6 +90,53 @@ class FeedbackFormatTest {
         assertTrue("without a link they're only counted", "17.jpg" !in FeedbackFormat.issueBody(listOf(p), zone))
         val only = p.copy(id = 7, text = FeedbackFormat.ONLY_PICTURE)
         val body = FeedbackFormat.issueBody(listOf(only), zone) { "https://x/$it" }
-        assertEquals(setOf(7L), FeedbackFormat.sentIn(listOf(only, only.copy(id = 8, pictures = listOf("19.jpg"))), listOf(body)))
+        assertEquals(setOf(7L), FeedbackFormat.sentIn(listOf(only, only.copy(id = 8, pictures = listOf("19.jpg"))), listOf(issue(1, body))))
+    }
+
+    private fun issue(number: Int, body: String, solved: Boolean = false, at: Long = Long.MAX_VALUE) = FeedbackIssue(number, body, solved, at)
+    private fun body(vararg e: FeedbackEntry) = FeedbackFormat.issueBody(e.toList(), zone).replace("\n", "\r\n")
+
+    @Test
+    fun aNoteLeavesOnceItsIssueIsSolved() {
+        val sent = a.copy(sentAt = 9)
+        val both = body(sent, b)
+        assertEquals("still open", emptySet<Long>(), FeedbackFormat.solved(listOf(sent, b), listOf(issue(1, both))))
+        assertEquals(setOf(1L, 2L), FeedbackFormat.solved(listOf(sent, b), listOf(issue(1, both, solved = true))))
+        assertEquals("one that isn't sent stays", setOf(2L), FeedbackFormat.solved(listOf(a, b), listOf(issue(1, both, solved = true))))
+        assertEquals("it's in an open one too", setOf(2L), FeedbackFormat.solved(listOf(sent, b), listOf(issue(1, both, solved = true), issue(2, body(sent)))))
+        assertEquals("nothing read, nothing decided", emptySet<Long>(), FeedbackFormat.solved(listOf(sent, b), emptyList()))
+    }
+
+    @Test
+    fun whenItIsntCertainANoteStays() {
+        val long = a.copy(text = "The mic button " + "does nothing ".repeat(20), sentAt = 9)
+        val cut = body(long.copy(text = long.text.take(100) + "…"))
+        assertEquals("only part of it is there", emptySet<Long>(), FeedbackFormat.solved(listOf(long), listOf(issue(1, cut, solved = true))))
+        assertEquals("unless this app made that issue", setOf(1L), FeedbackFormat.solved(listOf(long.copy(issue = 1)), listOf(issue(1, cut, solved = true))))
+        val sent = a.copy(sentAt = 9)
+        assertEquals("the issue is older than the note", emptySet<Long>(), FeedbackFormat.solved(listOf(sent), listOf(issue(1, body(sent), solved = true, at = a.time - 3_600_000))))
+        assertEquals("only inside a longer one", emptySet<Long>(), FeedbackFormat.solved(listOf(sent), listOf(issue(1, body(sent.copy(text = a.text + " on my phone")), solved = true))))
+        val picture = sent.copy(pictures = listOf("17.jpg"))
+        assertEquals("its picture never got there", emptySet<Long>(), FeedbackFormat.solved(listOf(picture), listOf(issue(1, body(picture), solved = true))))
+        assertEquals("it went into number 2", emptySet<Long>(), FeedbackFormat.solved(listOf(sent.copy(issue = 2)), listOf(issue(1, body(sent), solved = true))))
+    }
+
+    @Test
+    fun theSameWordsLaterAreANewNote() {
+        val old = issue(1, body(a), solved = true, at = a.time + 1_000)
+        val again = a.copy(id = 9, time = a.time + 86_400_000)
+        assertEquals(setOf(1L), FeedbackFormat.sentIn(listOf(a, again), listOf(old)))
+        assertEquals(listOf(again.copy(issue = 4)), FeedbackFormat.decode(FeedbackFormat.encode(listOf(again.copy(issue = 4)))))
+    }
+
+    @Test
+    fun onlyTheOwnersIssuesCount() {
+        fun json(who: String, state: String, reason: String?) = org.json.JSONObject(
+            """{"number":3,"user":{"login":"$who"},"state":"$state","state_reason":${reason?.let { "\"$it\"" }},"created_at":"2026-12-22T07:06:09Z","body":"- hi"}""",
+        )
+        assertNull(FeedbackIssues.issue(json("stranger", "closed", "completed"), "me"))
+        assertTrue(FeedbackIssues.issue(json("Me", "closed", "completed"), "me")!!.solved)
+        assertTrue(!FeedbackIssues.issue(json("me", "closed", "not_planned"), "me")!!.solved)
+        assertTrue(!FeedbackIssues.issue(json("me", "open", null), "me")!!.solved)
     }
 }

@@ -136,8 +136,10 @@ If Home is broken or crashing:
   Chop the phone twice for commands: "add milk to my list", "set a timer for 5 minutes", "make a note:
   the gate code is 4417", "call mom", "text Sam I'm on my way". To-dos, notes and timers happen right
   away, calls and texts wait for your tap.
-- **Feedback:** say or type what to change, with up to 6 pictures a note. When the phone's speech recognizer ends with
-  nothing, the words it showed so far are kept. Without a key it opens a filled-in issue page
+- **Feedback:** say or type what to change, with up to 6 pictures a note. The mic asks the recognizer
+  behind Android's voice box first (usually Google's, which may send the audio to Google), then the on-phone one, and opens
+  the voice box itself when neither hears you. Words it showed along the way are kept. A note goes away once the GitHub
+  issue it's in is closed as done. Without a key it opens a filled-in issue page
   on GitHub, which can't take pictures from an app. With a GitHub key of yours (Settings → Accounts and AI → GitHub, only
   Contents and Issues on this repo) it makes the issue itself after asking you, and puts the pictures on a branch of
   their own, `feedback-pictures`. This repo is public, so those pictures are too.

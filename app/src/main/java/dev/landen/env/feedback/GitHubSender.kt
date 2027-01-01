@@ -62,7 +62,7 @@ class GitHubSender(
     }
 
     sealed interface Sent {
-        data class Done(val url: String) : Sent
+        data class Done(val url: String, val issue: Int? = null) : Sent
         data class Problem(val text: String) : Sent
     }
 
@@ -82,7 +82,7 @@ class GitHubSender(
                     .put("title", FeedbackFormat.issueTitle(ready))
                     .put("body", FeedbackFormat.issueBody(ready) { "https://github.com/$repo/blob/$BRANCH/$it?raw=true" }),
             )
-            Sent.Done(issue.optString("html_url"))
+            Sent.Done(issue.optString("html_url"), issue.optInt("number", 0).takeIf { it > 0 })
         } catch (e: Refused) {
             Log.w(TAG, "send: ${e.code}")
             Sent.Problem(

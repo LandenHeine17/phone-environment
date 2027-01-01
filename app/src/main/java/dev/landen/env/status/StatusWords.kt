@@ -16,6 +16,8 @@ import dev.landen.env.notifications.model.LearnScope
 import dev.landen.env.notifications.model.LearnedRule
 import dev.landen.env.voice.SpeechEnd
 import dev.landen.env.voice.SpeechLog
+import dev.landen.env.voice.SpeechTry
+import dev.landen.env.voice.VoiceInput
 
 /**
  * How Share status says things. Every line is made here from counts, switches and fixed lists, never by
@@ -202,12 +204,61 @@ internal object StatusWords {
 
     // --- Listening ---
 
-    /** "heard 3, nothing heard 1, last 2 h ago: nothing heard (error 7), on-phone recognizer" */
+    /** "heard 3 times, nothing heard once, last 2 h ago: nothing heard by the on-phone recognizer (error 7: it listened but made no words of it)" */
     fun speech(e: SpeechLog.Entry?, now: Long): String {
         if (e == null) return "not since this was counted"
-        val error = when (e.last.error) { 0 -> ""; SpeechEnd.NO_ANSWER -> " (it never answered)"; else -> " (error ${e.last.error})" }
+        val error = when (e.last.error) { 0 -> ""; SpeechEnd.NO_ANSWER -> " (it never answered)"; else -> " (${speechError(e.last.error)})" }
         return e.counts.filter { it.value > 0 }.map { "${it.key.words} ${times(it.value)}" }.joinToString(", ") +
-            ", last ${ago(e.at, now)}: ${e.last.how.words}$error, ${if (e.last.onDevice) "on-phone" else "regular"} recognizer"
+            ", last ${ago(e.at, now)}: ${e.last.how.words}, ${if (e.last.onDevice) "the on-phone recognizer" else "the regular recognizer"}$error"
+    }
+
+    /** Android's error numbers in plain words. */
+    fun speechError(n: Int): String = "error $n: " + when (n) {
+        1 -> "the connection timed out"
+        2 -> "no connection"
+        3 -> "it couldn't record sound"
+        4 -> "its server had a problem"
+        5 -> "it refused the request"
+        6 -> "it heard no speech"
+        7 -> "it listened but made no words of it"
+        8 -> "it was busy"
+        9 -> "it may not use the microphone"
+        10 -> "too many requests"
+        11 -> "its service stopped"
+        12 -> "it doesn't know the language"
+        13 -> "the language isn't downloaded"
+        else -> "Android doesn't say more"
+    }
+
+    fun recognizer(who: String): String = when {
+        who == VoiceInput.ON_PHONE -> "the on-phone recognizer"
+        "google" in who -> "Google's recognizer ($who)"
+        "samsung" in who || "com.sec" in who -> "Samsung's recognizer ($who)"
+        else -> "a recognizer ($who)"
+    }
+
+    /** What the on-phone recognizer has shown it can do, and what the mics do about it. */
+    fun onPhone(works: Boolean, misses: Int, proven: Boolean, skip: Boolean): String = when {
+        proven -> "it made no words where the regular one did, so the regular one goes first"
+        skip -> "no words ${times(misses)} in a row, so the regular one goes first"
+        works -> "has made words of what you say"
+        misses > 0 -> "no words yet, tried ${times(misses)}"
+        else -> "not tried since this build came on"
+    }
+
+    /** "command: the on-phone recognizer, error 7: ... after 3.1 s, ready after 0.2 s, a voice heard, words shown 0 times" */
+    fun turn(t: SpeechTry): String {
+        fun s(ms: Long) = String.format(java.util.Locale.US, "%.1f s", ms / 1000.0)
+        val mic = when (t.kind) { VoiceInput.Kind.Dictation -> "feedback note"; VoiceInput.Kind.Command -> "command"; VoiceInput.Kind.AppName -> "app launcher" }
+        val end = when {
+            t.heard -> "got words" + if (t.error != 0) " before the end" else ""
+            t.error == SpeechEnd.STOPPED -> "closed by you"
+            t.error == SpeechEnd.NO_ANSWER -> "never finished"
+            t.error == 0 -> "an empty answer"
+            else -> speechError(t.error)
+        }
+        val loud = when (t.loud) { true -> "a voice came in"; false -> "no voice came in"; null -> "it doesn't say how loud" }
+        return "$mic, ${recognizer(t.who)}: $end, after ${s(t.tookMs)}, ${if (t.readyMs < 0) "never ready" else "ready after ${s(t.readyMs)}"}, $loud, words shown ${times(t.shown)}"
     }
 
     // --- Use ---

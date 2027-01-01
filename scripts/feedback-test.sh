@@ -141,5 +141,5 @@ import html,re,sys
 for m in re.findall(r" text=\"([^\"]*)\"", sys.stdin.read()):
     t=html.unescape(m)
     if "PHONE ENV STATUS" in t: print(t[t.find("Listening"):][:2200])' | sed 's/^/   /' | tee -a "$OUT/result.txt"
-page=$(texts); has "Share status says how listening went" "feedback notes: heard" "$page"; has "and what each recognizer did" "latest try, feedback note" "$page"
+page=$(texts); has "Share status says how listening went" "feedback notes: heard" "$page"; has "and how the notes stand" "feedback notes: 1 not sent, 1 on GitHub waiting for a fix" "$page"; has "and what each recognizer did" "latest try, feedback note" "$page"
 finish

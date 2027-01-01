@@ -191,6 +191,10 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
             "Immich: " + if (!i.connected) "not connected" else "connected, " + (if (i.albumId == null) "no album picked" else "${i.photos.size} photos in the album, ${i.home.size} picked for Home, ${i.lock.size} for the lock screen, last sync ${ago(i.syncedAt, now())}") +
                 (if (i.soft) ", smaller copies only" else "") + trouble,
             "GitHub key for feedback: ${yesNo(c.github.login.value != null)}",
+            c.feedback.run {
+                val (sent, here) = entries.value.partition { it.sentAt != null }
+                "feedback notes: ${here.size} not sent, ${sent.size} on GitHub waiting for a fix, $left left because theirs was fixed; issues last read ${ago(lookedAt, now())}"
+            },
         )
     }
 

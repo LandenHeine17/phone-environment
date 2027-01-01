@@ -55,7 +55,7 @@ has "notification access is on" "notification access: on, connected" "$text"
 has "the alarm is planned" "planned with Android" "$text"
 has "and it rang" "rang once" "$text"
 has "turned off" "turned off once" "$text"
-has "ending while it rings has its own line" "alarms ended while ringing" "$text"
+has "nothing ended it while it rang" "ended while it was ringing, and started again: never" "$text"
 has "the to-do and the note are counted" "1 notes, 1 to-dos" "$text"
 has "so are the suggestions" "waiting" "$(echo "$text" | grep -A2 "Suggestions in")"
 

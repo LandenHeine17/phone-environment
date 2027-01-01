@@ -44,7 +44,9 @@ others_gone() { [ $(($(killed) - before)) -ge 12 ] || [ "$(free_mb)" -lt 500 ]; 
 still() { # its process before, what
   local t; if [ "$(pid)" = "$1" ]; then ok "$2: the same process is still at it"; else
     adb logcat -d -b all | grep -E "Kill '$P:alarm" | tail -1 | cut -c1-260; say "   Android's note: $(last_exit)"
-    within "$2: even this was ended, and rings again while it's still full" 60 "$(seconds 75)"; audible
+    # Our filling belongs to no app, so Android can't get it back by ending one and ends everything there is,
+    # what's in front of you too. Nothing can ring then, so this only says what happened.
+    say "   $2: even this was ended. While it stays full it rings again after (s): $(seconds 30)"
   fi
   let_go; within "$2: and it's there when there's room again" 20 "$(seconds_any 30)"
 }
@@ -63,7 +65,7 @@ S dumpsys audio | grep -i harden | head -5 | while read -r l; do say "   audio: 
 say "--- nothing ringing"
 clock 123006502026.00; alarms "$(one "[]")"; sleep 6
 say "   $(alive_or_not), at level $(adj)"
-has "idle: Android may end it any time" yes "$([ "$(adj)" -ge 900 ] 2>/dev/null && echo yes || echo "$(adj)")"
+a=$(adj); has "idle: Android may end it any time" yes "$([ "$a" = none ] || [ "$a" -ge 900 ] && echo yes || echo "$a")"
 squeeze idle_gone; check "the phone runs out of memory: it's ended" gone "$(alive_or_not)"
 adb logcat -d -b all | grep -E "lowmemorykiller.*Kill '$P" | tail -3 | cut -c1-200
 say "   Android's note: $(last_exit)"
@@ -118,14 +120,17 @@ say "--- the next one comes in while the phone is out of memory"
 S am force-stop $P; clock 123006502026.00; alarms "$(one "[]")"; sleep 3
 squeeze idle_gone; say "   $(alive_or_not)"
 clock 123006592026.45; sleep 1; end_it; within "it rings" 20 "$(seconds 40)"; say "   the alarm started $(late) ms after its time"; let_go
+# Only this alarm is counted in the book below: the earlier parts each began with a new one.
+sleep 3; end_it; within "ended while it rings, with room again" 20 "$(seconds 60)"; audible
 
 say "--- what Android keeps of all this"
 say "   $(exits | grep -c "ApplicationExitInfo #") ends kept for the whole app, $(exits | grep -c "process=$P:alarm") of this process"
 until_is 10 up screen > /dev/null; sleep 2; tap "Turn off"; check "turned off" off "$(until_is 6 off rings)"; home
+squeeze idle_gone; say "   idle again and ended: $(alive_or_not), $(last_exit)"; let_go; home
 S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE Main > /dev/null; sleep 4; tap "Share status"; sleep 5
-report=$(texts | grep -oE "(ended by Android|alarms ended|put away while idle|Android's notes|Android&apos;s notes)[^&\"]*"); echo "$report" | while read -r l; do say "   $l"; done
+report=$(texts | grep -oE "(ended by Android|ended while it was ringing|put away while idle|Android's notes|Android&apos;s notes)[^&\"]*"); echo "$report" | while read -r l; do say "   $l"; done
 has "Share status: ended while idle is called normal" "normal (alarms start again by themselves): alarms" "$report"
-has "and the times it was ended while ringing are counted" "another reason (2)" "$(echo "$report" | grep "alarms ended while ringing")"
+has "and the one time it was ended while ringing is counted" "started again: once" "$report"
 adb logcat -d | grep -E "AudioHardening|ForegroundServiceStartNotAllowed|couldn't (go|start)" | grep -iE "$P|EnvAlarms|harden" | tail -8 | cut -c1-220
 adb logcat -d -s EnvAlarms | tr -d '\r' | tail -50 | cut -c7-110
 finish

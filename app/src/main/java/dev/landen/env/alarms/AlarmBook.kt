@@ -35,13 +35,18 @@ data class AlarmTally(
     /** How long after its time the last one started, and the worst of all of them. */
     val lastLate: Long = 0,
     val mostLate: Long = 0,
+    /** Something ended the process in the middle of ringing, and it started again. */
+    val cutOff: Int = 0,
+    val lastCutOff: Long = 0,
 ) {
     fun toJson(): JSONObject = JSONObject().put("rang", rang).put("off", off).put("challenges", challenges).put("snoozed", snoozed).put("missed", missed)
         .put("lastRang", lastRang).put("lastLate", lastLate).put("mostLate", mostLate)
+        .put("cutOff", cutOff).put("lastCutOff", lastCutOff)
 
     companion object {
         fun fromJson(o: JSONObject?): AlarmTally = if (o == null) AlarmTally() else AlarmTally(
             o.optInt("rang"), o.optInt("off"), o.optInt("challenges"), o.optInt("snoozed"), o.optInt("missed"), o.optLong("lastRang"), o.optLong("lastLate"), o.optLong("mostLate"),
+            o.optInt("cutOff"), o.optLong("lastCutOff"),
         )
     }
 }
@@ -156,6 +161,9 @@ data class AlarmBook(
     private fun rang(due: Long, now: Long): AlarmTally = (now - due).coerceAtLeast(0).let { late ->
         tally.copy(rang = tally.rang + 1, lastRang = now, lastLate = late, mostLate = maxOf(tally.mostLate, late))
     }
+
+    /** It's ringing again after something ended it in the middle. */
+    fun cutOff(now: Long): AlarmBook = copy(tally = tally.copy(cutOff = tally.cutOff + 1, lastCutOff = now))
 
     private fun startAgain(r: Ring, now: Long) = if (isRinging(r.id) || alarm(r.id) == null) this else copy(ringing = ringing + r.copy(since = now))
 

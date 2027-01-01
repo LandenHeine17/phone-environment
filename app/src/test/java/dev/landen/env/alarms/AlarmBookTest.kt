@@ -260,6 +260,8 @@ class AlarmBookTest {
         b = b.due(1, t, denver)
         repeat(AlarmBook.ROUNDS) { t += AlarmBook.ROUND; b = b.nobodyThere(1, t); t += AlarmBook.REST; b = b.napOver(1, t, denver) }
         assertEquals("one alarm, however many rounds", AlarmTally(rang = 2, off = 1, challenges = 1, snoozed = 1, missed = 2, lastRang = at("2027-01-01T07:00"), lastLate = 0, mostLate = 1_500), b.tally)
+        b = b.cutOff(t)
+        assertEquals("ended in the middle of ringing", 1 to t, b.tally.cutOff to b.tally.lastCutOff)
         assertEquals("kept with the rest", b.tally, AlarmBook.fromJson(JSONObject(b.toJson().toString())).tally)
         assertEquals("alarms from before it counted", AlarmTally(), AlarmBook.fromJson(JSONObject("{\"version\":1,\"alarms\":[]}")).tally)
     }

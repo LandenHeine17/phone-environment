@@ -222,6 +222,7 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
             "in the way of ringing: ${AlarmHealth.check(context, b).joinToString(" ") { it.text }.ifEmpty { "nothing" }}",
             if (t.rang + t.missed == 0) "none rang since this was counted (build ${c.uses.sinceBuild})"
             else "rang ${times(t.rang)}, last ${ago(t.lastRang, now())} and ${span(t.lastLate)} late (most ever ${span(t.mostLate)}); turned off ${times(t.off)}, ${t.challenges} with a challenge; snoozed ${times(t.snoozed)}; missed ${times(t.missed)}",
+            "ended while it was ringing, and started again: ${if (t.cutOff == 0) "never since this was counted" else "${times(t.cutOff)}, last ${ago(t.lastCutOff, now())}"}",
         )
     }
 

@@ -187,17 +187,13 @@ class StatusReportTest {
         assertEquals(
             listOf(
                 "ended by Android in 14 days: none",
-                "alarms ended while ringing or on the screen: never",
                 "put away while idle to free memory, which is normal (alarms start again by themselves): alarms 2 times, last 3 h ago, Phone Env (AI) once, last 20 h ago",
             ),
             StatusWords.ends(tidied, now),
         )
         val real = StatusWords.ends(tidied + end(1, alarm, memory, rings) + end(2, app, ApplicationExitInfo.REASON_OTHER, 100, over = true) + end(4, alarm, ApplicationExitInfo.REASON_CRASH, idle), now)
         assertEquals("ended by Android in 14 days: crashed (alarms) once, last 4 h ago, out of memory (alarms) once, last 1 h ago, used more memory than Android allows once, last 2 h ago", real[0].let { l -> l.substringBefore(": ") + ": " + l.substringAfter(": ").split(Regex(", (?!last)")).sorted().joinToString(", ") })
-        assertEquals("alarms ended while ringing or on the screen: out of memory once, last 1 h ago", real[1])
-        assertEquals(3, real.size)
-        // One that isn't worth a line of its own anywhere else still shows here.
-        assertEquals("alarms ended while ringing or on the screen: for another reason (2) once, last 5 h ago", StatusWords.ends(tidied + end(5, alarm, ApplicationExitInfo.REASON_SIGNALED, rings), now)[1])
+        assertEquals(2, real.size)
         // Android only keeps the last 16 or so: then older ones are simply not known.
         assertEquals("Android's notes on this only go back 16 h", StatusWords.ends((1..16).map { end(it, alarm, memory, idle) }, now).last())
     }

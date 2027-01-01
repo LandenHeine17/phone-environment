@@ -108,11 +108,8 @@ internal object StatusWords {
         val told = recent.mapNotNull { e -> ended(e)?.let { e to it } }
         val (tidied, real) = told.partition { (e, what) -> e.idle && what == OUT_OF_MEMORY }
         fun lines(l: List<Pair<End, String>>) = list(l.groupBy { it.second }.map { (what, t) -> "$what ${times(t.size)}, last ${ago(t.maxOf { it.first.at }, now)}" })
-        // Here every reason counts, so that "never" means never.
-        val busy = recent.filter { it.alarms && !it.idle }.map { e -> e to (ended(e) ?: if (e.reason == ApplicationExitInfo.REASON_PACKAGE_UPDATED) "updated" else "for another reason (${e.reason})") }
         return listOfNotNull(
             "ended by Android in 14 days: ${lines(real.map { (e, what) -> e to what + part(e) })}",
-            "alarms ended while ringing or on the screen: ${if (busy.isEmpty()) "never" else lines(busy)}",
             "put away while idle to free memory, which is normal (alarms start again by themselves): ${lines(tidied.map { (e, _) -> e to if (e.alarms) "alarms" else "Phone Env${part(e)}" })}",
             // Android only keeps the last few, so older ones are gone.
             if (all.size >= KEPT && recent.size == all.size) "Android's notes on this only go back ${span(now - recent.minOf { it.at })}" else null,

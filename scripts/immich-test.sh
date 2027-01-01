@@ -197,6 +197,15 @@ lock_again; shot 51-offline-lock; h=$(hue 51-offline-lock); case "$h" in 2|3|5) 
 unlock; S am force-stop $P; home; sleep 6; home; lock_again; shot 52-restarted; a=$(hue 52-restarted); unlock; lock_again; shot 53-restarted; b=$(hue 53-restarted); unlock
 [ "$a" != "$b" ] && say "ok    and after a restart: $a, then $b" || fail "after a restart it stays on $a"
 
+say "--- Share status"
+page Main; tap "Share status"; sleep 6; shot 54-share-status; report=$(texts | tr '\n' ' ' | sed "s/&apos;/'/g")
+immich=$(echo "$report" | grep -oE "Immich: connected[^&]*" | head -1); lock=$(echo "$report" | grep -oE "lock screen: Immich[^&]*" | head -1); say "   $immich"; say "   $lock"
+has "says how Immich syncs, and when it did" "only syncs when you tap Sync now, last " "$immich"; hasnt "a real time" "last never" "$immich"
+has "what went wrong last, after a restart too" "had a problem: the server didn't answer" "$immich"
+has "how the lock screen's photo changes" "3 photos on this phone, a new one each time the screen turns off" "$lock"
+has "when it did, and how quickly" "ago (it took " "${lock/just now/now ago}"
+home
+
 say "--- the key"
 hasnt "isn't stored readable" "$IMMICH_KEY" "$(S grep -rl "$IMMICH_KEY" $D | sed "s/.*/$IMMICH_KEY/")"
 hasnt "isn't in the log" "$IMMICH_KEY" "$(adb logcat -d)"

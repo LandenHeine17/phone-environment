@@ -148,7 +148,8 @@ If Home is broken or crashing:
   Claude (or copy it). Both read everything again at the tap, so it's never old. It's made of counts, switches and times,
   so no messages, names of people, chats or apps, notes, to-dos, events, places, accounts or addresses. Nothing is sent by
   itself. `StatusReportTest` puts something private in every store and checks that none of it comes out. This repo is
-  public: never put a real report in it.
+  public: never put a real report in it. **A new feature also adds its state there,** in the same change: whether it's on
+  and working, when it last did its thing and why it didn't, in words anyone understands, with a line in `StatusReportTest`.
 - **When something breaks:** three crashes in two minutes turn on safe mode (plain Home). A database
   that can't open is reset and Home says so. The problem log holds error types, never your messages.
 

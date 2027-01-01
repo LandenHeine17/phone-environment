@@ -48,6 +48,8 @@ data class ImmichState(
     val problem: String? = null,
     /** What kind of problem that is, when Immich itself was the trouble. */
     val trouble: ImmichError.Kind? = null,
+    /** When [trouble] happened. */
+    val troubleAt: Long = 0,
 ) {
     val connected: Boolean get() = address != null
     fun picks(place: Place): Set<String> = if (place == Place.Home) home else lock
@@ -103,7 +105,7 @@ class ImmichPhotos(context: Context, private val looks: ModeLooksStore, private 
             busy.withLock {
                 val locked = safe.lock(key.trim())
                 if (_state.value.soft) dir.deleteRecursively() // this key may get the full ones
-                prefs.edit { putString("address", url); putString("key", locked); remove("soft") }
+                prefs.edit { putString("address", url); putString("key", locked); remove("soft"); remove("trouble") }
                 _state.update { it.copy(address = url, soft = false, problem = null, trouble = null) }
             }
             null
@@ -145,7 +147,7 @@ class ImmichPhotos(context: Context, private val looks: ModeLooksStore, private 
     suspend fun useAlbum(album: ImmichAlbum) {
         busy.withLock {
             if (album.id != _state.value.albumId) {
-                prefs.edit { putString("album", album.id); putString("album_name", album.name); remove("synced") }
+                prefs.edit { putString("album", album.id); putString("album_name", album.name); remove("synced"); remove("trouble") }
                 list.delete()
                 _state.update { it.copy(albumId = album.id, albumName = album.name, photos = emptyList(), syncedAt = 0, problem = null, trouble = null) }
             }
@@ -166,7 +168,7 @@ class ImmichPhotos(context: Context, private val looks: ModeLooksStore, private 
                 val name = runCatching { c.albums(v).firstOrNull { it.id == album }?.name }.getOrNull() ?: s.albumName
                 val now = System.currentTimeMillis()
                 list.writeText(photos.joinToString("\n"))
-                prefs.edit { putLong("synced", now); putString("album_name", name) }
+                prefs.edit { putLong("synced", now); putString("album_name", name); remove("trouble") }
                 _state.update { it.copy(photos = photos, albumName = name, syncedAt = now, problem = null, trouble = null) }
                 tidy()
                 fetchPicked()
@@ -181,7 +183,10 @@ class ImmichPhotos(context: Context, private val looks: ModeLooksStore, private 
     private fun noted(e: Throwable) {
         if (e is kotlinx.coroutines.CancellationException) throw e
         Log.w(TAG, "sync: ${(e as? ImmichError)?.kind ?: e.javaClass.simpleName}")
-        _state.update { it.copy(getting = 0, problem = (e as? ImmichError)?.text ?: "Something went wrong getting your photos. Try again.", trouble = (e as? ImmichError)?.kind) }
+        val kind = (e as? ImmichError)?.kind
+        val now = System.currentTimeMillis()
+        prefs.edit { if (kind == null) remove("trouble") else { putString("trouble", kind.name); putLong("trouble_at", now) } }
+        _state.update { it.copy(getting = 0, problem = (e as? ImmichError)?.text ?: "Something went wrong getting your photos. Try again.", trouble = kind, troubleAt = now) }
     }
 
     // --- Picking ---
@@ -311,6 +316,8 @@ class ImmichPhotos(context: Context, private val looks: ModeLooksStore, private 
             lock = picks(Place.Lock),
             syncedAt = prefs.getLong("synced", 0),
             soft = prefs.getBoolean("soft", false),
+            trouble = ImmichError.Kind.entries.firstOrNull { it.name == prefs.getString("trouble", null) },
+            troubleAt = prefs.getLong("trouble_at", 0),
         ).let { s -> s.copy(waiting = (s.showing(Place.Home) + s.showing(Place.Lock)).distinct().count { !copy(it).exists() }) }
     }
 

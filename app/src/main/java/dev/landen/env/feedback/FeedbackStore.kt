@@ -33,6 +33,11 @@ class FeedbackStore(context: Context, private val scope: CoroutineScope) {
         get() = kept.getBoolean("spoken", false)
         set(value) { kept.edit().putBoolean("spoken", value).apply() }
 
+    /** When GitHub last said which notes are in an issue and which are fixed. For Share status. */
+    var checkedAt: Long
+        get() = kept.getLong("checked", 0)
+        set(value) { kept.edit().putLong("checked", value).apply() }
+
     private val file = File(context.filesDir, "feedback.json")
     private val writeLock = Mutex()
 

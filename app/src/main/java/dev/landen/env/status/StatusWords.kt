@@ -47,13 +47,29 @@ internal object StatusWords {
     /** The names Phone Env gave its modes are fine to share. Yours aren't. */
     fun mode(name: String): String = listOf(StarterModes.MAIN, StarterModes.MORNING, StarterModes.WIND_DOWN).firstOrNull { it == name } ?: "a mode you made"
 
-    /** "READ_CALENDAR" → "read calendar". Only for names from Phone Env's own manifest. */
-    fun permission(name: String): String = name.substringAfterLast('.').lowercase().replace('_', ' ')
+    /** What a permission from Phone Env's own manifest lets it do. One without words here yet shows Android's name for it. */
+    fun permission(name: String): String = when (val n = name.substringAfterLast('.')) {
+        "POST_NOTIFICATIONS" -> "show notifications"
+        "ACCESS_LOCAL_NETWORK", "NEARBY_WIFI_DEVICES" -> "reach your Immich on the local network"
+        "ACCESS_COARSE_LOCATION" -> "rough location (weather)"
+        "ACCESS_FINE_LOCATION" -> "exact location (only for modes by place or Wi-Fi)"
+        "BLUETOOTH_CONNECT" -> "Bluetooth (only for modes by Bluetooth device)"
+        "SEND_SMS" -> "send texts"
+        "CALL_PHONE" -> "make calls"
+        "RECORD_AUDIO" -> "microphone"
+        "READ_CONTACTS" -> "contacts"
+        "READ_CALENDAR" -> "read the calendar"
+        "WRITE_CALENDAR" -> "add to the calendar"
+        else -> n.lowercase().replace('_', ' ')
+    }
+
+    /** "0.4 s", for things too quick for [span]. */
+    fun quick(ms: Long): String = if (ms < 10_000) String.format(java.util.Locale.US, "%.1f s", ms / 1000.0) else span(ms)
 
     /** Why Google sign-in or a sync didn't work, from the fixed sentences Phone Env shows for it. */
     fun google(error: String): String = when {
-        "doesn't know this app" in error -> "Google doesn't know this app yet (the Android OAuth client is missing or doesn't match)"
-        "refused" in error -> "Google refused it (is the API turned on?)"
+        "doesn't know this app" in error -> "Google doesn't know this app yet (its entry in your Google Cloud project is missing or doesn't match)"
+        "refused" in error -> "Google refused it (is it turned on in your Google Cloud project?)"
         "connection" in error || "reach" in error -> "couldn't connect"
         "cancelled" in error -> "sign-in was cancelled"
         else -> "something else" + (Regex("\\b\\d{1,5}\\b").find(error)?.let { " (code ${it.value})" } ?: "")
@@ -70,17 +86,21 @@ internal object StatusWords {
 
     private val ERROR_NAME = Regex("[A-Za-z_$][A-Za-z0-9_$]{0,80}(Exception|Error|Unavailable)")
     private val PLACE = Regex("[A-Za-z_$][A-Za-z0-9_$]{0,80}\\.[A-Za-z_$<][A-Za-z0-9_$<>-]{0,80}:-?\\d{1,6}")
-    private val AREAS = listOf("crash", "to-do check", "suggestion check", "capture", "database (after reset)", "database", "modes")
+    /** What's in the log, and what it's called here. */
+    private val AREAS = listOf(
+        "crash" to "crash", "to-do check" to "finding to-dos", "suggestion check" to "finding suggestions", "capture" to "reading a notification",
+        "database (after reset)" to "saved data (after starting over)", "database" to "saved data", "modes" to "modes",
+    )
 
     /**
      * One error: which part, its type and the line of Phone Env's code. The log's own text is taken apart
      * and only those pieces are kept, so the app a notification came from stays out too.
      */
     fun problem(p: ProblemLog.Entry): String {
-        val area = AREAS.firstOrNull { p.area == it || p.area.startsWith("$it (") } ?: "other"
+        val area = AREAS.firstOrNull { (a, _) -> p.area == a || p.area.startsWith("$a (") }?.second ?: "other"
         val (error, place) = (p.what.substringAfter(" ← ").substringBefore(" at ")) to p.what.substringAfter(" at ", "")
         val what = when {
-            p.what == "file wasn't a database" -> p.what
+            p.what == "file wasn't a database" -> "the file was damaged"
             ERROR_NAME.matches(error) -> error + if (PLACE.matches(place)) " at $place" else ""
             else -> "an error this report can't name"
         }
@@ -155,7 +175,7 @@ internal object StatusWords {
         IdeaStatus.ADDED -> "Calendar"
         IdeaStatus.NOT_GOING -> "No"
         IdeaStatus.ALREADY -> "already there"
-        IdeaStatus.EXPIRED -> "passed unanswered"
+        IdeaStatus.EXPIRED -> "its day passed with no answer"
         IdeaStatus.SKIPPED -> when (c.why) {
             "no" -> "quieted by an earlier No"
             "explained" -> "quieted by something explained"
@@ -266,6 +286,6 @@ internal object StatusWords {
     fun used(get: (Used) -> UseLog.Count?, now: Long): List<String> {
         val some = Used.entries.mapNotNull { u -> get(u)?.let { u to it } }.sortedByDescending { it.second.times }
         val none = Used.entries.filter { get(it) == null }
-        return some.map { (u, c) -> "${u.words}: ${times(c.times)}, last ${ago(c.last, now)}" } + "not since counting started: ${list(none.map { it.words })}"
+        return some.map { (u, c) -> "${u.words}: ${times(c.times)}, last ${ago(c.last, now)}" } + "not used since then: ${list(none.map { it.words })}"
     }
 }

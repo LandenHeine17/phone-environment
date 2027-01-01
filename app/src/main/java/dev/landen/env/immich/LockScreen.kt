@@ -34,8 +34,22 @@ data class LockState(
     val every: Int = 60,
     val changedAt: Long = 0,
     val problem: String? = null,
+    /** How long the last change took, from the screen turning off to the photo being up. */
+    val took: Long = 0,
+    /** The last time a change was due and didn't happen, and why. */
+    val skipped: Skip? = null,
+    val skippedAt: Long = 0,
 ) {
     val on: Boolean get() = source != null
+
+    /** Why a change didn't happen, in Share status's words. */
+    enum class Skip(val words: String) {
+        SafeMode("safe mode was on"),
+        NoPhotos("there was no photo on this phone to show"),
+        Unreadable("the next photo couldn't be read, so the one after it gets its turn"),
+        NotAllowed("the phone didn't let apps change the wallpaper"),
+        Refused("Android didn't take the picture"),
+    }
 }
 
 /**
@@ -59,7 +73,8 @@ class LockScreen(
     private var watching = false
 
     private val _state = MutableStateFlow(
-        LockState(readSource(), prefs.getInt("every", 60).takeIf { it in EVERY } ?: 60, prefs.getLong("at", 0)),
+        LockState(readSource(), prefs.getInt("every", 60).takeIf { it in EVERY } ?: 60, prefs.getLong("at", 0), took = prefs.getLong("took", 0),
+            skipped = LockState.Skip.entries.firstOrNull { it.name == prefs.getString("skipped", null) }, skippedAt = prefs.getLong("skipped_at", 0)),
     )
     val state: StateFlow<LockState> = _state.asStateFlow()
 
@@ -126,28 +141,35 @@ class LockScreen(
 
     /** Puts the next photo up, then gets the one after it ready. */
     suspend fun change() = busy.withLock {
-        if (!_state.value.on || safeMode.isOn) return@withLock
+        if (!_state.value.on) return@withLock
+        if (safeMode.isOn) return@withLock skip(LockState.Skip.SafeMode)
         val asked = SystemClock.elapsedRealtime()
         val from = choices()
-        if (from.isEmpty()) return@withLock
+        if (from.isEmpty()) return@withLock skip(LockState.Skip.NoPhotos)
         val ready = prepared(from)
         val (turn, photo) = ready ?: pick(from, turn(), shown())
         if (ready == null && !cut(photo)) {
             prefs.edit { putLong("turn", turn) }
-            _state.update { it.copy(problem = "That photo couldn't be read. The next one gets its turn.") }
-            return@withLock
+            return@withLock skip(LockState.Skip.Unreadable, "That photo couldn't be read. The next one gets its turn.")
         }
-        val problem = put()
-        if (problem != null) {
+        val (why, problem) = put() ?: (null to null)
+        if (why != null) {
             if (ready == null) next.delete()
-            _state.update { it.copy(problem = problem) }
-            return@withLock
+            return@withLock skip(why, problem)
         }
         val now = System.currentTimeMillis()
-        prefs.edit { putLong("turn", turn); putString("shown", photo.lastPathSegment); putLong("at", now); remove(READY); remove(READY_KEY) }
-        Log.i(TAG, "a new photo after ${SystemClock.elapsedRealtime() - asked} ms, ${if (ready != null) "ready ahead" else "cut just now"}")
-        _state.update { it.copy(changedAt = now, problem = null) }
+        val took = SystemClock.elapsedRealtime() - asked
+        prefs.edit { putLong("turn", turn); putString("shown", photo.lastPathSegment); putLong("at", now); putLong("took", took); remove(READY); remove(READY_KEY) }
+        Log.i(TAG, "a new photo after $took ms, ${if (ready != null) "ready ahead" else "cut just now"}")
+        _state.update { it.copy(changedAt = now, took = took, problem = null) }
         prepare()
+    }
+
+    /** Remembered for Share status. [problem] is what the Wallpaper page says about it, if that's something to know. */
+    private fun skip(why: LockState.Skip, problem: String? = _state.value.problem) {
+        val now = System.currentTimeMillis()
+        prefs.edit { putString("skipped", why.name); putLong("skipped_at", now) }
+        _state.update { it.copy(problem = problem, skipped = why, skippedAt = now) }
     }
 
     private fun turn() = prefs.getLong("turn", -1).takeIf { it >= 0 } ?: Random.nextLong(1_000_000)
@@ -183,15 +205,16 @@ class LockScreen(
 
     private fun cut(photo: Uri): Boolean = size().let { (w, h) -> looks.photos.saveCut(photo, next, w, h) }
 
-    private fun put(): String? {
+    /** What went wrong, and how the Wallpaper page says it. Null when the photo is up. */
+    private fun put(): Pair<LockState.Skip, String>? {
         val wm = WallpaperManager.getInstance(app)
-        if (!wm.isWallpaperSupported || !wm.isSetWallpaperAllowed) return "This phone doesn't let apps change the wallpaper right now."
+        if (!wm.isWallpaperSupported || !wm.isSetWallpaperAllowed) return LockState.Skip.NotAllowed to "This phone doesn't let apps change the wallpaper right now."
         return try {
             val id = next.inputStream().use { wm.setStream(it, null, false, WallpaperManager.FLAG_LOCK) }
-            if (id == 0) "Android didn't take the picture. Try again." else null
+            if (id == 0) LockState.Skip.Refused to "Android didn't take the picture. Try again." else null
         } catch (e: Exception) {
             Log.w(TAG, "couldn't set it: ${e.javaClass.simpleName}")
-            "Android didn't take the picture (${e.javaClass.simpleName})."
+            LockState.Skip.Refused to "Android didn't take the picture (${e.javaClass.simpleName})."
         }
     }
 

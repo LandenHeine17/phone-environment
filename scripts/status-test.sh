@@ -53,21 +53,25 @@ say "   (${#text} letters)"
 has "it says which build" "Build 0.1." "$text"
 hasnt "nothing private in it" zebra "$text"
 hasnt "no part failed" "couldn't be read" "$text"
-has "the laptop command didn't go through" "laptop command (WRITE_SECURE_SETTINGS) went through: no" "$text"
-has "the microphone is off" "record audio" "$(echo "$text" | grep "not allowed:")"
+has "the laptop command didn't go through" "bar) went through: no" "$text"
+has "the microphone is off" "microphone" "$(echo "$text" | grep "not allowed:")"
 has "notification access is on" "notification access: on, connected" "$text"
 has "the alarm is planned" "planned with Android" "$text"
 has "and it rang" "rang once" "$text"
 has "turned off" "turned off once" "$text"
 has "nothing ended it while it rang" "ended while it was ringing, and started again: never" "$text"
 has "the to-do and the note are counted" "1 notes, 1 to-dos" "$text"
+has "Immich and GitHub aren't connected" "Immich: not connected GitHub: not connected" "$(echo "$text" | grep -oE "(Immich|GitHub): not connected" | tr '\n' ' ')"
+has "the lock screen is the phone's" "lock screen: left to the phone" "$text"
+has "no feedback yet" "feedback notes: 0 not sent yet, 0 on GitHub" "$text"
+hasnt "no Android names for permissions" "_\|access fine\|record audio" "$(echo "$text" | sed -n '/^Permissions/,/^$/p')"
 has "so are the suggestions" "waiting" "$(echo "$text" | grep -A2 "Suggestions in")"
 
 say "--- something gets fixed"
 S pm grant $P android.permission.WRITE_SECURE_SETTINGS
 S am start -a android.settings.SETTINGS > /dev/null; sleep 3; S input keyevent KEYCODE_BACK; sleep 1
 status; text=$(shown)
-has "coming back it's read again" "laptop command (WRITE_SECURE_SETTINGS) went through: yes" "$text"
+has "coming back it's read again" "bar) went through: yes" "$text"
 
 say "--- sharing, from a page that was left open"
 S pm grant $P android.permission.RECORD_AUDIO; clock 123007152026.00 # while the page is open
@@ -80,7 +84,7 @@ xy=$(at "Stand-in" "$page"); [ -n "$xy" ] && S input tap $xy || bad "the stand-i
 got=$(S cat /data/data/$KEEP/files/got.txt)
 has "the page was from before" "made Dec 30 2026, 14:0" "$text"
 has "what arrives was made at the tap" "made Dec 30 2026, 14:1" "$got"
-has "and has what changed meanwhile" "record audio" "$(echo "$got" | grep -- "- allowed:")"
+has "and has what changed meanwhile" "microphone" "$(echo "$got" | grep -- "- allowed:")"
 hasnt "and nothing private arrived" zebra "$got"
 S input keyevent KEYCODE_BACK; sleep 1; home
 
@@ -90,7 +94,7 @@ S pm grant $P android.permission.ACCESS_FINE_LOCATION; clock 123007352026.00
 before=$(shown); check "the page is from before" "$(made "$text")" "$(made "$before")"
 tap Copy; sleep 3; shot 74-copied; text=$(shown); got=$(pasted)
 has "what's copied was made at the tap" "made Dec 30 2026, 14:3" "$got"
-has "and has what changed meanwhile" "access fine location" "$(echo "$got" | grep -- "- allowed:")"
+has "and has what changed meanwhile" "exact location" "$(echo "$got" | grep -- "- allowed:")"
 has "copying is counted too" "Share status: 2 times" "$got"
 check "the page shows exactly what was copied" "$got" "$text"
 hasnt "and nothing private was copied" zebra "$got"
@@ -99,6 +103,6 @@ S input keyevent KEYCODE_BACK; home
 say "--- an error says where it was"
 S am force-stop $P; S "echo garbagegarbagegarbage > $D/databases/\$(ls $D/databases | grep -m1 'db\$'); rm -f $D/databases/*-wal $D/databases/*-shm"
 home; sleep 5; status; text=$(shown); echo "$text" | sed -n '/^Problems/,$p' | tee -a "$OUT/result.txt"
-has "a broken database shows up" "database: " "$text"
-has "and that it was reset" "database was reset: yes" "$text"
+has "a broken database shows up" "saved data: " "$text"
+has "and that it was reset" "had to start over: yes" "$text"
 finish

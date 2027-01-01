@@ -80,6 +80,8 @@ class StatusReportTest {
             .putString("ideas_rules", "zebra=Zebra calendar").putString("ideas_terms", "zebra").putString("takeover_off_reason", "zebra")
             .commit()
         prefs("immich").putString("address", "https://photos.zebra.example:2283").putString("key", "zebraKey123").putString("album", "zebra-id").putString("album_name", "Zebra album").putString("Home", "zebra1,zebra2").commit()
+        prefs("immich").putString("trouble", "NoAnswer").putLong("trouble_at", now - 180_000).commit()
+        prefs("lock_screen").putBoolean("on", true).putString("source", "Immich").putInt("every", 0).putString("shown", "zebra1.jpg").putLong("at", now - 600_000).putLong("took", 340).putString("skipped", "NoPhotos").putLong("skipped_at", now - 120_000).commit()
         prefs("github").putString("login", "zebralogin").putString("key", "zebraKey").commit()
         prefs("keep_dark").putString("last", "${now - 7_200_000}|3000|1|true|Zebra mode").commit()
         prefs("model_store").putString("last_error", "zebra said no").putLong("last_batch", now).commit()
@@ -93,6 +95,7 @@ class StatusReportTest {
         c.learnedStats.record("r1")
         c.notes.add("Zebra gate code 4417")
         c.feedback.add("Zebra button is too small", spoken = false, mode = "Zebra mode", screen = "Home", appVersion = "0.1.1")
+        c.feedback.markSent(setOf(c.feedback.add("Zebra room is too slow", spoken = false, mode = null, screen = null, appVersion = "0.1.1")!!.id), 7)
         c.alarms.now { at, zone -> save(Alarm(1, 7, 0, label = "Zebra class", challenges = listOf(Challenge(Challenge.Kind.Math)), soundName = "zebra.mp3"), at, zone) }
         c.problems.add("capture (com.zebra.messages)", IllegalStateException("Zebra Smith: see you at 7"))
         c.problems.add("zebra area", "zebra said something at Zebra.place:12")
@@ -117,9 +120,11 @@ class StatusReportTest {
         for (bit in listOf("@", "://", "41.8", "103.6", "4417", "2283", "example")) assertFalse("$bit in\n$text", bit in text)
         assertFalse("a part couldn't be read:\n$text", "couldn't be read" in text)
         // And it still says what's useful.
-        has(text, "laptop command (WRITE_SECURE_SETTINGS) went through: no")
+        has(text, "laptop command (for dark mode, gray, animations and Samsung's bar) went through: no")
         has(text, "Google Tasks: connected, last sync 2 min ago")
-        has(text, "Immich: connected, 0 photos in the album, 2 picked for Home, 0 for the lock screen")
+        has(text, "Immich: connected, 0 photos in the album, 2 picked for Home, 0 for the lock screen; only syncs when you tap Sync now, last never; 0 picked photos still to copy to this phone; the last try, 3 min ago, had a problem: the server didn't answer")
+        has(text, "lock screen: Immich, 0 photos on this phone, a new one each time the screen turns off; last changed 10 min ago (it took 0.3 s); last time a change was skipped: 2 min ago, because there was no photo on this phone to show")
+        has(text, "GitHub: connected")
         has(text, "Gemma isn't imported")
         has(text, "1 set, 1 on, challenges: math")
         has(text, "last went light: 2 h ago, 3 s into a mode you made. The phone's own setting was switched to Light. Phone Env put it back to dark")
@@ -129,8 +134,9 @@ class StatusReportTest {
         has(text, "1 × never suggest, by subject, one chat")
         has(text, "1 × hide, one sender, caught once")
         has(text, "text by voice: once, last just now")
-        has(text, "1 notes, 1 to-dos, 1 feedback notes, 1 cards")
-        has(text, "capture: IllegalStateException at StatusReportTest.")
+        has(text, "1 notes, 1 to-dos, 1 cards")
+        has(text, "feedback notes: 1 not sent yet, 1 on GitHub and not fixed yet; fixed ones leave when you open Feedback, last checked never")
+        has(text, "reading a notification: IllegalStateException at StatusReportTest.")
         has(text, "other: an error this report can't name")
     }
 
@@ -143,6 +149,15 @@ class StatusReportTest {
         has(text, "none in 30 days")
         has(text, "no errors noted")
         assertTrue("short enough for a message: ${text.length}", text.length < 6_000)
+    }
+
+    /** A new permission shows up in the report by itself, so it gets words people understand too. */
+    @Test
+    fun everyPermissionItAsksForHasPlainWords() {
+        val asked = app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions!!
+            .filter { runCatching { app.packageManager.getPermissionInfo(it, 0).protection == android.content.pm.PermissionInfo.PROTECTION_DANGEROUS }.getOrDefault(false) }
+        assertTrue("$asked", asked.size > 5)
+        for (p in asked) assertFalse(p, StatusWords.permission(p) == p.substringAfterLast('.').lowercase().replace('_', ' '))
     }
 
     @Test
@@ -170,7 +185,7 @@ class StatusReportTest {
             listOf(
                 "modes: SQLiteFullException at ModeRepository.modes:26, 2 times, last 1 min ago in build 189",
                 "crash: IllegalArgumentException at HomePlane.draw:12, once, last 1 h ago in an older build",
-                "database: file wasn't a database, once, last 3 h ago in build 189",
+                "saved data: the file was damaged, once, last 3 h ago in build 189",
                 "crash: an error this report can't name, once, last 5 h ago in build 189",
             ),
             lines,
@@ -209,10 +224,10 @@ class StatusReportTest {
         val lines = StatusWords.suggestions(
             listOf(IdeaCount("Invite", "event", "added", "", 3), IdeaCount("Invite", "event", "notgoing", "", 1), IdeaCount("Ask", "task", "task", "", 2), IdeaCount("Ask", "task", "skipped", "ai", 1), IdeaCount(null, "event", "expired", "", 1)),
         )
-        assertEquals("all 8: 3 Calendar, 2 To-do, 1 No, 1 passed unanswered, 1 thrown out by the AI", lines[0])
+        assertEquals("all 8: 3 Calendar, 2 To-do, 1 No, 1 its day passed with no answer, 1 thrown out by the AI", lines[0])
         assertEquals("asks: 2 To-do, 1 thrown out by the AI", lines[1])
         assertEquals("invites: 3 Calendar, 1 No", lines[2])
-        assertEquals("from before December 31: 1 passed unanswered", lines[3])
+        assertEquals("from before December 31: 1 its day passed with no answer", lines[3])
     }
 
     @Test

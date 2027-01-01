@@ -143,9 +143,10 @@ If Home is broken or crashing:
   their own, `feedback-pictures`. This repo is public, so those pictures are too.
 - **Share status:** Settings → Share status shows how Phone Env is set up and doing on this phone: the build, permissions,
   connections, alarms, which parts get used, how suggestions were answered, error types. You read it, then share it with
-  Claude (or copy it). It's made of counts, switches and times, so no messages, names of people, chats or apps, notes,
-  to-dos, events, places, accounts or addresses. Nothing is sent by itself. `StatusReportTest` puts something private in
-  every store and checks that none of it comes out. This repo is public: never put a real report in it.
+  Claude (or copy it). Both read everything again at the tap, so it's never old. It's made of counts, switches and times,
+  so no messages, names of people, chats or apps, notes, to-dos, events, places, accounts or addresses. Nothing is sent by
+  itself. `StatusReportTest` puts something private in every store and checks that none of it comes out. This repo is
+  public: never put a real report in it.
 - **When something breaks:** three crashes in two minutes turn on safe mode (plain Home). A database
   that can't open is reset and Home says so. The problem log holds error types, never your messages.
 

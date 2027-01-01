@@ -123,7 +123,7 @@ class StatusReportTest {
         has(text, "last went light: 2 h ago, 3 s into a mode you made. The phone's own setting was switched to Light. Phone Env put it back to dark")
         has(text, "4 modes, 1 of your own")
         has(text, "all 5: ")
-        has(text, "invites: 1 waiting, 1 Calendar")
+        has(text, "invites: 1 Calendar, 1 waiting")
         has(text, "1 × never suggest, by subject, one chat")
         has(text, "1 × hide, one sender, caught once")
         has(text, "text by voice: once, last just now")
@@ -186,7 +186,7 @@ class StatusReportTest {
         val lines = StatusWords.suggestions(
             listOf(IdeaCount("Invite", "event", "added", "", 3), IdeaCount("Invite", "event", "notgoing", "", 1), IdeaCount("Ask", "task", "task", "", 2), IdeaCount("Ask", "task", "skipped", "ai", 1), IdeaCount(null, "event", "expired", "", 1)),
         )
-        assertEquals("all 8: 3 Calendar, 2 To-do, 1 No, 1 thrown out by the AI, 1 passed unanswered", lines[0])
+        assertEquals("all 8: 3 Calendar, 2 To-do, 1 No, 1 passed unanswered, 1 thrown out by the AI", lines[0])
         assertEquals("asks: 2 To-do, 1 thrown out by the AI", lines[1])
         assertEquals("invites: 3 Calendar, 1 No", lines[2])
         assertEquals("from before December 31: 1 passed unanswered", lines[3])

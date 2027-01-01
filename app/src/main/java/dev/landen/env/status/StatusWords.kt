@@ -118,7 +118,7 @@ internal object StatusWords {
     /** "invites: 3 Calendar, 1 No", one line for each kind of message. */
     fun suggestions(counts: List<IdeaCount>): List<String> {
         fun tally(l: List<IdeaCount>) = l.groupBy { answer(it) ?: "other" }.mapValues { e -> e.value.sumOf { it.n } }.entries
-            .sortedByDescending { it.value }.joinToString(", ") { "${it.value} ${it.key}" }
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).joinToString(", ") { "${it.value} ${it.key}" }
         if (counts.isEmpty()) return listOf("none in 30 days")
         val bySort = counts.groupBy { c -> Sort.parse(c.sort) }
         return listOf("all ${counts.sumOf { it.n }}: ${tally(counts)}") +

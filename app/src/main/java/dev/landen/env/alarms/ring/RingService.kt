@@ -109,6 +109,11 @@ class RingService : Service() {
         RingActivity.show(this)
         awaySince = 0
         tick()
+        // The same turn of ringing as the last one this remembers, in a new process: that one was cut off.
+        val turn = "${ring.id} ${ring.since}"
+        val last = AlarmPrefs.of(this)
+        if (last.getString(TURN, null) != turn) last.edit().putString(TURN, turn).apply()
+        else if (fresh && !ring.test) store.now { t, _ -> cutOff(t) }
     }
 
     private fun tick() {
@@ -129,7 +134,7 @@ class RingService : Service() {
             store.now { t, _ -> nobodyThere(ring.id, t) }
             return
         }
-        if (clock - lastKept > 20_000) {
+        if (clock - lastKept > KEPT_MS) {
             lastKept = clock
             AlarmScheduler.keepRinging(this, true)
             wake?.acquire(WAKE_MS)
@@ -190,8 +195,11 @@ class RingService : Service() {
     companion object {
         private const val TAG = "EnvAlarms"
         private const val TICK = 500L
+        private const val TURN = "turn"
         private const val AT_LEAST = 2 * 60_000L
-        /** Renewed every 20 seconds while it rings. */
+        /** How often the check that brings it back is put off, while it's still there to do so. */
+        private const val KEPT_MS = 5_000L
+        /** Renewed with it. */
         private const val WAKE_MS = 5 * 60_000L
         @Volatile private var running = false
 

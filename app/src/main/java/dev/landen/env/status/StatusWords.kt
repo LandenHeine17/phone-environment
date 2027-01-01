@@ -1,5 +1,7 @@
 package dev.landen.env.status
 
+import android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED
+import android.app.ApplicationExitInfo
 import dev.landen.env.core.ProblemLog
 import dev.landen.env.data.IdeaCount
 import dev.landen.env.ideas.IdeaStatus
@@ -91,6 +93,52 @@ internal object StatusWords {
             "$what, ${times(times.size)}, last ${ago(last.time, now)}" + if (last.build > 0) " in build ${last.build}" else " in an older build"
         } + if (groups.size > most) listOf("and ${groups.size - most} other kinds") else emptyList()
     }
+
+    /** One time a process of Phone Env ended, from Android's own notes. [overLimit]: it used more memory than Android 17 lets one app have. */
+    class End(val process: String?, val reason: Int, val importance: Int, val at: Long, val overLimit: Boolean = false) {
+        /** Nothing was going on in it. */
+        val idle get() = importance >= IMPORTANCE_CACHED
+        val alarms get() = process?.substringAfter(':', "") == "alarm"
+    }
+
+    /**
+     * Android ends a process that has nothing to do whenever it wants the memory, and starts it again when
+     * it's needed. That's ordinary, so it's kept apart from one that ended in the middle of something.
+     */
+    fun ends(all: List<End>, now: Long): List<String> {
+        val recent = all.filter { now - it.at < 14 * DAY }
+        val told = recent.mapNotNull { e -> ended(e)?.let { e to it } }
+        val (tidied, real) = told.partition { (e, what) -> e.idle && what == OUT_OF_MEMORY }
+        fun lines(l: List<Pair<End, String>>) = list(l.groupBy { it.second }.map { (what, t) -> "$what ${times(t.size)}, last ${ago(t.maxOf { it.first.at }, now)}" })
+        return listOfNotNull(
+            "ended by Android in 14 days: ${lines(real.map { (e, what) -> e to what + part(e) })}",
+            "put away while idle to free memory, which is normal (alarms start again by themselves): ${lines(tidied.map { (e, _) -> e to if (e.alarms) "alarms" else "Phone Env${part(e)}" })}",
+            // Android only keeps the last few, so older ones are gone.
+            if (all.size >= KEPT && recent.size == all.size) "Android's notes on this only go back ${span(now - recent.minOf { it.at })}" else null,
+        )
+    }
+
+    private fun part(e: End) = when (e.process?.substringAfter(':', "")) { "alarm" -> " (alarms)"; "extract" -> " (AI)"; else -> "" }
+
+    private const val OUT_OF_MEMORY = "out of memory"
+    private const val KEPT = 16
+    /** ApplicationExitInfo.REASON_MEMORY_LIMITER, newer than the Android this is built with. Before that it's "other". */
+    private const val MEMORY_LIMITER = 17
+
+    /** Null for the ordinary ways a process ends (an update, a permission change, Android tidying up). */
+    private fun ended(e: End): String? = when (e.reason) {
+        ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE -> "crashed"
+        ApplicationExitInfo.REASON_ANR -> "froze"
+        ApplicationExitInfo.REASON_LOW_MEMORY -> OUT_OF_MEMORY
+        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "used too much"
+        ApplicationExitInfo.REASON_USER_REQUESTED -> "stopped by hand"
+        ApplicationExitInfo.REASON_FREEZER -> "stopped while frozen"
+        ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "couldn't start"
+        MEMORY_LIMITER -> OVER
+        else -> if (e.overLimit) OVER else null
+    }
+
+    private const val OVER = "used more memory than Android allows"
 
     fun times(n: Int) = if (n == 1) "once" else "$n times"
 

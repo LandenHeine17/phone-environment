@@ -14,6 +14,8 @@ import dev.landen.env.MainActivity
  */
 object AlarmScheduler {
     private const val TAG = "EnvAlarms"
+    /** The longest it can be gone. */
+    private const val KEEP_MS = 15_000L
 
     fun sync(context: Context, old: AlarmBook, new: AlarmBook) {
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return
@@ -45,13 +47,14 @@ object AlarmScheduler {
 
     /**
      * While one rings: come back in a moment and make sure it still does. If Android ends the process that
-     * plays the sound, this starts it again.
+     * plays the sound, this starts it again. Android also does that by itself, within seconds the first time,
+     * but it waits longer each time it has to.
      */
     fun keepRinging(context: Context, on: Boolean) {
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return
         val pending = pending(context, AlarmReceiver.STILL_RINGING, 0)
         if (!on) return alarms.cancel(pending)
-        runCatching { alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 45_000, pending) }
+        runCatching { alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + KEEP_MS, pending) }
     }
 
     private fun pending(context: Context, action: String, id: Int): PendingIntent = PendingIntent.getBroadcast(

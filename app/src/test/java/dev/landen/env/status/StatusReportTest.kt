@@ -2,6 +2,8 @@ package dev.landen.env.status
 
 import android.app.Application
 import android.content.Context
+import android.app.ActivityManager.RunningAppProcessInfo
+import android.app.ApplicationExitInfo
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import dev.landen.env.alarms.Alarm
@@ -173,6 +175,27 @@ class StatusReportTest {
             ),
             lines,
         )
+    }
+
+    @Test
+    fun endingWhileIdleIsToldApartFromEndingWhileRinging() {
+        val hour = 60 * 60_000L
+        fun end(hours: Int, process: String, reason: Int, importance: Int, over: Boolean = false) = StatusWords.End(process, reason, importance, now - hours * hour, over)
+        val memory = ApplicationExitInfo.REASON_LOW_MEMORY; val idle = RunningAppProcessInfo.IMPORTANCE_CACHED; val rings = RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+        val app = "dev.landen.env"; val alarm = "$app:alarm"
+        val tidied = listOf(end(3, alarm, memory, idle), end(9, alarm, memory, idle), end(20, "$app:extract", memory, idle), end(30, app, ApplicationExitInfo.REASON_PACKAGE_UPDATED, 100), end(15 * 24, app, ApplicationExitInfo.REASON_CRASH, 100))
+        assertEquals(
+            listOf(
+                "ended by Android in 14 days: none",
+                "put away while idle to free memory, which is normal (alarms start again by themselves): alarms 2 times, last 3 h ago, Phone Env (AI) once, last 20 h ago",
+            ),
+            StatusWords.ends(tidied, now),
+        )
+        val real = StatusWords.ends(tidied + end(1, alarm, memory, rings) + end(2, app, ApplicationExitInfo.REASON_OTHER, 100, over = true) + end(4, alarm, ApplicationExitInfo.REASON_CRASH, idle), now)
+        assertEquals("ended by Android in 14 days: crashed (alarms) once, last 4 h ago, out of memory (alarms) once, last 1 h ago, used more memory than Android allows once, last 2 h ago", real[0].let { l -> l.substringBefore(": ") + ": " + l.substringAfter(": ").split(Regex(", (?!last)")).sorted().joinToString(", ") })
+        assertEquals(2, real.size)
+        // Android only keeps the last 16 or so: then older ones are simply not known.
+        assertEquals("Android's notes on this only go back 16 h", StatusWords.ends((1..16).map { end(it, alarm, memory, idle) }, now).last())
     }
 
     @Test

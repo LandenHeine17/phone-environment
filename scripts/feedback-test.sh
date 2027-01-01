@@ -75,6 +75,9 @@ has "an hour later on the clock in Lincoln" "4:00" "$page"
 line=$(echo "$page" | grep -oE 'text="[^"]*"' | grep -A2 "Return the library book" | tail -n +2 | tr '\n' ' ')
 has "a to-do with only a day stays on that day" "Today" "$line"
 S cmd alarm set-timezone America/Denver > /dev/null; sleep 6; has "and back again" "3:00" "$(texts)"
+room review 4; S cmd alarm set-timezone America/Chicago > /dev/null; sleep 3; page=$(texts)
+has "a suggestion too, with Review open: 3 PM in Mountain is 4 PM there" "4 PM" "$page"; has "and 7 PM Lincoln time is 7" "7 PM" "$page"
+S cmd alarm set-timezone America/Denver > /dev/null; sleep 1
 for r in feed review feedback alarms; do room $r 3; S cmd alarm set-timezone America/Chicago > /dev/null; sleep 2; shot 84-$r; S cmd alarm set-timezone America/Denver > /dev/null; sleep 1; done
 
 say "--- notes that are on GitHub already"

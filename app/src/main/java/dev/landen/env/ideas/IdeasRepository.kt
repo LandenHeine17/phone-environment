@@ -247,7 +247,9 @@ class IdeasRepository(
             } else {
                 val sort = ext?.sort ?: if (old.kind == KIND_TASK) Sort.Ask else Sort.Notice
                 val reason = old.reason?.takeUnless { it in OLD_REASONS }
-                dao.update(old.copy(sort = sort.name, topic = ext?.topic.orEmpty(), place = place, messageAt = input?.postTime, reason = reason))
+                // The old reading named a to-do by quoting the message. A name you typed isn't in the message, so it stays.
+                val quoted = ext != null && ext.kind == IdeaKind.Task && old.kind == KIND_TASK && input.text.contains(old.title.removePrefix("${input.sender}: ").removeSuffix("…").trim(), ignoreCase = true)
+                dao.update(old.copy(title = if (quoted) ext.what else old.title, sort = sort.name, topic = ext?.topic.orEmpty(), place = place, messageAt = input?.postTime, reason = reason))
             }
         }
         moved

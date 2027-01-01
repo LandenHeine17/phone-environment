@@ -31,16 +31,27 @@ for m in re.finditer(r'<node [^>]*>', sys.stdin.read()):
 " "$1"; }
 tap() { local at; at=$(where "$1"); [ -n "$at" ] || { fail "nothing says '$1'"; return 1; }; S input tap $at; sleep 2; }
 hold() { local at; at=$(where "$1"); [ -n "$at" ] || { fail "nothing says '$1' to hold"; return 1; }; S input swipe $at $at 900; sleep 2; }
-# The answer button on the card with this title: the first one of that name under it.
-answer() { local at; at=$(ui | python3 -c "
+# Presses an answer on the card with this title: the nearest one of that name below it, scrolling down from the top until all of it shows.
+answer() {
+  local at i; [ -n "$1" ] || { fail "no card to answer with '$2'"; return 1; }
+  for i in 1 2 3; do S input swipe 540 700 540 2000 200; done; sleep 2
+  for i in $(seq 9); do
+    at=$(ui | python3 -c "
 import sys,re,html
-card,b=sys.argv[1:]; seen=False
+card,b=sys.argv[1:]; top=None; found=[]
 for m in re.finditer(r'<node [^>]*>', sys.stdin.read()):
     a=dict(re.findall(r'([\w-]+)=\"([^\"]*)\"', m.group(0))); s=html.unescape(a.get('text',''))
-    if s==card: seen=True
-    elif seen and s==b:
-        x=list(map(int,re.findall(r'\d+',a['bounds']))); print((x[0]+x[2])//2,(x[1]+x[3])//2); break
-" "$1" "$2"); [ -n "$at" ] || { fail "no '$2' on '$1'"; return 1; }; S input tap $at; sleep 2; }
+    x=list(map(int,re.findall(r'\d+',a.get('bounds',''))))
+    if s==card: top=x[1]
+    elif s==b: found.append(x)
+found=[x for x in found if top is not None and x[1]>top and x[3]<2150 and x[3]-x[1]>30]
+if found: x=min(found,key=lambda x:x[1]); print((x[0]+x[2])//2,(x[1]+x[3])//2)
+" "$1" "$2")
+    [ -n "$at" ] && { S input tap $at; sleep 2; return 0; }
+    S input swipe 540 1500 540 1100 600; sleep 1
+  done
+  fail "no '$2' on '$1'"; return 1
+}
 review() { S am start -n $P/.MainActivity --es $P.SCREEN review > /dev/null; sleep 4; }
 home() { S input keyevent KEYCODE_HOME > /dev/null; sleep 3; }
 
@@ -125,16 +136,13 @@ check "another chat still does" 1 "$(db "select count(*) from calendar_ideas whe
 
 review
 milk=$(db "select title from calendar_ideas where status='review' and kind='task' and title like '%milk%'")
-S input swipe 540 1700 540 700 300; sleep 2; [ -n "$(where "$milk")" ] || { S input swipe 540 700 540 1900 300; sleep 2; }
 answer "$milk" "To-do"; sleep 1
 check "To-do puts it on your list" 1 "$(db "select count(*) from todos where status='active' and title='$milk'")"
-review; S input swipe 540 700 540 1900 300; sleep 2
+review
 dinner=$(db "select title from calendar_ideas where status='review' and title like '%Dinner%'")
-[ -n "$(where "$dinner")" ] || { S input swipe 540 1700 540 900 300; sleep 2; }
 answer "$dinner" "Calendar"; sleep 2; shot 97-added
 has "Calendar puts it on your calendar" "Dinner" "$(S "content query --uri $C/events --projection title")"
 review; meeting=$(db "select title from calendar_ideas where status='review' and title like '%Meeting'")
-[ -n "$(where "$meeting")" ] || { S input swipe 540 700 540 1900 300; sleep 2; }
 answer "$meeting" "No"; shot big-98-no
 has "No says what it did" "No more meeting announcements from Rover" "$(ui)"
 tap Undo; sleep 1

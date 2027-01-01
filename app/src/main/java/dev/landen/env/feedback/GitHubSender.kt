@@ -61,6 +61,10 @@ class GitHubSender(
         _login.value = null
     }
 
+    /** The repo's issues, read with your key if it's set up. */
+    suspend fun issues(): List<FeedbackIssue> =
+        FeedbackIssues.read(repo, prefs.getString("key", null)?.let { k -> withContext(Dispatchers.IO) { runCatching { safe.unlock(k) }.getOrNull() } }, api)
+
     sealed interface Sent {
         data class Done(val url: String, val issue: Int? = null) : Sent
         data class Problem(val text: String) : Sent

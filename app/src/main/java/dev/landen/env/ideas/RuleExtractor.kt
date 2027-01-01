@@ -356,6 +356,9 @@ object RuleExtractor {
     }
 
     /** What to call whoever asked: "Sam", but "Dr. Hahn" and "Roommate Jay". */
+    private val toAll = Regex("(?i)\\b(everyone|everybody|you all|y'?all|each of you)\\b")
+    private val runsOut = Regex("(?i)\\b(?:out of|low on|need|no more) (?:more |some |a |the )?([a-z][a-z ]{2,24}?)(?=,|\\.|!| can\\b| could\\b| and\\b| so\\b|$)")
+
     private fun askedBy(who: String?): String? {
         val w = who?.trim()?.split(' ')?.filter { it.isNotEmpty() } ?: return null
         if (w.isEmpty() || !w[0].first().isLetter()) return null
@@ -410,7 +413,8 @@ object RuleExtractor {
         if (getItDone.containsMatchIn(title)) t.substringBefore(part, "").trim(' ', ',', '.').takeIf { it.length in 4..70 }?.let { title = it.replaceFirstChar { c -> c.uppercase() } }
         // "We're out of toilet paper, can you grab some": some what?
         Regex("(?i)^(grab|get|buy|pick up|bring|order) (some|more|one|it|them)( more)?\\b").find(title)?.let { m ->
-            Regex("(?i)\\b(?:out of|low on|need|no more) (?:more |some |a |the )?([a-z][a-z ]{2,24}?)(?=,|\\.|!| can\\b| could\\b| and\\b| so\\b|$)").find(t)?.let { of -> title = m.groupValues[1] + " " + of.groupValues[1] + title.substring(m.range.last + 1) }
+            val said = listOf(t) + recent(input).filter { it.who != "\u0000you" }.asReversed().take(2).map { it.text }
+            said.firstNotNullOfOrNull { runsOut.find(it) }?.let { of -> title = m.groupValues[1] + " " + of.groupValues[1] + title.substring(m.range.last + 1) }
         }
         // "Bring your student ID" at the end of a mail to everyone, with no day: not a to-do.
         if (email && date == null && verb in extras) return null
@@ -697,6 +701,8 @@ object RuleExtractor {
         if (date != null) t = strip(t, date)
         val who = askedBy(s.who)
         if (who != null) t = t.replace(Regex("(?i)\\bme\\b"), who).replace(Regex("\\bmy\\b"), "$who's")
+        // "Can everyone send me their size": yours, for you.
+        toAll.find(s.text)?.takeIf { s.text.indexOf(t.substringBefore(' '), it.range.last, ignoreCase = true) > 0 }?.let { t = t.replace(Regex("(?i)\\btheir\\b"), "your") }
         t = t.replace(Regex("(?i) (sometime|some time)( soon)?( (this|next) (week|weekend|month))?\\b"), "")
         t = t.replace(Regex("\\s+"), " ").replace(Regex("(?i)[ ,]+(please|pls|plz|thanks|thx|asap|by|before|on|at|until)$"), "").trim().trimEnd('.', '!', '?', ',', ' ')
         // The reason isn't part of the to-do: "finish the training or you can't be in the shop".

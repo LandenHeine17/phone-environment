@@ -43,6 +43,8 @@ data class ImmichState(
     val syncing: Boolean = false,
     /** Picked photos still on their way. */
     val getting: Int = 0,
+    /** Picked photos that didn't get here (no connection, say). Nothing tries again until you pick or sync. */
+    val waiting: Int = 0,
     val problem: String? = null,
     /** What kind of problem that is, when Immich itself was the trouble. */
     val trouble: ImmichError.Kind? = null,
@@ -55,7 +57,7 @@ data class ImmichState(
 }
 
 /**
- * An album on your Immich server, kept in step, and which of its photos you picked for Home and for the
+ * An album on your Immich server, read when you choose it or tap Sync now, and which of its photos you picked for Home and for the
  * lock screen. Only picked photos are copied to the phone (scaled to the screen), so they show with no
  * connection too. Immich is only ever read. Nothing of it is in the database, a backup or a log.
  */
@@ -151,12 +153,11 @@ class ImmichPhotos(context: Context, private val looks: ModeLooksStore, private 
         sync()
     }
 
-    /** Reads the album again if that's longer than [maxAgeMs] ago, and gets picked photos that aren't here yet. */
-    suspend fun sync(maxAgeMs: Long = 0) = withContext(Dispatchers.IO) {
+    /** Reads the album again and gets picked photos that aren't here yet. Only ever because you asked. */
+    suspend fun sync() = withContext(Dispatchers.IO) {
         busy.withLock {
             val s = _state.value
             val album = s.albumId ?: return@withLock
-            if (System.currentTimeMillis() - s.syncedAt in 0 until maxAgeMs) return@withLock
             _state.update { it.copy(syncing = true) }
             try {
                 val c = client()
@@ -221,7 +222,7 @@ class ImmichPhotos(context: Context, private val looks: ModeLooksStore, private 
             }
             if (failed.isNotEmpty()) _state.update { it.copy(problem = if (failed.size == 1) "One photo couldn't be read, so it's left out." else "${failed.size} photos couldn't be read, so they're left out.") }
         } finally {
-            _state.update { it.copy(getting = 0) }
+            _state.update { it.copy(getting = 0, waiting = missing().size) }
             announce()
         }
         // Looked at for faces now, so the lock screen's change is quick while the phone wants to sleep.
@@ -310,7 +311,7 @@ class ImmichPhotos(context: Context, private val looks: ModeLooksStore, private 
             lock = picks(Place.Lock),
             syncedAt = prefs.getLong("synced", 0),
             soft = prefs.getBoolean("soft", false),
-        )
+        ).let { s -> s.copy(waiting = (s.showing(Place.Home) + s.showing(Place.Lock)).distinct().count { !copy(it).exists() }) }
     }
 
     private companion object {

@@ -36,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -71,7 +70,6 @@ import dev.landen.env.immich.Place
 import dev.landen.env.looks.Backdrop
 import dev.landen.env.looks.ModeLooksStore
 import dev.landen.env.looks.Picture
-import kotlinx.coroutines.launch
 
 private enum class Filter(val title: String) { All("All"), Picked("Picked"), Left("Not picked") }
 
@@ -88,7 +86,6 @@ internal fun ImmichPickPage(c: AppContainer, place: Place, onPlace: (Place) -> U
     val shown = remember(s.photos, filter, place) {
         when (filter) { Filter.All -> s.photos; Filter.Picked -> s.photos.filter { it in picks }; Filter.Left -> s.photos.filter { it !in picks } }
     }
-    LaunchedEffect(Unit) { c.appScope.launch { c.immich.sync(maxAgeMs = 60_000) } }
 
     val inUse = if (place == Place.Home) looks[ModeLooksStore.BACKGROUND]?.backdrop == Backdrop.Immich else lock.source == Backdrop.Immich
     EnvPanel(
@@ -114,7 +111,7 @@ internal fun ImmichPickPage(c: AppContainer, place: Place, onPlace: (Place) -> U
         }
         if (shown.isEmpty()) {
             if (s.syncing && s.photos.isEmpty()) PageText("Reading the album…")
-            else EmptyState(EnvIcons.Picture, if (s.photos.isEmpty()) "No photos in this album" else "Nothing here", if (filter == Filter.Picked) "Tap photos under All to pick them for ${where(place)}." else if (s.photos.isEmpty()) "Add some in Immich and they show up here." else "You picked them all.")
+            else EmptyState(EnvIcons.Picture, if (s.photos.isEmpty()) "No photos in this album" else "Nothing here", if (filter == Filter.Picked) "Tap photos under All to pick them for ${where(place)}." else if (s.photos.isEmpty()) "Add some in Immich, then tap Sync now on the Wallpaper page." else "You picked them all.")
         } else LazyVerticalGrid(
             columns = GridCells.Fixed(3),
             state = rememberLazyGridState(),

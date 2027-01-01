@@ -52,6 +52,17 @@ m = re.search(r"id=(\d+)", part[1]) if len(part) > 1 else None
 print(m.group(1) if m else "none")' "$1"; }
 lock_again() { S input keyevent KEYCODE_SLEEP; sleep "${1:-5}"; S input keyevent KEYCODE_WAKEUP; sleep 2; }
 unlock() { S wm dismiss-keyguard; sleep 2; }
+photos_here() { S ls $D/files/looks/immich | grep -c jpg; }
+synced() { S cat $D/shared_prefs/immich.xml | grep -o 'synced" value="[0-9]*' | grep -o '[0-9]*$'; }
+six_hours() { # is the album still on Android's schedule (builds 139 to 222 read it every 6 hours)?
+  rm -rf work; mkdir work
+  for f in androidx.work.workdb androidx.work.workdb-wal androidx.work.workdb-shm; do adb pull $D/no_backup/$f work/$f > /dev/null 2>&1; done
+  python3 -c '
+import sqlite3
+rows = sqlite3.connect("work/androidx.work.workdb").execute("select w.state, w.interval_duration from workspec w join workname n on n.work_spec_id = w.id where n.name = \"immich\"").fetchall()
+# 0 waiting, 1 running, 4 blocked; anything else has ended
+print("every %d h" % (rows[0][1] // 3600000) if rows and rows[0][0] in (0, 1, 4) else "no")'
+}
 
 python3 -m pip install -q pillow 2>&1 | tail -1
 "$HERE/immich-server.sh" "${IMMICH_VERSION:-v4.0.1}" 8 || { say "FAIL  no Immich to test with"; exit 1; }
@@ -68,8 +79,10 @@ for _ in 1 2 3 4 5; do
   case "$(S cmd role get-role-holders android.app.role.HOME)" in *$P*) break ;; esac; sleep 3
 done
 S dumpsys deviceidle whitelist +$P > /dev/null
-home; sleep 6; home; S am force-stop $P; sleep 1
-D=/data/data/$P; owner=$(S stat -c %u $D)
+home; sleep 6; home; D=/data/data/$P
+say "the last release checks the album by itself: $(six_hours)"
+S am force-stop $P; sleep 1
+owner=$(S stat -c %u $D)
 python3 -c "
 from PIL import Image
 import os
@@ -85,6 +98,7 @@ adb install -r "$NEW" > "$OUT/install.txt" 2>&1; has "installs over the last rel
 home; sleep 20; home; shot 01-album-after-update
 has "the background settings are still there" "Album|0.20|false|false|5" "$(S cat $D/shared_prefs/mode_looks.xml)"
 check "and the album still shows" "2" "$(hue 01-album-after-update)"
+check "nothing checks the album by itself anymore" "no" "$(six_hours)"
 SYSTEM=$(wallpaper system); LOCKED=$(wallpaper lock)
 
 say "--- connect"
@@ -153,9 +167,13 @@ check "only photos picked for Home, both of them" "1 3" "$(echo $seen | tr ' ' '
 alive
 say "--- the album changes"
 python3 "$HERE/immich-fill.py" remove 1; python3 "$HERE/immich-fill.py" add
-page Immich; tap "Sync now"; sleep 8
-check "the one that left is gone from the phone" "3" "$(S ls $D/files/looks/immich | grep -c jpg)"
-tap "Home"; sleep 5; shot 40-after-sync
+was=$(synced); home; page Background; page Immich; sleep 3; tap "Home"; sleep 5; page Main; home
+check "opening the pages doesn't sync" "$was" "$(synced)"; check "so the photos are as they were" "4" "$(photos_here)"
+page Background; tap "Home"; find_down "Sync now"; shot 39-before-sync; has "it says when it last did" "8 photos. Synced" "$(texts)"
+tap "Sync now"; sleep 8; shot 39-synced; [ "$(synced)" != "$was" ] && say "ok    Sync now on the Wallpaper page does" || fail "Sync now on the Wallpaper page did nothing"
+has "and says so" "Synced just now" "$(texts)"
+check "the one that left is gone from the phone" "3" "$(photos_here)"
+page Immich; tap "Home"; sleep 5; shot 40-after-sync
 has "the new one is there to pick" "Photo 8" "$(texts)"; hasnt "but not picked" "Photo 1, picked" "$(texts)"
 home; seen=""
 for i in 1 2 3; do page Main; home; sleep 4; shot "41-home-$i"; seen="$seen $(hue "41-home-$i")"; done
@@ -163,8 +181,10 @@ check "Home shows the one that's left" "3 3 3" "$(echo $seen)"
 
 say "--- Immich can't be reached"
 (cd immich && docker compose stop immich-server > /dev/null 2>&1)
-page Immich; tap "Sync now"; sleep 14; shot 50-offline
-has "it says so" "reach Immich" "$(texts)"
+page Background; tap "Home"; find_down "Sync now"; tap "Sync now"; sleep 14; shot 50-offline
+has "it says so on the Wallpaper page" "reach Immich" "$(texts)"; check "and the photos stay" "3" "$(photos_here)"
+page Immich; has "and on the Immich page" "reach Immich" "$(texts)"; tap "Home"; sleep 3; tap "Photo 4"; sleep 14; page Main; page Immich; shot 50-waiting
+has "a photo picked now waits" "1 photo you picked isn" "$(texts)"; tap "Home"; sleep 3; tap "Photo 4"; sleep 3; page Main
 lock_again; shot 51-offline-lock; h=$(hue 51-offline-lock); case "$h" in 2|3|5) say "ok    the lock screen goes on: $h" ;; *) fail "the lock screen shows $h" ;; esac
 unlock; S am force-stop $P; home; sleep 6; home; lock_again; shot 52-restarted; a=$(hue 52-restarted); unlock; lock_again; shot 53-restarted; b=$(hue 53-restarted); unlock
 [ "$a" != "$b" ] && say "ok    and after a restart: $a, then $b" || fail "after a restart it stays on $a"

@@ -176,7 +176,7 @@ internal fun WallpaperPage(c: AppContainer, nav: SettingsNav) {
             GroupDivider()
             SettingRow(
                 "Immich",
-                subtitle = if (!immich.connected) "Not connected" else immich.albumName?.let { "$it. ${syncLine(immich)}" } ?: "No album chosen yet",
+                subtitle = if (!immich.connected) "Not connected" else immich.albumName?.let { "$it, ${photos(immich.photos.size)}" } ?: "No album chosen yet",
                 icon = EnvIcons.Cloud,
                 onClick = { nav.open(SettingsPage.Immich) },
             )
@@ -378,7 +378,11 @@ internal fun WallpaperChoices(
             Backdrop.Immich -> {
                 Text(when (picked.size) { 0 -> "No photos picked"; 1 -> "1 photo"; else -> "${picked.size} photos, one at random" }, style = MaterialTheme.typography.titleSmall)
                 Thumbs(picked.take(THUMBS), { it }, onPick = ::openImmich) { c.immich.small(it) }
-                OutlinedButton(onClick = ::openImmich) { Text("Pick photos") }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = ::openImmich) { Text("Pick photos") }
+                    SyncNow(c, immich)
+                }
+                Small(syncLine(immich))
                 immich.problem?.let { Small(it, MaterialTheme.colorScheme.error) }
             }
             else -> {

@@ -143,14 +143,13 @@ private fun Albums(c: AppContainer, s: ImmichState, onDone: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Showing(c: AppContainer, nav: SettingsNav, s: ImmichState, onChange: () -> Unit) {
-    LaunchedEffect(Unit) { c.appScope.launch { c.immich.sync(maxAgeMs = 60_000) } }
     PageCard {
         Text(s.albumName ?: "Your album", style = MaterialTheme.typography.titleMedium)
         Small(syncLine(s))
         s.problem?.let { Small(it, MaterialTheme.colorScheme.error) }
         if (s.soft) Small("Your key can't download full photos, so these are Immich's smaller copies and look softer. Make a key with asset.download ticked and use it under Change the address or key.")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { c.appScope.launch { c.immich.sync() } }, enabled = !s.syncing) { Text("Sync now") }
+            SyncNow(c, s)
             TextButton(onClick = onChange) { Text("Change album") }
         }
     }
@@ -186,7 +185,13 @@ private fun Forget(c: AppContainer) {
     )
 }
 
-private fun photos(n: Int) = if (n == 1) "1 photo" else "$n photos"
+/** The only thing that looks for new photos. It goes on if you leave the page. */
+@Composable
+internal fun SyncNow(c: AppContainer, s: ImmichState) {
+    OutlinedButton(onClick = { c.appScope.launch { c.immich.sync() } }, enabled = s.albumId != null && !s.syncing) { Text(if (s.syncing) "Syncing…" else "Sync now") }
+}
+
+internal fun photos(n: Int) = if (n == 1) "1 photo" else "$n photos"
 
 private fun pickedLine(n: Int) = when (n) { 0 -> "None picked yet"; 1 -> "1 photo picked"; else -> "$n photos picked" }
 
@@ -195,5 +200,6 @@ internal fun syncLine(s: ImmichState): String = when {
     s.getting > 0 -> "${photos(s.photos.size)}. Copying ${s.getting} to your phone…"
     s.syncing -> "${photos(s.photos.size)}. Syncing…"
     s.syncedAt == 0L -> "Not read yet"
-    else -> "${photos(s.photos.size)}. Synced ${ago(s.syncedAt)}, and by itself a few times a day"
+    s.waiting > 0 -> "${photos(s.waiting)} you picked ${if (s.waiting == 1) "isn't" else "aren't"} on your phone yet. Tap Sync now to get ${if (s.waiting == 1) "it" else "them"}."
+    else -> "${photos(s.photos.size)}. Synced ${ago(s.syncedAt)}"
 }

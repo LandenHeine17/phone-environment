@@ -196,6 +196,7 @@ internal fun ago(t: Long): String {
     return when {
         s < 60 -> "just now"
         s < 3600 -> "${s / 60} min ago"
-        else -> "${s / 3600} h ago"
+        s < 2 * 86_400 -> "${s / 3600} h ago"
+        else -> "${s / 86_400} days ago"
     }
 }

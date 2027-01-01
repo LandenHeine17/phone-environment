@@ -100,8 +100,8 @@ If Home is broken or crashing:
   with a photo of its own or plain black for any of them. Each picture is shaded as much as its light parts
   need, so text stays readable.
 - **Immich:** connect an album on your own Immich server (1.135 or newer) and tap the photos that
-  may show, separately for Home and for the lock screen. The album stays in step, but a new photo only shows once you
-  pick it. Picked photos are copied to the phone, so they show without a connection too. The lock screen's next one
+  may show, separately for Home and for the lock screen. It reads the album when you choose it and when you
+  tap **Sync now**, never by itself, and a new photo only shows once you pick it. Picked photos are copied to the phone, so they show without a connection too. The lock screen's next one
   goes up just after the screen turns off (15 minutes, an hour or a day apart, or every time); the wallpaper behind Samsung's own
   home screen is never touched. The API key only needs `album.read`, `asset.read`, `asset.view` and
   `asset.download`. It's encrypted with a key in the phone's secure hardware, left out of backups, only sent to the

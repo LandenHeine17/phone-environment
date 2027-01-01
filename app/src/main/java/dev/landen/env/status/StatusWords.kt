@@ -114,7 +114,7 @@ internal object StatusWords {
             "alarms ended while ringing or on the screen: ${if (busy.isEmpty()) "never" else lines(busy)}",
             "put away while idle to free memory, which is normal (alarms start again by themselves): ${lines(tidied.map { (e, _) -> e to if (e.alarms) "alarms" else "Phone Env${part(e)}" })}",
             // Android only keeps the last few, so older ones are gone.
-            "Android's notes on this only go back ${span(now - recent.minOf { it.at })}".takeIf { all.size >= KEPT && recent.size == all.size },
+            if (all.size >= KEPT && recent.size == all.size) "Android's notes on this only go back ${span(now - recent.minOf { it.at })}" else null,
         )
     }
 

@@ -26,6 +26,7 @@ last_exit() { exits | tr -d '\n' | sed 's/ApplicationExitInfo #/\n&/g' | grep -F
 SQ=/data/local/tmp/sq
 free_mb() { S cat /proc/meminfo | awk '/MemAvailable/{print int($2/1024)}'; }
 squeeze() {
+  before=$(killed)
   S "mkdir -p $SQ; mount -t tmpfs -o size=7G tmpfs $SQ"
   local i; for i in $(seq 1 70); do
     "$@" && break
@@ -37,6 +38,21 @@ squeeze() {
 let_go() { S "umount $SQ" > /dev/null; sleep 3; }
 killed() { adb logcat -d -b all | grep -cE "lowmemorykiller.*Kill '"; }
 idle_gone() { [ -z "$(pid)" ]; }
+
+nobody() { false; }
+# The ordinary shortage: Android has ended a dozen idle apps, or it's getting tight.
+others_gone() { [ $(($(killed) - before)) -ge 12 ] || [ "$(free_mb)" -lt 500 ]; }
+# After filling everything, with it still full: it's the same one, or a new one rings soon.
+still() { # its process before, what
+  local t; t=$(seconds_any 60)
+  if [ "$(pid)" = "$1" ]; then ok "$2: the same process is still at it"; else
+    adb logcat -d -b all | grep -E "Kill '$P:alarm" | tail -1 | cut -c1-260; say "   Android's note: $(last_exit)"
+    within "$2: even this was ended, and came back while it was still full" 20 "$t"
+  fi
+  let_go; within "$2: and it's there when there's room again" 20 "$(seconds_any 30)"
+}
+# Like seconds, but a process that is silent for a challenge counts as well.
+seconds_any() { local t; t=$(ms); while [ $(($(ms) - t)) -lt $(($1 * 1000)) ]; do [ -n "$(pid)" ] && [ "$(rings)" = on ] && { echo $((($(ms) - t + 500) / 1000)); return; }; done; echo never; }
 
 say "--- set up"
 setup
@@ -59,10 +75,9 @@ sleep 20; within "it rings on time" 15 "$(seconds 40)"; say "   $(muted)"; say "
 
 say "--- while it rings"
 say "   level $(adj), $(S dumpsys activity processes $P | grep -A40 "$P:alarm" | grep -oE "curProcState=[0-9]+|procState=[0-9A-Z]+" | head -1)"
-was=$(pid); nobody() { false; }
-squeeze nobody; check "the phone runs out of memory: it's the same process and still rings" "$was playing" "$(pid) $(sound)"
-sleep 10; check "also ten seconds later" "$was playing" "$(pid) $(until_is 5 playing sound)"; let_go; shot 01-after-squeeze
-for n in 1 2 3 4; do end_it; within "ended by force, time $n: it rings again" 50 "$(seconds 70)"; say "   $(muted)"; sleep 4; done
+was=$(pid); squeeze others_gone; check "the phone is short of memory and ends what's idle: this rings on" "$was playing" "$(pid) $(sound)"; let_go
+was=$(pid); squeeze nobody; still "$was" "everything is full"; sleep 8
+for n in 1 2 3 4; do end_it; within "ended by force, time $n: it rings again" 20 "$(seconds 70)"; say "   $(muted)"; sleep 4; done
 say "   Android's note: $(last_exit)"
 check "its screen is up" up "$(until_is 15 up screen)"
 
@@ -83,9 +98,9 @@ left=$(( until / 1000 - $(S date +%s) )); sleep $((left > 0 ? left : 0)); within
 
 say "--- silent, in the middle of a challenge"
 until_is 10 up screen > /dev/null; sleep 2; tap "Start the challenge"; check "silent" quiet "$(until_is 3 quiet sound)"; say "   level $(adj)"
-was=$(pid); squeeze nobody; check "the phone runs out of memory: the same process" "$was" "$(pid)"; let_go
+was=$(pid); squeeze nobody; still "$was" "everything is full"
 [ "$(sound)" = playing ] && { S input tap $((W / 2)) $((H / 5)); sleep 1; }
-end_it; within "ended by force: it rings" 50 "$(seconds 70)"; check "and its screen is back" up "$(until_is 15 up screen)"
+end_it; within "ended by force: it rings" 20 "$(seconds 70)"; check "and its screen is back" up "$(until_is 15 up screen)"
 
 say "--- asleep, and without any of the extra permissions"
 S am force-stop $P; S dumpsys deviceidle whitelist -$P > /dev/null; S appops set $P SYSTEM_ALERT_WINDOW ignore; S locksettings set-pin 1234 > /dev/null
@@ -94,7 +109,7 @@ clock 123006592026.20; alarms "$(one "[]")"
 S dumpsys battery unplug; S input keyevent KEYCODE_SLEEP; sleep 2; say "   $(S dumpsys deviceidle force-idle | head -1)"; end_it
 check "ended, asleep" gone "$(alive_or_not)"; within "it rings on time" 50 "$(seconds 70)"; say "   the alarm started $(late) ms after its time"
 S input keyevent KEYCODE_SLEEP; sleep 1; S dumpsys deviceidle force-idle > /dev/null
-for n in 1 2 3; do end_it; within "ended while it rings with the screen off, time $n" 50 "$(seconds 90)"; say "   $(muted)"; sleep 3; done
+for n in 1 2 3; do end_it; within "ended while it rings with the screen off, time $n" 20 "$(seconds 90)"; say "   $(muted)"; sleep 3; done
 say "   screen $(awake), $(S dumpsys deviceidle get deep)"
 S dumpsys deviceidle unforce > /dev/null; S dumpsys battery reset; S dumpsys deviceidle whitelist +$P > /dev/null; S appops set $P SYSTEM_ALERT_WINDOW allow
 S cmd notification allow_listener $P/$P.notifications.EnvNotificationListener > /dev/null; unlock

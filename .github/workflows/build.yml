@@ -12,7 +12,7 @@ on:
         description: 'Only these phone tests, like ["pictures-test"]'
         default: ""
       android:
-        description: "Android on the test phone, like 37 (35 if empty)"
+        description: "Android on the test phone, like 37.0 (35 if empty)"
         default: ""
 
 permissions:
@@ -219,7 +219,7 @@ jobs:
           if [ -n "$ANDROID" ]; then
             "$SDK/sdkmanager" --list 2>/dev/null | grep -oE "system-images;android-3[6-9][^ |]*x86_64" | sort -uV
             # Not a Play Store one: the tests need root.
-            IMAGE=$("$SDK/sdkmanager" --list 2>/dev/null | grep -oE "system-images;android-$ANDROID[^;]*;google_apis[^ |]*;x86_64" | grep -v playstore | sort -uV | tail -1)
+            IMAGE=$("$SDK/sdkmanager" --list 2>/dev/null | grep -oE "system-images;android-$ANDROID;google_apis(_ps16k)?;x86_64" | sort -uV | head -1)
             [ -n "$IMAGE" ] || { echo "no image for Android $ANDROID"; exit 1; }
           fi
           echo "Android: $IMAGE"

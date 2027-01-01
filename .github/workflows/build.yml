@@ -11,13 +11,16 @@ on:
       tests:
         description: 'Only these phone tests, like ["pictures-test"]'
         default: ""
+      android:
+        description: "Android on the test phone, like 37 (35 if empty)"
+        default: ""
 
 permissions:
   contents: write
   actions: read
 
 concurrency:
-  group: build-${{ github.ref }}-${{ inputs.reuse && 'phone' || 'full' }}-${{ inputs.tests }}
+  group: build-${{ github.ref }}-${{ inputs.reuse && 'phone' || 'full' }}-${{ inputs.tests }}-${{ inputs.android }}
   cancel-in-progress: false
 
 jobs:
@@ -181,7 +184,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: ${{ fromJSON(inputs.tests || '["phone-test","review-test","status-test","running-test","rooms-test","calendar-test","pictures-test","dark-test","immich-test","install-test","speed-test","alarms-test","alarms-ui-test","alarm-zones-test","alarm-quiet-test","camera-test"]') }}
+        test: ${{ fromJSON(inputs.tests || '["phone-test","review-test","status-test","running-test","rooms-test","calendar-test","pictures-test","dark-test","immich-test","install-test","speed-test","alarms-test","alarms-ui-test","alarm-zones-test","alarm-quiet-test","alarm-kill-test","camera-test"]') }}
     env:
       IMAGE: system-images;android-35;google_apis;x86_64
     steps:
@@ -204,6 +207,7 @@ jobs:
         run: scripts/camera-setup.sh
       - name: Start a phone
         env:
+          ANDROID: ${{ inputs.android }}
           CAMERAS: ${{ matrix.test == 'camera-test' && '-camera-front webcam0 -camera-back webcam1' || '' }}
           # The emulator takes the runner's time zone again at every start.
           ZONE: ${{ (startsWith(matrix.test, 'alarm') || matrix.test == 'camera-test') && '-timezone America/Denver' || '' }}
@@ -212,6 +216,13 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          if [ -n "$ANDROID" ]; then
+            "$SDK/sdkmanager" --list 2>/dev/null | grep -oE "system-images;android-3[6-9][^ |]*x86_64" | sort -uV
+            # Not a Play Store one: the tests need root.
+            IMAGE=$("$SDK/sdkmanager" --list 2>/dev/null | grep -oE "system-images;android-$ANDROID[^;]*;google_apis[^ |]*;x86_64" | grep -v playstore | sort -uV | tail -1)
+            [ -n "$IMAGE" ] || { echo "no image for Android $ANDROID"; exit 1; }
+          fi
+          echo "Android: $IMAGE"
           (yes || true) | "$SDK/sdkmanager" "$IMAGE" "emulator" "platform-tools" | tail -1
           echo no | "$SDK/avdmanager" create avd -n s24 -k "$IMAGE" -d pixel_7 --force
           export PATH="$ANDROID_HOME/platform-tools:$PATH"

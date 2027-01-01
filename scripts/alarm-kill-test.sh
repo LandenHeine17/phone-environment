@@ -126,6 +126,8 @@ sleep 3; end_it; within "ended while it rings, with room again" 20 "$(seconds 60
 say "--- what Android keeps of all this"
 say "   $(exits | grep -c "ApplicationExitInfo #") ends kept for the whole app, $(exits | grep -c "process=$P:alarm") of this process"
 until_is 10 up screen > /dev/null; sleep 2; tap "Turn off"; check "turned off" off "$(until_is 6 off rings)"; home
+# Android sorts its notes by the clock, which this test turned back several times: now it's later than all of them.
+clock 123009002026.00; sleep 2
 squeeze idle_gone; say "   idle again and ended: $(alive_or_not), $(last_exit)"; let_go; home
 S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE Main > /dev/null; sleep 4; tap "Share status"; sleep 5
 report=$(texts | grep -oE "(ended by Android|ended while it was ringing|put away while idle|Android's notes|Android&apos;s notes)[^&\"]*"); echo "$report" | while read -r l; do say "   $l"; done

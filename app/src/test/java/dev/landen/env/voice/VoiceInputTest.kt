@@ -137,7 +137,7 @@ class VoiceInputTest {
     }
 
     private fun note(ears: Ears, heard: Heard) = VoiceInput(ApplicationProvider.getApplicationContext(), VoiceInput.Kind.Dictation, heard, ears)
-    private fun wait(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun passTime(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     /** The words showed while you spoke, and then the recognizer ended with nothing: they used to vanish. */
     @Test fun aNoteKeepsTheWordsItShowed() {
@@ -173,9 +173,9 @@ class VoiceInputTest {
         val input = note(ears, heard)
         input.start()
         assertEquals("you see it's trying", 1, heard.starting)
-        wait(VoiceInput.READY_MS + 1_000)
+        passTime(VoiceInput.READY_MS + 1_000)
         assertEquals(listOf(true, false), ears.opened)
-        wait(VoiceInput.READY_MS + 1_000)
+        passTime(VoiceInput.READY_MS + 1_000)
         assertEquals(SpeechProblem.NoAnswer, heard.problem)
         assertEquals(SpeechEnd.NO_ANSWER, heard.ends.single().error)
         assertEquals(1, heard.stopped)
@@ -191,7 +191,7 @@ class VoiceInputTest {
         ears.listener.onPartialResults(words("the button"))
         input.stop()
         ears.listener.onPartialResults(words("the button is too small"))
-        wait(VoiceInput.LAST_WORDS_MS + 500)
+        passTime(VoiceInput.LAST_WORDS_MS + 500)
         assertEquals(listOf("the button is too small"), heard.guesses)
         assertFalse(input.listening)
     }
@@ -203,7 +203,7 @@ class VoiceInputTest {
         val input = note(ears, heard)
         input.start()
         ears.listener.onReadyForSpeech(null)
-        repeat(12) { ears.listener.onRmsChanged(8f); wait(10_000) }
+        repeat(12) { ears.listener.onRmsChanged(8f); passTime(10_000) }
         assertTrue(input.listening)
         ears.listener.onResults(words("a very long note"))
         assertEquals(listOf("a very long note"), heard.guesses)

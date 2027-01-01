@@ -97,6 +97,7 @@ import dev.landen.env.settings.SettingsActivity
 import dev.landen.env.settings.SettingsPage
 import dev.landen.env.settings.SystemChecks
 import dev.landen.env.settings.startSafely
+import dev.landen.env.status.Used
 import dev.landen.env.tasks.TasksSync
 import dev.landen.env.todo.TodoScreen
 import dev.landen.env.todo.TodoSyncNote
@@ -127,6 +128,8 @@ class MainActivity : ComponentActivity() {
 
     private var screen by mutableStateOf(Screen.Home)
     private var modePickerOpen by mutableStateOf(false)
+    /** The room the camera last came to rest in, so each visit counts once. */
+    private var inRoom = Room.Home
     /** The screen you were on when you opened Feedback, saved with each note. */
     private var feedbackFrom by mutableStateOf(Screen.Home)
     private var phone by mutableStateOf(PhoneSetup())
@@ -174,6 +177,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             delay(5_000)
             runCatching { Schedules.ensure(applicationContext) }
+            container.uses.begin()
             // Alarms were already planned at the last change or restart; this only matters if something dropped them.
             withContext(Dispatchers.IO) { runCatching { RingService.follow(applicationContext, container.alarms.now { at, zone -> plan(at, zone) }) } }
             runCatching { if (container.tasksSync.isOn) TasksSync.schedule(applicationContext) }
@@ -206,6 +210,8 @@ class MainActivity : ComponentActivity() {
         val fieldStyle = remember(active.mode.name) { FieldStyle.forMode(active.mode.name) }
         camera.stiffness = fieldStyle.stiffness
         camera.onSettle = { room ->
+            if (room != inRoom) Used.of(room)?.let(container.uses::add)
+            inRoom = room
             // The camera committed to a room (a drag, Back, or a fly-to). Sheets stay as they are.
             if (screen.room != null) {
                 if (room == Room.Feedback && screen != Screen.Feedback) feedbackFrom = screen
@@ -313,7 +319,7 @@ class MainActivity : ComponentActivity() {
                 if (!safeMode) {
                     HomeCards(
                         container = container,
-                        onOpenMusic = { panel = HomePanel.Music },
+                        onOpenMusic = { panel = HomePanel.Music; container.uses.add(Used.Music) },
                         onAllowCalendar = { openSettings(SettingsPage.Calendar) },
                         order = active.mode.cards,
                         onOpenTodo = ::openTodo,
@@ -325,7 +331,10 @@ class MainActivity : ComponentActivity() {
                     TinyWeather(
                         container = container,
                         askForCity = active.mode.name == StarterModes.MORNING,
-                        onOpen = { panel = if (panel == HomePanel.Weather) null else HomePanel.Weather },
+                        onOpen = {
+                            if (panel != HomePanel.Weather) container.uses.add(Used.Weather)
+                            panel = if (panel == HomePanel.Weather) null else HomePanel.Weather
+                        },
                         onSetUp = { openSettings(SettingsPage.Weather) },
                     )
                 }

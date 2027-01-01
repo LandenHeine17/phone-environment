@@ -12,6 +12,8 @@ public class Notes extends Activity {
         super.onCreate(b);
         String text = getIntent().getStringExtra(Intent.EXTRA_TEXT);
         Log.i("StandIn", "note: " + text);
+        // All of it: a line in the log is cut off at 4,000 letters.
+        try (java.io.FileOutputStream f = openFileOutput("got.txt", 0)) { f.write(String.valueOf(text).getBytes("UTF-8")); } catch (java.io.IOException e) { Log.w("StandIn", e); }
         TextView v = new TextView(this);
         v.setPadding(60, 300, 60, 60);
         v.setTextSize(22);

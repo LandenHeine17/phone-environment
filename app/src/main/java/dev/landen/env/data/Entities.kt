@@ -242,3 +242,6 @@ data class CalendarIdeaEntity(
 
 /** One app seen in the Feed. */
 data class AppRef(val packageName: String, val appLabel: String)
+
+/** How many suggestions of one kind went one way. Nothing of what they said. */
+data class IdeaCount(val sort: String?, val kind: String, val status: String, val why: String, val n: Int)

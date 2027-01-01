@@ -160,6 +160,8 @@ class AppContainer(context: Context) {
     // --- M2/M3: notifications ---
 
     val settings: SettingsStore by lazy { SettingsStore(appContext) }
+    /** How often each part gets used, for Share status. Counts only. */
+    val uses: dev.landen.env.status.UseLog by lazy { dev.landen.env.status.UseLog(appContext) }
     val health: ListenerHealth by lazy { ListenerHealth(appContext) }
     // --- Reliability ---
     val problems: ProblemLog by lazy { ProblemLog(appContext) }
@@ -294,7 +296,10 @@ class AppContainer(context: Context) {
         ModeRepository(::database, onReady = modeSteps::run)
     }
     val modeSensors: ModeSensors by lazy { ModeSensors(appContext, calendar) { settings.state.value.calendarIds } }
-    val modes: ModeController by lazy { ModeController(appContext, modeRepository, modeSensors, safeMode, problems, appScope) { at -> ModeAlarm.set(appContext, at) } }
+    val modes: ModeController by lazy {
+        ModeController(appContext, modeRepository, modeSensors, safeMode, problems, appScope) { at -> ModeAlarm.set(appContext, at) }
+            .also { it.onPicked = { uses.add(dev.landen.env.status.Used.ModePicked) } }
+    }
 
     // --- Acting on notifications ---
 

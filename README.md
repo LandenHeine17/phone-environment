@@ -139,6 +139,11 @@ If Home is broken or crashing:
   on GitHub, which can't take pictures from an app. With a GitHub key of yours (Settings → Accounts and AI → GitHub, only
   Contents and Issues on this repo) it makes the issue itself after asking you, and puts the pictures on a branch of
   their own, `feedback-pictures`. This repo is public, so those pictures are too.
+- **Share status:** Settings → Share status shows how Phone Env is set up and doing on this phone: the build, permissions,
+  connections, alarms, which parts get used, how suggestions were answered, error types. You read it, then share it with
+  Claude (or copy it). It's made of counts, switches and times, so no messages, names of people, chats or apps, notes,
+  to-dos, events, places, accounts or addresses. Nothing is sent by itself. `StatusReportTest` puts something private in
+  every store and checks that none of it comes out. This repo is public: never put a real report in it.
 - **When something breaks:** three crashes in two minutes turn on safe mode (plain Home). A database
   that can't open is reset and Home says so. The problem log holds error types, never your messages.
 
@@ -155,6 +160,7 @@ The gear at the top right of Home, a long press on empty space there, "settings"
 | Voice | Opening apps by voice, shake commands |
 | Accounts and AI | Gmail, GitHub for feedback, the on-phone AI, Private Space |
 | About | Updates, backup, feedback, developer tools, switching the Home app |
+| Share status | How it all is, to share with Claude |
 
 "Finish setup" shows at the top only while something is missing: the default Home app, notification
 access, battery, calendar, weather, and what the features you use need. If the notification access
@@ -223,4 +229,5 @@ app/src/main/java/dev/landen/env/
   cards/          what's next, calendar, weather, music, background workers
   backup/, update/, feedback/, share/, debug/, data/
   settings/       the Settings app and its pages
+  status/         Share status: what gets counted, and the report
 ```

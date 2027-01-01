@@ -2,7 +2,7 @@ package dev.landen.env.settings
 
 import dev.landen.env.immich.Place
 
-/** Every settings page. Six on the first screen, the rest one tap further in. */
+/** Every settings page. Six and Share status on the first screen, the rest one tap further in. */
 enum class SettingsPage(val title: String) {
     Main("Settings"),
     Setup("Finish setup"),
@@ -45,6 +45,9 @@ enum class SettingsPage(val title: String) {
     Developer("Developer tools"),
     RawLog("Raw log"),
     Injector("Test notifications"),
+
+    /** How Phone Env is doing, to share with Claude. */
+    Status("Share status"),
 }
 
 /** Where you are in Settings: Back goes to the page you came from. Pure, tested. */

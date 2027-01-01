@@ -32,6 +32,7 @@ import dev.landen.env.looks.picture
 import dev.landen.env.looks.rememberScreenPicture
 import dev.landen.env.settings.SettingsActivity
 import dev.landen.env.settings.SettingsPage
+import dev.landen.env.status.Used
 
 /**
  * The Feed on top of whatever app you're in, pulled down by the strip under the status bar (or
@@ -49,6 +50,7 @@ class FeedOverlayActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         following = savedInstanceState == null && intent.getBooleanExtra(EXTRA_FOLLOW, false)
+        if (savedInstanceState == null) container.uses.add(Used.PulledDown)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -83,6 +85,7 @@ class FeedOverlayActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         following = intent.getBooleanExtra(EXTRA_FOLLOW, false)
+        container.uses.add(Used.PulledDown)
         opening++
     }
 

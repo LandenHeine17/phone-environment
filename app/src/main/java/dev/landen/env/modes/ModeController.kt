@@ -41,6 +41,8 @@ class ModeController(
 ) {
     private val prefs = context.getSharedPreferences("mode_state", Context.MODE_PRIVATE)
     private val mutex = Mutex()
+    /** You picked a mode yourself. */
+    var onPicked: () -> Unit = {}
     private var nextWake: java.time.ZonedDateTime? = null
 
     private val _active = MutableStateFlow(if (safeMode.isOn) plainNormal() else readCache() ?: plainNormal())
@@ -82,6 +84,7 @@ class ModeController(
      */
     fun choose(mode: Mode) {
         if (safeMode.isOn) return
+        onPicked()
         val picked = ActiveMode(mode, manual = true, reason = "you picked it")
         _active.value = picked
         // Saved straight away (with the last known matches) so a check running right now keeps it.

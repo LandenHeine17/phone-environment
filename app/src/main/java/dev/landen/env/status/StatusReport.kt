@@ -149,9 +149,9 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
         return listOf(
             "the one-time laptop command (for dark mode, gray, animations and Samsung's bar) went through: ${yesNo(c.systemLook.allowed.value)}",
             "notification access: ${onOff(access)}" + if (access) ", ${if (h.isConnected) "connected" else "not connected"} ${ago(maxOf(h.lastConnected, h.lastDisconnected), now())}, last notification ${ago(h.lastPost, now())}" else "",
-            "allowed: ${list(yes.map(StatusWords::permission) + special.filter { it.second }.map { it.first })}",
+            "allowed: ${list(yes.map { StatusWords.permission(it).substringBefore(" (") } + special.filter { it.second }.map { it.first })}",
             "not allowed: ${list(no.map(StatusWords::permission) + special.filterNot { it.second }.map { it.first })}",
-            "Android's \"Allow restricted settings\" is on: ${restricted()}",
+            "Android's Allow restricted settings is on: ${restricted()}",
         )
     }
 

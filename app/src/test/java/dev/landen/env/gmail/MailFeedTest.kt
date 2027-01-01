@@ -32,6 +32,7 @@ import org.robolectric.annotation.Config
 class MailFeedTest {
     private lateinit var db: EnvDatabase
     private lateinit var repo: FeedRepository
+    private var hideAds = false
     private val now = System.currentTimeMillis()
 
     @Before
@@ -40,7 +41,7 @@ class MailFeedTest {
         db = EnvDatabase.build(context, null)
         repo = FeedRepository(
             db = { db },
-            pipeline = Pipeline(Handlers(), denylist = { emptySet() }, userRules = { emptyList() }),
+            pipeline = Pipeline(Handlers(), denylist = { emptySet() }, userRules = { emptyList() }, hidePromos = { hideAds }),
             codes = CodeStore(context, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
         )
     }
@@ -132,6 +133,7 @@ class MailFeedTest {
     /** Gmail's notification only has the first words, so its card is there before the whole mail shows it's an ad. */
     @Test
     fun anAdLeavesWithItsNotificationsCard() = runBlocking {
+        hideAds = true
         repo.ingest(posted("Shoes", "Your next pair is waiting"), "listener")
         assertEquals(1, cards().size)
         arrive(mail("9", from = "Shoes", subject = "Your next pair is waiting", body = "New colors just dropped. Shop now. Unsubscribe"))

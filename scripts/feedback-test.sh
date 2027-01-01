@@ -9,7 +9,7 @@ D=/data/data/$P; CHATS=com.groupme.android; SHOP=com.maverik.pretend; PRETEND=$(
 hasnt() { if echo "$3" | grep -qi -- "$2"; then bad "$1 ('$2' is there)"; else ok "$1"; fi; }
 db() { S "sqlite3 $D/databases/*.db \"$1\""; }
 room() { S am start -n $P/.MainActivity --es $P.SCREEN "$1" > /dev/null; sleep "${2:-4}"; }
-note() { S "cmd notification post -t '$1' '$3' '$2'" > /dev/null; sleep 3; } # from com.android.shell, which is part of the phone and has no icon
+note() { S "su shell cmd notification post -t '$1' '$3' '$2'" > /dev/null; sleep 3; } # from com.android.shell, which is part of the phone and has no icon (as root it never arrives)
 push() { S "am start-foreground-service -n $SHOP/dev.landen.pretend.Pretend --es do note --es title '$1' --es text '$2' --ei id $3" > /dev/null; sleep 3; }
 chat() { S "am start-foreground-service -n $CHATS/dev.landen.pretend.Pretend --es do chat --es title '$1' --ez group $2 --esa lines '$3'" > /dev/null; sleep 3; }
 waiting() { db "select title||' ('||sourceLabel||')' from calendar_ideas where status in ('review','checking')"; }
@@ -25,8 +25,6 @@ note "Your time zone changed" "You are now in Central Standard Time (GMT-06:00)"
 S cmd alarm set-timezone America/Denver > /dev/null; sleep 2
 note "Your time zone changed" "You are now in Mountain Standard Time (GMT-07:00)" tz2
 chat Rover true "Ana: Meeting tomorrow at 7pm in the shop"
-# It can take a while before Android hands a fresh install its notifications.
-for _ in 1 2 3 4 5 6; do [ -n "$(db "select id from calendar_ideas where sourcePackage='com.android.shell'")" ] && break; sleep 4; note "Your time zone changed" "You are now in Mountain Standard Time (GMT-07:00)" again$_; done
 db "select title, status, reason, score, sourcePackage from calendar_ideas" | sed 's/^/   everything: /' | tee -a "$OUT/result.txt"
 waiting | sed 's/^/   old build asks: /' | tee -a "$OUT/result.txt"
 was=$(db "select count(*) from calendar_ideas where sourcePackage='com.android.shell' and status='review'")
@@ -39,7 +37,8 @@ NOW=$(S date +%s)000
 db "insert into todos (title,dueAt,hasTime,datePhrase,sourceFeedItemId,sourcePackage,patternKey,origin,status,createdAt,doneAt,dedupeKey,dirty,deleted) values ('Return the library book',$(S "TZ=America/Denver date -d '2026-12-28 23:59:00' +%s")000,0,null,null,null,null,'manual','active',1,null,'z1',0,0)"
 
 say "--- update"
-adb install -r "$NEW" > "$OUT/install.txt" 2>&1; has "installs over build 150" "Success" "$(cat "$OUT/install.txt")"
+# Queryable: a speech app that can't see who is asking refuses the mic. The real ones see every app.
+adb install -r --force-queryable "$NEW" > "$OUT/install.txt" 2>&1; has "installs over build 150" "Success" "$(cat "$OUT/install.txt")"
 home; sleep 6; room review 5; shot big-81-review
 now=$(waiting); echo "$now" | sed 's/^/   now asks: /' | tee -a "$OUT/result.txt"
 hasnt "the time zone cards are gone" "Android" "$now"
@@ -50,6 +49,7 @@ say "--- new ones"
 n=0; for t in "Mountain Standard Time (GMT-07:00)" "Central Standard Time (GMT-06:00)" "Central Time (UTC-6)" "India Standard Time (GMT+05:30)"; do n=$((n + 1)); note "Your time zone changed" "You are now in $t" new$n; done
 note "Clock change" "Clocks moved forward 1 hour. You are now in Mountain Daylight Time (GMT-06:00)" new8
 note "Reminder" "Please submit the form by Friday at 5pm" new9
+has "they're in the Feed" "Clock change" "$(db "select title from feed_items where packageName='com.android.shell' and isDismissed=0")"
 check "nothing from the phone itself asks" 0 "$(db "select count(*) from calendar_ideas where sourcePackage='com.android.shell' and status in ('review','checking') and createdAt > $NOW")"
 chat Sam false "Sam: can you join the call tomorrow at 3pm GMT-7?"
 check "a friend with a time zone in the message still does, at 3 PM" 15:00 "$(db "select strftime('%H:%M', startAt/1000, 'unixepoch', '-7 hours') from calendar_ideas where sender='Sam' and status='review'")"

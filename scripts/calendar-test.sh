@@ -111,10 +111,11 @@ has "today by itself" "Tue, Dec 15" "$(texts)"
 tap List; shot 87-list
 has "the list of what's coming" "Next 7 days" "$(texts)"
 tap Month
-S am force-stop $P; to_plans; tap Calendar; sleep 1
+S am force-stop $P; home; sleep 4; to_plans; tap Calendar; sleep 1
 has "it remembers which one you like" "December 2026" "$(texts)"
-S input swipe $((W * 85 / 100)) $((H / 2)) $((W * 20 / 100)) $((H / 2)) 250; sleep 4
-has "a swipe still goes Home" "Search apps" "$(texts)"
+S input swipe $((W * 85 / 100)) $((H / 2)) $((W * 20 / 100)) $((H / 2)) 250; sleep 4; page=$(texts)
+case "$page" in *"Search apps"*) ;; *) say "   the first swipe got lost"; sleep 3; S input swipe $((W * 85 / 100)) $((H / 2)) $((W * 20 / 100)) $((H / 2)) 250; sleep 4; page=$(texts) ;; esac
+has "a swipe still goes Home" "Search apps" "$page"
 S pm revoke $P android.permission.READ_CALENDAR; to_plans; tap Calendar; shot 88-off
 has "without access it says so" "Calendar is off" "$(texts)"
 

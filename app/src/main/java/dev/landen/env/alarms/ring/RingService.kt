@@ -106,14 +106,15 @@ class RingService : Service() {
         ringer.start(alarm)
         AlarmNotes.post(this, AlarmNotes.RINGING, note(b))
         AlarmScheduler.keepRinging(this, true)
+        // The same turn of ringing as the last one this remembers, in a new process: that one was cut off.
+        // Written at once: with the phone out of memory, this process can be ended again any moment.
+        val turn = "${ring.id} ${ring.since}"
+        val last = AlarmPrefs.of(this)
+        if (last.getString(TURN, null) != turn) last.edit().putString(TURN, turn).commit()
+        else if (fresh && !ring.test) store.now { t, _ -> cutOff(t) }
         RingActivity.show(this)
         awaySince = 0
         tick()
-        // The same turn of ringing as the last one this remembers, in a new process: that one was cut off.
-        val turn = "${ring.id} ${ring.since}"
-        val last = AlarmPrefs.of(this)
-        if (last.getString(TURN, null) != turn) last.edit().putString(TURN, turn).apply()
-        else if (fresh && !ring.test) store.now { t, _ -> cutOff(t) }
     }
 
     private fun tick() {

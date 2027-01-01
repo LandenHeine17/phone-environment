@@ -132,6 +132,7 @@ squeeze idle_gone; say "   idle again and ended: $(alive_or_not), $(last_exit)";
 S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE Main > /dev/null; sleep 4; tap "Share status"; sleep 5
 report=$(texts | grep -oE "(ended by Android|ended while it was ringing|put away while idle|Android's notes|Android&apos;s notes)[^&\"]*"); echo "$report" | while read -r l; do say "   $l"; done
 has "Share status: ended while idle is called normal" "normal (alarms start again by themselves): alarms" "$report"
+say "   the book says $(book | grep -oE '"(rang|cutOff)":[0-9]+' | tr '\n' ' ')"
 has "and the one time it was ended while ringing is counted" "started again: once" "$report"
 adb logcat -d | grep -E "AudioHardening|ForegroundServiceStartNotAllowed|couldn't (go|start)" | grep -iE "$P|EnvAlarms|harden" | tail -8 | cut -c1-220
 adb logcat -d -s EnvAlarms | tr -d '\r' | tail -50 | cut -c7-110

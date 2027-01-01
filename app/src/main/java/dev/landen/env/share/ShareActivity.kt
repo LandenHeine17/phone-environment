@@ -18,6 +18,7 @@ import dev.landen.env.ideas.IdeaInput
 import dev.landen.env.ideas.IdeaStatus
 import dev.landen.env.ideas.ReviewText
 import dev.landen.env.notifications.model.Section
+import dev.landen.env.status.Used
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,6 +40,7 @@ class ShareActivity : ComponentActivity() {
         } else null
         val subject = intent?.getStringExtra(Intent.EXTRA_SUBJECT)
         val container = (application as EnvApp).container
+        if (savedInstanceState == null) container.uses.add(Used.SharedIn)
 
         setContent {
             EnvTheme {

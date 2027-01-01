@@ -28,6 +28,7 @@ import dev.landen.env.looks.ModeLooksStore
 import dev.landen.env.core.SubScreen
 import dev.landen.env.data.TodoEntity
 import dev.landen.env.rooms.onPage
+import dev.landen.env.status.Used
 import dev.landen.env.todo.TodoRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -122,6 +123,7 @@ private suspend fun export(context: Context, c: AppContainer, uri: Uri): Pair<In
     withContext(Dispatchers.IO) {
         context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } ?: error("no stream")
     }
+    c.uses.add(Used.Backup)
     return modes.size to todos.size
 }
 

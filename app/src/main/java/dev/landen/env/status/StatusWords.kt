@@ -1,0 +1,160 @@
+package dev.landen.env.status
+
+import dev.landen.env.core.ProblemLog
+import dev.landen.env.data.IdeaCount
+import dev.landen.env.ideas.IdeaStatus
+import dev.landen.env.ideas.Need
+import dev.landen.env.ideas.Sort
+import dev.landen.env.ideas.Taste
+import dev.landen.env.ideas.Where
+import dev.landen.env.ideas.Wish
+import dev.landen.env.modes.StarterModes
+import dev.landen.env.notifications.model.LearnAction
+import dev.landen.env.notifications.model.LearnScope
+import dev.landen.env.notifications.model.LearnedRule
+
+/**
+ * How Share status says things. Every line is made here from counts, switches and fixed lists, never by
+ * passing on text from somewhere else, so there's no way for a message or a name to end up in it.
+ */
+internal object StatusWords {
+    private const val MIN = 60_000L
+    private const val HOUR = 60 * MIN
+    private const val DAY = 24 * HOUR
+
+    fun span(ms: Long): String {
+        val t = ms.coerceAtLeast(0)
+        return when {
+            t < MIN -> "${t / 1000} s"
+            t < HOUR -> "${t / MIN} min"
+            t < 2 * DAY -> "${t / HOUR} h"
+            else -> "${t / DAY} days"
+        }
+    }
+
+    fun ago(at: Long, now: Long): String = if (at <= 0) "never" else if (now - at < MIN) "just now" else span(now - at) + " ago"
+
+    fun onOff(on: Boolean) = if (on) "on" else "off"
+    fun yesNo(yes: Boolean) = if (yes) "yes" else "no"
+    fun list(l: List<String>) = if (l.isEmpty()) "none" else l.joinToString(", ")
+
+    /** The names Phone Env gave its modes are fine to share. Yours aren't. */
+    fun mode(name: String): String = listOf(StarterModes.MAIN, StarterModes.MORNING, StarterModes.WIND_DOWN).firstOrNull { it == name } ?: "a mode you made"
+
+    /** "READ_CALENDAR" → "read calendar". Only for names from Phone Env's own manifest. */
+    fun permission(name: String): String = name.substringAfterLast('.').lowercase().replace('_', ' ')
+
+    /** Why Google sign-in or a sync didn't work, from the fixed sentences Phone Env shows for it. */
+    fun google(error: String): String = when {
+        "doesn't know this app" in error -> "Google doesn't know this app yet (the Android OAuth client is missing or doesn't match)"
+        "refused" in error -> "Google refused it (is the API turned on?)"
+        "connection" in error || "reach" in error -> "couldn't connect"
+        "cancelled" in error -> "sign-in was cancelled"
+        else -> "something else" + (Regex("\\b\\d{1,5}\\b").find(error)?.let { " (code ${it.value})" } ?: "")
+    }
+
+    fun ai(error: String): String = when {
+        error == "no model" || error == "the model didn't start" -> "it didn't start"
+        "not in the app's format" in error -> "it answered, but not in a way the app can read"
+        ERROR_NAME.matches(error) -> error
+        else -> "something else"
+    }
+
+    // --- Problems ---
+
+    private val ERROR_NAME = Regex("[A-Za-z_$][A-Za-z0-9_$]{0,80}(Exception|Error|Unavailable)")
+    private val PLACE = Regex("[A-Za-z_$][A-Za-z0-9_$]{0,80}\\.[A-Za-z_$<][A-Za-z0-9_$<>-]{0,80}:-?\\d{1,6}")
+    private val AREAS = listOf("crash", "to-do check", "suggestion check", "capture", "database (after reset)", "database", "modes")
+
+    /**
+     * One error: which part, its type and the line of Phone Env's code. The log's own text is taken apart
+     * and only those pieces are kept, so the app a notification came from stays out too.
+     */
+    fun problem(p: ProblemLog.Entry): String {
+        val area = AREAS.firstOrNull { p.area == it || p.area.startsWith("$it (") } ?: "other"
+        val (error, place) = (p.what.substringAfter(" ← ").substringBefore(" at ")) to p.what.substringAfter(" at ", "")
+        val what = when {
+            p.what == "file wasn't a database" -> p.what
+            ERROR_NAME.matches(error) -> error + if (PLACE.matches(place)) " at $place" else ""
+            else -> "an error this report can't name"
+        }
+        return "$area: $what"
+    }
+
+    /** The same problem again and again is one line. Newest first. */
+    fun problems(all: List<ProblemLog.Entry>, now: Long, most: Int = 12): List<String> {
+        val groups = all.groupBy { problem(it) }.entries.sortedByDescending { e -> e.value.maxOf { it.time } }
+        return groups.take(most).map { (what, times) ->
+            val last = times.maxBy { it.time }
+            "$what, ${times(times.size)}, last ${ago(last.time, now)}" + if (last.build > 0) " in build ${last.build}" else " in an older build"
+        } + if (groups.size > most) listOf("and ${groups.size - most} other kinds") else emptyList()
+    }
+
+    fun times(n: Int) = if (n == 1) "once" else "$n times"
+
+    // --- Suggestions ---
+
+    private val sorts = mapOf(Sort.Ask to "asks", Sort.GroupAsk to "asks to a group", Sort.Deadline to "due dates", Sort.Invite to "invites", Sort.Notice to "announcements")
+
+    private fun answer(c: IdeaCount): String? = when (c.status) {
+        IdeaStatus.REVIEW -> "waiting"
+        IdeaStatus.CHECKING -> "waiting for the AI"
+        IdeaStatus.TASK -> "To-do"
+        IdeaStatus.ADDED -> "Calendar"
+        IdeaStatus.NOT_GOING -> "No"
+        IdeaStatus.ALREADY -> "already there"
+        IdeaStatus.EXPIRED -> "passed unanswered"
+        IdeaStatus.SKIPPED -> when (c.why) {
+            "no" -> "quieted by an earlier No"
+            "explained" -> "quieted by something explained"
+            "ai" -> "thrown out by the AI"
+            "read_again" -> "dropped by the December 31 update"
+            "not_read" -> "chat not read anymore"
+            else -> "skipped by the app or settled in the chat"
+        }
+        else -> null
+    }
+
+    /** "invites: 3 Calendar, 1 No", one line for each kind of message. */
+    fun suggestions(counts: List<IdeaCount>): List<String> {
+        fun tally(l: List<IdeaCount>) = l.groupBy { answer(it) ?: "other" }.mapValues { e -> e.value.sumOf { it.n } }.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).joinToString(", ") { "${it.value} ${it.key}" }
+        if (counts.isEmpty()) return listOf("none in 30 days")
+        val bySort = counts.groupBy { c -> Sort.parse(c.sort) }
+        return listOf("all ${counts.sumOf { it.n }}: ${tally(counts)}") +
+            Sort.entries.mapNotNull { s -> bySort[s]?.let { "${sorts[s]}: ${tally(it)}" } } +
+            listOfNotNull(bySort[null]?.let { "from before December 31: ${tally(it)}" })
+    }
+
+    /** What was explained by holding a card: what it does and where it counts, without the words or the name. */
+    fun tastes(all: List<Taste>): List<String> = all.groupBy { t ->
+        val wish = when (t.wish) {
+            Wish.Never -> "never suggest"
+            Wish.OnlyIf -> "only suggest if"
+            Wish.OnlyAbout -> "only suggest certain things"
+            Wish.Always -> "always ask"
+            Wish.AsTodo -> "offer as a to-do"
+            Wish.AsPlan -> "offer for the calendar"
+        }
+        val need = when (t.need) { null -> null; Need.ToYou -> "asked directly"; Need.HasDay -> "there's a day"; Need.HasTime -> "there's a time" }
+        val where = when (t.where) { Where.Chat -> "one chat"; Where.Sender -> "one person"; Where.App -> "one app"; Where.Everywhere -> "everywhere" }
+        listOfNotNull(wish, need, "by subject".takeIf { t.words.isNotEmpty() }, "by day or time".takeIf { t.times != null }, where).joinToString(", ")
+    }.entries.sortedByDescending { it.value.size }.map { "${it.value.size} × ${it.key}" }
+
+    fun rules(all: List<LearnedRule>): List<String> = all.groupBy { r ->
+        val what = when (r.action) { LearnAction.Hide -> "hide"; LearnAction.Quiet -> "quiet"; LearnAction.Important -> "important"; LearnAction.Persistent -> "persistent" }
+        val where = when (r.scope) {
+            LearnScope.Kind -> "ones like it"; LearnScope.Sender -> "one sender"; LearnScope.App -> "a whole app"
+            LearnScope.Status -> "an app's status notes"; LearnScope.Ongoing -> "an app's running notification"
+        }
+        "$what, $where"
+    }.entries.sortedByDescending { it.value.size }.map { "${it.value.size} × ${it.key}" }
+
+    // --- Use ---
+
+    fun used(get: (Used) -> UseLog.Count?, now: Long): List<String> {
+        val some = Used.entries.mapNotNull { u -> get(u)?.let { u to it } }.sortedByDescending { it.second.times }
+        val none = Used.entries.filter { get(it) == null }
+        return some.map { (u, c) -> "${u.words}: ${times(c.times)}, last ${ago(c.last, now)}" } + "not since counting started: ${list(none.map { it.words })}"
+    }
+}

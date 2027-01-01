@@ -171,6 +171,7 @@ class SettingsActivity : ComponentActivity() {
                 onOpenInjector = { nav.open(SettingsPage.Injector) },
             )
             SettingsPage.RawLog -> RawLogScreen(c, onBack = back)
+            SettingsPage.Status -> StatusPage(c, back)
             SettingsPage.Injector -> InjectorScreen(c, onBack = back)
         }
     }

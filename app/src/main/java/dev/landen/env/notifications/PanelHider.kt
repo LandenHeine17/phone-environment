@@ -56,6 +56,9 @@ class PanelHider(
     private val seen = HashMap<String, Long>()
     private var following = false
 
+    /** How many it keeps out of the bar right now. */
+    val hiding: Int get() = synchronized(lock) { keys.size }
+
     fun isHidden(key: String): Boolean = synchronized(lock) { key in keys }
 
     private fun save(next: Set<String>) {

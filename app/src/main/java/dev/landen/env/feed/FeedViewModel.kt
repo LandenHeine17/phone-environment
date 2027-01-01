@@ -29,6 +29,7 @@ import dev.landen.env.notifications.model.RunningNote
 import dev.landen.env.notifications.model.Section
 import dev.landen.env.notifications.model.SectionRule
 import dev.landen.env.notifications.model.TakeoverPolicy
+import dev.landen.env.status.Used
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -279,6 +280,7 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
 
     fun reply(row: FeedRow, text: String) {
         if (row.quiet || text.isBlank()) return
+        c.uses.add(Used.Reply)
         val id = row.item.id
         local.update { it.copy(replies = it.replies + (id to ReplyStatus.Sending)) }
         viewModelScope.launch(Dispatchers.Default) {
@@ -371,6 +373,7 @@ class FeedViewModel(private val c: AppContainer, private val context: Context) :
         val rule = LearnChoices.rule(item.toLearnCard(row.quiet), action, choice, System.currentTimeMillis(), newRuleId())
         if (choice.scope == LearnScope.Kind && rule.keywords.isEmpty()) return
         if (choice.scope == LearnScope.Sender && rule.sender == null) return
+        c.uses.add(Used.Taught)
         val lockParty = c.lockPartyPackage()
         val visible = (state.value.sections.flatMap { it.rows } + state.value.held).map { it.item }.distinctBy { it.id }
         val targets = visible.filter { it.id != item.id && isTeachable(it, lockParty) && rule.matches(LearnChoices.subject(it.toLearnCard())) } + item

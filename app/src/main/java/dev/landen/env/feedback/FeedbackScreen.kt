@@ -100,6 +100,7 @@ import dev.landen.env.core.ui.Pill
 import dev.landen.env.core.ui.rememberHaptics
 import dev.landen.env.settings.SettingsActivity
 import dev.landen.env.settings.SettingsPage
+import dev.landen.env.status.Used
 import dev.landen.env.voice.SpeechProblem
 import dev.landen.env.voice.VoiceInput
 import kotlinx.coroutines.Dispatchers
@@ -201,6 +202,7 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
             when (val r = container.github.send(notes, container.feedback.pictures::file)) {
                 is GitHubSender.Sent.Done -> {
                     container.feedback.markSent(notes.map { it.id }.toSet())
+                    container.uses.add(Used.FeedbackSent)
                     flash("Sent to GitHub")
                 }
                 is GitHubSender.Sent.Problem -> problem = r.text
@@ -391,6 +393,7 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
             confirmButton = {
                 TextButton(onClick = {
                     container.feedback.markSent(pendingIssue)
+                    container.uses.add(Used.FeedbackSent)
                     askIssueDone = false
                     pendingIssue = emptySet()
                 }) { Text("Yes, mark sent") }

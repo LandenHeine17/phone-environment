@@ -16,7 +16,7 @@ import org.json.JSONObject
 class ProblemLog(context: Context) {
     private val prefs = context.getSharedPreferences("problem_log", Context.MODE_PRIVATE)
 
-    data class Entry(val time: Long, val area: String, val what: String)
+    data class Entry(val time: Long, val area: String, val what: String, /** 0 = before builds were noted. */ val build: Int = 0)
 
     private val _entries = MutableStateFlow(read())
     val entries: StateFlow<List<Entry>> = _entries.asStateFlow()
@@ -26,9 +26,9 @@ class ProblemLog(context: Context) {
     /** [what] must never hold notification text: package names, counts and class names only. */
     @Synchronized
     fun add(area: String, what: String, sync: Boolean = false) {
-        val next = (listOf(Entry(System.currentTimeMillis(), area.take(40), what.take(200))) + read()).take(MAX)
+        val next = (listOf(Entry(System.currentTimeMillis(), area.take(40), what.take(200), dev.landen.env.BuildConfig.VERSION_CODE)) + read()).take(MAX)
         val arr = JSONArray()
-        next.forEach { arr.put(JSONObject().put("t", it.time).put("a", it.area).put("w", it.what)) }
+        next.forEach { arr.put(JSONObject().put("t", it.time).put("a", it.area).put("w", it.what).put("b", it.build)) }
         prefs.edit(commit = sync) { putString("entries", arr.toString()) }
         _entries.value = next
     }
@@ -43,7 +43,7 @@ class ProblemLog(context: Context) {
         val arr = JSONArray(prefs.getString("entries", "[]"))
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
-            Entry(o.getLong("t"), o.getString("a"), o.getString("w"))
+            Entry(o.getLong("t"), o.getString("a"), o.getString("w"), o.optInt("b"))
         }
     }.getOrDefault(emptyList())
 

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -90,6 +91,9 @@ internal fun MainPage(c: AppContainer, nav: SettingsNav) {
             SettingRow(SettingsPage.Accounts.title, subtitle = "Gmail, the on-phone AI, Private Space", icon = Icons.Filled.Person, onClick = { nav.open(SettingsPage.Accounts) })
             GroupDivider()
             SettingRow(SettingsPage.About.title, subtitle = "Updates, backup, feedback · ${BuildConfig.VERSION_NAME}", icon = Icons.Filled.Info, onClick = { nav.open(SettingsPage.About) })
+        }
+        RowGroup(Modifier.padding(top = 12.dp)) {
+            SettingRow(SettingsPage.Status.title, subtitle = "Show Claude how Phone Env is doing", icon = Icons.Filled.Share, onClick = { nav.open(SettingsPage.Status) })
         }
     }
 }

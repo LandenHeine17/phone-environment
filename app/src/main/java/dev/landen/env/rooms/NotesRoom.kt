@@ -82,7 +82,7 @@ import kotlinx.coroutines.launch
 /** Your notes: typed here, spoken after a shake, or "note …" in search. [active] is false while you're in another room. */
 @Composable
 fun NotesRoom(container: AppContainer, active: Boolean) {
-    NotesPage(container.notes, container.keep, active) { tasks ->
+    NotesPage(container.notes, container.keep, active, onKept = { container.uses.add(dev.landen.env.status.Used.Keep) }) { tasks ->
         container.appScope.launch { tasks.forEach { runCatching { container.todos.addManual(it) } } }
     }
 }
@@ -96,6 +96,7 @@ internal class NoteActions(
     private val store: NotesStore,
     private val keep: Keep,
     private val onTodos: (List<String>) -> Unit,
+    private val onKept: () -> Unit = {},
     private val onDeleted: (Note) -> Unit,
 ) {
     fun pin(n: Note) = store.pin(n.id, !n.pinned)
@@ -108,6 +109,7 @@ internal class NoteActions(
     /** Opens Keep with it. When it's moving there, it stays here until you say it arrived. */
     fun toKeep(text: String, moving: Note? = null) {
         if (!keep.share(text)) return say("Couldn't open Google Keep")
+        onKept()
         if (moving != null) store.moving(moving.id, true)
     }
 
@@ -134,7 +136,7 @@ internal class NoteActions(
 
 /** The room itself. A note you tap opens in place of the page; Back closes it. */
 @Composable
-internal fun NotesPage(store: NotesStore, keep: Keep, active: Boolean = true, onTodos: (List<String>) -> Unit = {}) {
+internal fun NotesPage(store: NotesStore, keep: Keep, active: Boolean = true, onKept: () -> Unit = {}, onTodos: (List<String>) -> Unit = {}) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
     val all by store.notes.collectAsStateWithLifecycle()
@@ -149,7 +151,7 @@ internal fun NotesPage(store: NotesStore, keep: Keep, active: Boolean = true, on
 
     LaunchedEffect(done) { if (done != null) { delay(8_000); done = null } }
     val act = remember(context, store, keep) {
-        NoteActions(context, store, keep, onTodos) { n ->
+        NoteActions(context, store, keep, onTodos, onKept) { n ->
             open = null
             done = Done("Note deleted") { store.restore(n.id) }
         }

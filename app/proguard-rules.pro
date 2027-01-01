@@ -10,3 +10,9 @@
 -keep class com.google.gson.** { *; }
 -dontwarn com.google.gson.**
 -dontwarn kotlin.reflect.jvm.internal.**
+
+# The problem log and Share status name an error and the line it came from, which means nothing with shortened names.
+# The code is public anyway.
+-keepattributes SourceFile,LineNumberTable
+-keepnames class dev.landen.env.** { *; }
+-keepnames class * extends java.lang.Throwable

@@ -128,6 +128,9 @@ interface FeedDao {
     @Query("DELETE FROM feed_items WHERE threadKey LIKE :start || '%'")
     suspend fun deleteThreadsStarting(start: String)
 
+    @Query("SELECT COUNT(*) FROM feed_items WHERE isDismissed = 0 AND isSample = 0")
+    suspend fun countVisible(): Int
+
     @Query("DELETE FROM feed_items WHERE isSample = 1")
     suspend fun deleteSamples()
 
@@ -148,6 +151,9 @@ interface TodoDao {
 
     @Query("SELECT * FROM todos WHERE dedupeKey = :key")
     suspend fun byDedupeKey(key: String): TodoEntity?
+
+    @Query("SELECT COUNT(*) FROM todos WHERE status IN ('active', 'done') AND deleted = 0")
+    suspend fun countListed(): Int
 
     @Query("SELECT * FROM todos")
     suspend fun all(): List<TodoEntity>
@@ -307,6 +313,14 @@ interface IdeaDao {
     /** Ideas still on the rules' guess that the model hasn't read yet (the ones you can't see yet first). */
     @Query("SELECT * FROM calendar_ideas WHERE status IN ('review', 'checking') AND byModel = 0 AND fromShare = 0 AND feedItemId IS NOT NULL ORDER BY CASE WHEN status = 'checking' THEN 0 ELSE 1 END, createdAt LIMIT :limit")
     suspend fun pendingForModel(limit: Int): List<CalendarIdeaEntity>
+
+    /** For Share status: how many of each kind, and what became of them. Reasons can quote you, so only their kind leaves the query. */
+    @Query(
+        "SELECT sort, kind, status, CASE WHEN status != 'skipped' THEN '' WHEN reason LIKE 'You said no to%' THEN 'no' WHEN reason LIKE 'You said: %' THEN 'explained' " +
+            "WHEN reason LIKE 'The AI%' THEN 'ai' WHEN reason LIKE '%read again' OR reason = 'It was here twice' THEN 'read_again' WHEN reason LIKE 'You said not to read%' THEN 'not_read' ELSE 'other' END AS why, " +
+            "COUNT(*) AS n FROM calendar_ideas WHERE createdAt >= :since AND sourceKey NOT LIKE 'sample|%' GROUP BY sort, kind, status, why",
+    )
+    suspend fun countsSince(since: Long): List<IdeaCount>
 
     @Query("DELETE FROM calendar_ideas WHERE sourceKey LIKE 'sample|%'")
     suspend fun deleteSamples(): Int

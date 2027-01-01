@@ -74,6 +74,7 @@ import dev.landen.env.looks.PictureScreen
 import dev.landen.env.looks.WithPicture
 import dev.landen.env.looks.picture
 import dev.landen.env.looks.rememberScreenPicture
+import dev.landen.env.status.Used
 import dev.landen.env.todo.TodoFormat
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -157,6 +158,7 @@ class CommandActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
         setTurnScreenOn(false)
+        if (savedInstanceState == null) container.uses.add(Used.Shake)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -170,7 +172,7 @@ class CommandActivity : ComponentActivity() {
             }
             override fun onHeard(guesses: List<String>) = heard(guesses)
             override fun onNothing() = missed(null)
-            override fun onProblem(problem: SpeechProblem) { level = 0f; ui = Ui.Problem(problem.message) }
+            override fun onProblem(problem: SpeechProblem) { level = 0f; ui = Ui.Problem(problem.message); container.uses.add(Used.SpeechProblem) }
             override fun onStartedOver() {
                 level = 0f
                 ui = Ui.Listening("Lost you for a second. Say it again.")
@@ -201,6 +203,7 @@ class CommandActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        container.uses.add(Used.Shake)
         startOver()
     }
 
@@ -266,6 +269,7 @@ class CommandActivity : ComponentActivity() {
         tries++
         if (tries >= MAX_TRIES) {
             ui = Ui.GaveUp(heard ?: heardLast)
+            container.uses.add(Used.ShakeMissed)
             return
         }
         val asking = when {
@@ -422,6 +426,7 @@ class CommandActivity : ComponentActivity() {
         runCatching { startActivity(intent) }
             .onSuccess {
                 ui = Ui.TimerSet(seconds, label)
+                container.uses.add(Used.ShakeTimer)
                 closeSoon(4_000)
             }
             .onFailure { ui = Ui.Problem("Couldn't reach the Clock app to set the timer.") }
@@ -441,6 +446,7 @@ class CommandActivity : ComponentActivity() {
             return
         }
         val now = System.currentTimeMillis()
+        container.uses.add(Used.ShakeAlarm)
         ui = Ui.AlarmSet(
             id, "Alarm at ${AlarmTimes.clock(a.hour, a.minute, DateFormat.is24HourFormat(this))}",
             listOfNotNull(a.label.ifBlank { null }, AlarmTimes.days(a, now, ZoneId.systemDefault()), "rings in ${AlarmTimes.until(now, at)}").joinToString(" · "),
@@ -463,6 +469,7 @@ class CommandActivity : ComponentActivity() {
                 return@launch
             }
             val (id, t) = saved
+            container.uses.add(Used.ShakeTodo)
             ui = Ui.Added(id, t?.title ?: task, TodoFormat.due(t?.dueAt, t?.hasTime == true, System.currentTimeMillis(), ZoneId.systemDefault()))
             closeSoon(6_000)
         }
@@ -475,6 +482,7 @@ class CommandActivity : ComponentActivity() {
             return
         }
         ui = Ui.NoteSaved(note.id, note.text)
+        container.uses.add(Used.ShakeNote)
         closeSoon(6_000)
     }
 
@@ -501,6 +509,7 @@ class CommandActivity : ComponentActivity() {
     /** Your tap on Call. Without the permission (or for 911 and the like) the Phone app opens with the number in it. */
     private fun placeCall(number: String) {
         val uri = Uri.fromParts("tel", number, null)
+        container.uses.add(Used.ShakeCall)
         fun dial() {
             runCatching { startActivity(Intent(Intent.ACTION_DIAL, uri)); finish() }
                 .onFailure { ui = Ui.Problem("Couldn't open the Phone app.") }
@@ -521,6 +530,7 @@ class CommandActivity : ComponentActivity() {
     private fun send(person: Person, index: Int) {
         val say = draft.trim()
         if (say.isEmpty()) return
+        container.uses.add(Used.ShakeText)
         val number = person.numbers[index].number
         withPermission(Manifest.permission.SEND_SMS) { ok ->
             if (ok) sendNow(person, index, number, say) else openMessages(number, say)

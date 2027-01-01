@@ -246,6 +246,25 @@ class AlarmBookTest {
     }
 
     @Test
+    fun itCountsHowRingingWent() {
+        val hard = Alarm(1, 7, 0, days = setOf(1, 2, 3, 4, 5, 6, 7), challenges = listOf(Challenge(Challenge.Kind.Math)))
+        val first = at("2026-12-30T07:00")
+        var b = AlarmBook().save(hard, night, denver).test(1, night).done(1, night + 1)
+        assertEquals("trying it out isn't ringing", AlarmTally(), b.tally)
+        b = b.due(1, first + 1_500, denver).snooze(1, first + min).napOver(1, first + 6 * min, denver).done(1, first + 7 * min)
+        assertEquals(AlarmTally(rang = 1, off = 1, challenges = 1, snoozed = 1, lastRang = first + 1_500, lastLate = 1_500, mostLate = 1_500), b.tally)
+        // The phone was off the next morning until noon, and on Friday nobody was there for any round.
+        b = b.plan(at("2026-12-31T12:00"), denver)
+        assertEquals(1, b.tally.missed)
+        var t = at("2027-01-01T07:00")
+        b = b.due(1, t, denver)
+        repeat(AlarmBook.ROUNDS) { t += AlarmBook.ROUND; b = b.nobodyThere(1, t); t += AlarmBook.REST; b = b.napOver(1, t, denver) }
+        assertEquals("one alarm, however many rounds", AlarmTally(rang = 2, off = 1, challenges = 1, snoozed = 1, missed = 2, lastRang = at("2027-01-01T07:00"), lastLate = 0, mostLate = 1_500), b.tally)
+        assertEquals("kept with the rest", b.tally, AlarmBook.fromJson(JSONObject(b.toJson().toString())).tally)
+        assertEquals("alarms from before it counted", AlarmTally(), AlarmBook.fromJson(JSONObject("{\"version\":1,\"alarms\":[]}")).tally)
+    }
+
+    @Test
     fun words() {
         assertEquals("7 h 12 min", AlarmTimes.until(0, (7 * 60 + 12) * min))
         assertEquals("1 min", AlarmTimes.until(0, min))

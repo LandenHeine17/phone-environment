@@ -64,6 +64,7 @@ import dev.landen.env.looks.picture
 import dev.landen.env.looks.rememberScreenPicture
 import dev.landen.env.settings.SettingsActivity
 import dev.landen.env.settings.SettingsPage
+import dev.landen.env.status.Used
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -123,7 +124,7 @@ class VoiceLaunchActivity : ComponentActivity() {
             }
             override fun onHeard(guesses: List<String>) = decide(guesses)
             override fun onNothing() = missed(null, null)
-            override fun onProblem(problem: SpeechProblem) { level = 0f; ui = Ui.Problem(problem.message) }
+            override fun onProblem(problem: SpeechProblem) { level = 0f; ui = Ui.Problem(problem.message); container.uses.add(Used.SpeechProblem) }
             override fun onStartedOver() { level = 0f; ui = Ui.Listening(note = "Lost you for a second. Say it again.") }
         })
 
@@ -153,6 +154,7 @@ class VoiceLaunchActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         // Twisted again or side key again while it's still around: always start over, even if an
         // unlock it was waiting on never answered (that used to leave it stuck).
         awaitingUnlock = false
@@ -189,6 +191,7 @@ class VoiceLaunchActivity : ComponentActivity() {
     private fun hasMic() = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     private fun start() {
+        container.uses.add(if (intent?.getStringExtra(EXTRA_FROM) == "twist") Used.Twist else Used.SideKey)
         if (hasMic()) listen() else ui = Ui.NeedMic
     }
 
@@ -228,6 +231,7 @@ class VoiceLaunchActivity : ComponentActivity() {
         tries++
         if (tries >= MAX_TRIES) {
             ui = Ui.GaveUp(heard, hint)
+            container.uses.add(Used.AppMissed)
             return
         }
         ui = Ui.Listening(note = "Didn't catch that", hint = hint ?: heard?.let { "Heard \"$it\"" })
@@ -267,6 +271,7 @@ class VoiceLaunchActivity : ComponentActivity() {
         ui = Ui.Opening(app)
         // Through LauncherApps like Home, so Lock Party sees it.
         if (container.apps.launch(app.key)) {
+            container.uses.add(Used.AppOpened)
             finish()
             noAnimation()
         } else {

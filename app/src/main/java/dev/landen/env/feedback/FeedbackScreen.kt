@@ -103,6 +103,7 @@ import dev.landen.env.settings.SettingsPage
 import dev.landen.env.status.Used
 import dev.landen.env.voice.SpeechEnd
 import dev.landen.env.voice.SpeechProblem
+import dev.landen.env.voice.SpeechTry
 import dev.landen.env.voice.VoiceInput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -117,6 +118,7 @@ data class FeedbackUi(
     val listening: Boolean = false,
     /** Listening for real. Until then the phone is still getting its recognizer going. */
     val ready: Boolean = true,
+    val who: String = "",
     val level: Float = 0f,
     /** Words heard so far while you're still talking. */
     val partial: String? = null,
@@ -144,6 +146,9 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
     var listening by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
     var otherWay by remember { mutableStateOf(false) }
+    var gaveUp by remember { mutableStateOf(false) }
+    /** Whose recognizer is listening. */
+    var who by remember { mutableStateOf("") }
     var level by remember { mutableFloatStateOf(0f) }
     var partial by remember { mutableStateOf<String?>(null) }
     var speechNote by remember { mutableStateOf<String?>(null) }
@@ -175,7 +180,12 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
 
     val dialogLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val heard = result.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (result.resultCode == Activity.RESULT_OK && !heard.isNullOrBlank()) appendHeard(heard)
+        if (result.resultCode == Activity.RESULT_OK && !heard.isNullOrBlank()) {
+            appendHeard(heard)
+            container.micWay.heardByBox()
+            speechNote = null
+            otherWay = false
+        }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(FeedbackFormat.MAX_PICTURES)) { uris ->
@@ -206,7 +216,7 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
         container.appScope.launch(Dispatchers.Main) {
             when (val r = container.github.send(notes, container.feedback.pictures::file)) {
                 is GitHubSender.Sent.Done -> {
-                    container.feedback.markSent(notes.map { it.id }.toSet())
+                    container.feedback.markSent(notes.map { it.id }.toSet(), r.issue)
                     container.uses.add(Used.FeedbackSent)
                     flash("Sent to GitHub")
                 }
@@ -222,15 +232,20 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
     }
 
     val setLevel: (Float) -> Unit = { level = it }
+    val setWho: (String) -> Unit = { who = it }
     val speech = remember {
         VoiceInput(context, VoiceInput.Kind.Dictation, object : VoiceInput.Events {
-            override fun onStarting() { listening = true; ready = false; speechNote = null; otherWay = false }
+            private var lastTry: SpeechTry? = null
+            override fun onStarting() { gaveUp = false; listening = true; ready = false; speechNote = null; otherWay = false }
+            override fun onWho(who: String) = setWho(who)
             override fun onListening() { ready = true }
             override fun onEnd(end: SpeechEnd) = container.speechLog.add(VoiceInput.Kind.Dictation, end)
+            override fun onTry(t: SpeechTry) { lastTry = t; container.speechLog.add(t) }
             override fun onLevel(level: Float) = setLevel(level)
             override fun onPartial(text: String) { partial = text }
             override fun onHeard(guesses: List<String>) {
                 partial = null
+                container.micWay.heardHere()
                 appendHeard(guesses.first())
                 haptics.tick()
             }
@@ -238,6 +253,8 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
                 partial = null
                 speechNote = "Didn't catch that. Try again?"
                 otherWay = true
+                // Tapping stop before saying anything isn't a miss.
+                if (!(gaveUp && lastTry?.loud != true) && container.micWay.missedHere()) openDialog()
             }
             override fun onStartedOver() {
                 // What it had so far is kept, so only the rest has to be said again.
@@ -246,13 +263,15 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
                 speechNote = "It dropped out for a second. Keep going."
             }
             override fun onProblem(problem: SpeechProblem) {
-                partial?.let(::appendHeard)
+                val some = partial
+                some?.let(::appendHeard)
                 partial = null
                 speechNote = problem.message
                 otherWay = true
                 container.uses.add(Used.SpeechProblem)
-                // Android's own popup works without this app's mic or recognizer.
-                if (problem == SpeechProblem.NoService || problem == SpeechProblem.NoMic || problem == SpeechProblem.NoMicThere || problem == SpeechProblem.NoAnswer) openDialog()
+                container.micWay.missedHere()
+                // Android's own popup works without this app's mic or recognizer. With half a note already in, that's yours to pick.
+                if (some == null) openDialog()
             }
             override fun onStopped() { listening = false; level = 0f }
         })
@@ -272,8 +291,8 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
     fun onMic() {
         haptics.tick()
         when {
-            speech.listening || listening -> speech.stop()
-            !speech.available -> openDialog()
+            speech.listening || listening -> { gaveUp = true; speech.stop() }
+            !speech.available || container.micWay.box -> { speechNote = null; openDialog() }
             context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> speech.start()
             else -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
         }
@@ -283,12 +302,19 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
         if (pendingIssue.isNotEmpty()) askIssueDone = true
         // Notes that are already in one of the repo's issues get marked sent, answered or not.
         val sync = scope.launch {
-            val bodies = FeedbackIssues.bodies(BuildConfig.UPDATE_REPO)
+            val issues = container.github.issues()
+            if (issues.isNotEmpty()) container.feedback.looked()
             val unsent = container.feedback.entries.value.filter { it.sentAt == null }
-            val found = FeedbackFormat.sentIn(unsent, bodies)
+            val found = FeedbackFormat.sentIn(unsent, issues)
             if (found.isNotEmpty()) {
                 container.feedback.markSent(found)
                 pendingIssue = pendingIssue - found
+            }
+            // And the ones whose issue is solved are done with.
+            val solved = FeedbackFormat.solved(container.feedback.entries.value, issues)
+            if (solved.isNotEmpty()) {
+                container.feedback.dropSolved(solved)
+                flash(if (solved.size == 1) "1 note is fixed, so it's gone from here" else "${solved.size} notes are fixed, so they're gone from here")
             }
         }
         onPauseOrDispose {
@@ -303,6 +329,7 @@ fun FeedbackScreen(container: AppContainer, fromScreen: String, onBack: () -> Un
         draft = store.draft,
         listening = listening,
         ready = ready,
+        who = who,
         level = level,
         partial = partial,
         speechNote = speechNote,
@@ -538,7 +565,7 @@ fun FeedbackContent(
                 item("sent") {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                         Text(
-                            if (sent.size == 1) "1 note is already on GitHub" else "${sent.size} notes are already on GitHub",
+                            if (sent.size == 1) "1 note is already on GitHub. It goes away once it's fixed." else "${sent.size} notes are already on GitHub. They go away once they're fixed.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
@@ -625,7 +652,7 @@ private fun Composer(
             MicButton(listening = ui.listening, level = ui.level, onClick = onMic)
             Spacer(Modifier.width(12.dp))
             Text(
-                if (ui.listening && !ui.ready) "Getting ready…" else if (ui.listening) "Tap to stop" else "Tap to talk",
+                if (ui.listening && !ui.ready) "Getting ready…" else if (ui.listening && ui.who.isNotEmpty()) "Tap to stop. ${ui.who.replaceFirstChar { it.uppercase() }} is listening." else if (ui.listening) "Tap to stop" else "Tap to talk",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),

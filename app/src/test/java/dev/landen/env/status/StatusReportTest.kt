@@ -2,6 +2,8 @@ package dev.landen.env.status
 
 import android.app.Application
 import android.content.Context
+import android.app.ActivityManager.RunningAppProcessInfo
+import android.app.ApplicationExitInfo
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import dev.landen.env.alarms.Alarm
@@ -78,6 +80,8 @@ class StatusReportTest {
             .putString("ideas_rules", "zebra=Zebra calendar").putString("ideas_terms", "zebra").putString("takeover_off_reason", "zebra")
             .commit()
         prefs("immich").putString("address", "https://photos.zebra.example:2283").putString("key", "zebraKey123").putString("album", "zebra-id").putString("album_name", "Zebra album").putString("Home", "zebra1,zebra2").commit()
+        prefs("immich").putString("trouble", "NoAnswer").putLong("trouble_at", now - 180_000).commit()
+        prefs("lock_screen").putBoolean("on", true).putString("source", "Immich").putInt("every", 0).putString("shown", "zebra1.jpg").putLong("at", now - 600_000).putLong("took", 340).putString("skipped", "NoPhotos").putLong("skipped_at", now - 120_000).commit()
         prefs("github").putString("login", "zebralogin").putString("key", "zebraKey").commit()
         prefs("keep_dark").putString("last", "${now - 7_200_000}|3000|1|true|Zebra mode").commit()
         prefs("model_store").putString("last_error", "zebra said no").putLong("last_batch", now).commit()
@@ -91,6 +95,7 @@ class StatusReportTest {
         c.learnedStats.record("r1")
         c.notes.add("Zebra gate code 4417")
         c.feedback.add("Zebra button is too small", spoken = false, mode = "Zebra mode", screen = "Home", appVersion = "0.1.1")
+        c.feedback.markSent(setOf(c.feedback.add("Zebra room is too slow", spoken = false, mode = null, screen = null, appVersion = "0.1.1")!!.id), 7)
         c.alarms.now { at, zone -> save(Alarm(1, 7, 0, label = "Zebra class", challenges = listOf(Challenge(Challenge.Kind.Math)), soundName = "zebra.mp3"), at, zone) }
         c.problems.add("capture (com.zebra.messages)", IllegalStateException("Zebra Smith: see you at 7"))
         c.problems.add("zebra area", "zebra said something at Zebra.place:12")
@@ -115,9 +120,11 @@ class StatusReportTest {
         for (bit in listOf("@", "://", "41.8", "103.6", "4417", "2283", "example")) assertFalse("$bit in\n$text", bit in text)
         assertFalse("a part couldn't be read:\n$text", "couldn't be read" in text)
         // And it still says what's useful.
-        has(text, "laptop command (WRITE_SECURE_SETTINGS) went through: no")
+        has(text, "laptop command (for dark mode, gray, animations and Samsung's bar) went through: no")
         has(text, "Google Tasks: connected, last sync 2 min ago")
-        has(text, "Immich: connected, 0 photos in the album, 2 picked for Home, 0 for the lock screen")
+        has(text, "Immich: connected, 0 photos in the album, 2 picked for Home, 0 for the lock screen; only syncs when you tap Sync now, last never; 0 picked photos still to copy to this phone; the last try, 3 min ago, had a problem: the server didn't answer")
+        has(text, "lock screen: Immich, 0 photos on this phone, a new one each time the screen turns off; last changed 10 min ago (it took 0.3 s); last time a change was skipped: 2 min ago, because there was no photo on this phone to show")
+        has(text, "GitHub: connected")
         has(text, "Gemma isn't imported")
         has(text, "1 set, 1 on, challenges: math")
         has(text, "last went light: 2 h ago, 3 s into a mode you made. The phone's own setting was switched to Light. Phone Env put it back to dark")
@@ -127,8 +134,9 @@ class StatusReportTest {
         has(text, "1 × never suggest, by subject, one chat")
         has(text, "1 × hide, one sender, caught once")
         has(text, "text by voice: once, last just now")
-        has(text, "1 notes, 1 to-dos, 1 feedback notes, 1 cards")
-        has(text, "capture: IllegalStateException at StatusReportTest.")
+        has(text, "1 notes, 1 to-dos, 1 cards")
+        has(text, "feedback notes: 1 not sent, 1 on GitHub waiting for a fix, 0 gone from here because they're fixed; last checked with GitHub never")
+        has(text, "reading a notification: IllegalStateException at StatusReportTest.")
         has(text, "other: an error this report can't name")
     }
 
@@ -141,6 +149,21 @@ class StatusReportTest {
         has(text, "none in 30 days")
         has(text, "no errors noted")
         assertTrue("short enough for a message: ${text.length}", text.length < 6_000)
+    }
+
+    /** A new permission shows up in the report by itself, so it gets words people understand too. */
+    @Test
+    fun everyPermissionItAsksForHasPlainWords() {
+        val asked = app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions!!
+            .filter { it.startsWith("android.permission.") }.map { it.substringAfterLast('.') }.toSet()
+        // Android gives these with the install or has its own page for them, so they aren't in that list.
+        val others = setOf(
+            "INTERNET", "REQUEST_INSTALL_PACKAGES", "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", "ACCESS_WIFI_STATE", "ACCESS_NETWORK_STATE", "SYSTEM_ALERT_WINDOW",
+            "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE", "FOREGROUND_SERVICE_SYSTEM_EXEMPTED", "PACKAGE_USAGE_STATS", "USE_EXACT_ALARM", "USE_FULL_SCREEN_INTENT",
+            "RECEIVE_BOOT_COMPLETED", "HIDE_OVERLAY_WINDOWS", "VIBRATE", "SET_WALLPAPER", "WAKE_LOCK", "ACCESS_HIDDEN_PROFILES", "WRITE_SECURE_SETTINGS",
+        )
+        assertTrue("$asked", "RECORD_AUDIO" in asked)
+        for (p in asked - others) assertTrue("$p needs words in StatusWords.permission", p == "CAMERA" || StatusWords.permission(p) != p.lowercase().replace('_', ' '))
     }
 
     @Test
@@ -168,11 +191,32 @@ class StatusReportTest {
             listOf(
                 "modes: SQLiteFullException at ModeRepository.modes:26, 2 times, last 1 min ago in build 189",
                 "crash: IllegalArgumentException at HomePlane.draw:12, once, last 1 h ago in an older build",
-                "database: file wasn't a database, once, last 3 h ago in build 189",
+                "saved data: the file was damaged, once, last 3 h ago in build 189",
                 "crash: an error this report can't name, once, last 5 h ago in build 189",
             ),
             lines,
         )
+    }
+
+    @Test
+    fun endingWhileIdleIsToldApartFromEndingWhileRinging() {
+        val hour = 60 * 60_000L
+        fun end(hours: Int, process: String, reason: Int, importance: Int, over: Boolean = false) = StatusWords.End(process, reason, importance, now - hours * hour, over)
+        val memory = ApplicationExitInfo.REASON_LOW_MEMORY; val idle = RunningAppProcessInfo.IMPORTANCE_CACHED; val rings = RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+        val app = "dev.landen.env"; val alarm = "$app:alarm"
+        val tidied = listOf(end(3, alarm, memory, idle), end(9, alarm, memory, idle), end(20, "$app:extract", memory, idle), end(30, app, ApplicationExitInfo.REASON_PACKAGE_UPDATED, 100), end(15 * 24, app, ApplicationExitInfo.REASON_CRASH, 100))
+        assertEquals(
+            listOf(
+                "ended by Android in 14 days: none",
+                "put away while idle to free memory, which is normal (alarms start again by themselves): alarms 2 times, last 3 h ago, Phone Env (AI) once, last 20 h ago",
+            ),
+            StatusWords.ends(tidied, now),
+        )
+        val real = StatusWords.ends(tidied + end(1, alarm, memory, rings) + end(2, app, ApplicationExitInfo.REASON_OTHER, 100, over = true) + end(4, alarm, ApplicationExitInfo.REASON_CRASH, idle), now)
+        assertEquals("ended by Android in 14 days: crashed (alarms) once, last 4 h ago, out of memory (alarms) once, last 1 h ago, used more memory than Android allows once, last 2 h ago", real[0].let { l -> l.substringBefore(": ") + ": " + l.substringAfter(": ").split(Regex(", (?!last)")).sorted().joinToString(", ") })
+        assertEquals(2, real.size)
+        // Android only keeps the last 16 or so: then older ones are simply not known.
+        assertEquals("Android's notes on this only go back 16 h", StatusWords.ends((1..16).map { end(it, alarm, memory, idle) }, now).last())
     }
 
     @Test
@@ -186,10 +230,10 @@ class StatusReportTest {
         val lines = StatusWords.suggestions(
             listOf(IdeaCount("Invite", "event", "added", "", 3), IdeaCount("Invite", "event", "notgoing", "", 1), IdeaCount("Ask", "task", "task", "", 2), IdeaCount("Ask", "task", "skipped", "ai", 1), IdeaCount(null, "event", "expired", "", 1)),
         )
-        assertEquals("all 8: 3 Calendar, 2 To-do, 1 No, 1 passed unanswered, 1 thrown out by the AI", lines[0])
+        assertEquals("all 8: 3 Calendar, 2 To-do, 1 No, 1 its day passed with no answer, 1 thrown out by the AI", lines[0])
         assertEquals("asks: 2 To-do, 1 thrown out by the AI", lines[1])
         assertEquals("invites: 3 Calendar, 1 No", lines[2])
-        assertEquals("from before December 31: 1 passed unanswered", lines[3])
+        assertEquals("from before December 31: 1 its day passed with no answer", lines[3])
     }
 
     @Test

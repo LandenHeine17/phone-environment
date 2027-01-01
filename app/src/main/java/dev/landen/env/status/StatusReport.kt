@@ -2,7 +2,6 @@ package dev.landen.env.status
 
 import android.app.ActivityManager
 import android.app.AlarmManager
-import android.app.ApplicationExitInfo
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.app.UiModeManager
@@ -21,7 +20,11 @@ import dev.landen.env.extras.KeepDark
 import dev.landen.env.handle.FeedTile
 import dev.landen.env.ideas.Tastes
 import dev.landen.env.ideas.model.ModelStore
+import dev.landen.env.ideas.IdeaStatus
+import dev.landen.env.ideas.model.ModelQueue
 import dev.landen.env.immich.ImmichError
+import dev.landen.env.immich.Place
+import dev.landen.env.looks.ModeLooksStore
 import dev.landen.env.looks.Backdrop
 import dev.landen.env.modes.RuleType
 import dev.landen.env.plane.RoomLayout
@@ -33,6 +36,7 @@ import dev.landen.env.settings.SystemChecks
 import dev.landen.env.status.StatusWords.ago
 import dev.landen.env.status.StatusWords.list
 import dev.landen.env.status.StatusWords.onOff
+import dev.landen.env.status.StatusWords.quick
 import dev.landen.env.status.StatusWords.span
 import dev.landen.env.status.StatusWords.times
 import dev.landen.env.status.StatusWords.yesNo
@@ -93,7 +97,7 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
         part(out, "Suggestions in 30 days") { StatusWords.suggestions(c.database().ideas().countsSince(now() - 30 * DAY)) }
         part(out, "Taught") { taught() }
         part(out, "Used since ${ago(c.uses.since, now())} (build ${c.uses.sinceBuild})") { StatusWords.used(c.uses::get, now()) }
-        part(out, "Made so far, in any build") { made() }
+        part(out, "Kept in Phone Env now") { made() }
         part(out, "Problems") { problems() }
         out.toString().trim()
     }
@@ -111,8 +115,8 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
             "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}" + (oneUi?.let { ", One UI ${it / 10_000}.${it / 100 % 100}" } ?: ""),
             "installed ${ago(me.firstInstallTime, now())}, updated ${ago(me.lastUpdateTime, now())}, phone on for ${span(SystemClock.elapsedRealtime())}",
             "default Home app: ${yesNo(SystemChecks.isDefaultHome(context))}",
-            "safe mode: ${onOff(c.safeMode.isOn)}",
-            "left under Finish setup: ${list(SetupFacts.read(context, c).missing.map { step(it) })}",
+            "safe mode (a plain Home after three crashes): ${onOff(c.safeMode.isOn)}",
+            "still to do under Finish setup: ${list(SetupFacts.read(context, c).missing.map { step(it) })}",
         )
     }
 
@@ -133,21 +137,21 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
         val (yes, no) = asked.partition { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
         val nm = context.getSystemService(NotificationManager::class.java)
         val special = listOf(
-            "over other apps" to c.edgeHandle.canDraw(),
+            "show over other apps" to c.edgeHandle.canDraw(),
             "install updates" to pm.canRequestPackageInstalls(),
-            "usage access" to AppUsage.allowed(context),
-            "no battery limits" to SystemChecks.isIgnoringBatteryOptimizations(context),
-            "full-screen alarms" to nm.canUseFullScreenIntent(),
-            "exact alarms" to context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms(),
+            "see which apps you use" to AppUsage.allowed(context),
+            "run without battery limits" to SystemChecks.isIgnoringBatteryOptimizations(context),
+            "alarms over the lock screen" to nm.canUseFullScreenIntent(),
+            "alarms at the exact time" to context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms(),
         )
         val h = c.health
         val access = SystemChecks.hasNotificationAccess(context)
         return listOf(
-            "laptop command (WRITE_SECURE_SETTINGS) went through: ${yesNo(c.systemLook.allowed.value)}",
+            "the one-time laptop command (for dark mode, gray, animations and Samsung's bar) went through: ${yesNo(c.systemLook.allowed.value)}",
             "notification access: ${onOff(access)}" + if (access) ", ${if (h.isConnected) "connected" else "not connected"} ${ago(maxOf(h.lastConnected, h.lastDisconnected), now())}, last notification ${ago(h.lastPost, now())}" else "",
-            "allowed: ${list(yes.map(StatusWords::permission) + special.filter { it.second }.map { it.first })}",
+            "allowed: ${list(yes.map { StatusWords.permission(it).substringBefore(" (") } + special.filter { it.second }.map { it.first })}",
             "not allowed: ${list(no.map(StatusWords::permission) + special.filterNot { it.second }.map { it.first })}",
-            "Allow restricted settings: ${restricted()}",
+            "Android's Allow restricted settings is on: ${restricted()}",
         )
     }
 
@@ -165,17 +169,27 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
         val t = c.tasksSync.state.value
         val i = c.immich.state.value
         val trouble = when (i.trouble) {
-            null -> if (i.problem != null) ", some photos couldn't be read" else ""
-            ImmichError.Kind.NoAnswer -> ", last try: no answer"
-            ImmichError.Kind.Certificate -> ", last try: certificate not trusted"
-            ImmichError.Kind.NotImmich -> ", last try: something else answered"
-            ImmichError.Kind.Moved -> ", last try: the address moved"
-            ImmichError.Kind.TooOld -> ", last try: Immich is too old"
-            ImmichError.Kind.Key -> ", last try: key not accepted"
-            ImmichError.Kind.Permission -> ", last try: the key is missing a permission"
-            ImmichError.Kind.AlbumGone -> ", last try: the album is gone"
-            ImmichError.Kind.Server -> ", last try: Immich had a problem of its own"
+            null -> if (i.problem != null) "some photos couldn't be read" else null
+            ImmichError.Kind.NoAnswer -> "the server didn't answer (Tailscale or Wi-Fi off?)"
+            ImmichError.Kind.Certificate -> "its security certificate isn't trusted"
+            ImmichError.Kind.NotImmich -> "something that isn't Immich answered"
+            ImmichError.Kind.Moved -> "the address sends you somewhere else"
+            ImmichError.Kind.TooOld -> "that Immich is too old"
+            ImmichError.Kind.Key -> "the key wasn't accepted"
+            ImmichError.Kind.Permission -> "the key is missing a permission"
+            ImmichError.Kind.AlbumGone -> "the album is gone"
+            ImmichError.Kind.Server -> "Immich had a problem of its own"
         }
+        val immich = when {
+            !i.connected -> "not connected"
+            i.albumId == null -> "connected, no album picked"
+            else -> listOfNotNull(
+                "connected, ${i.photos.size} photos in the album, ${i.home.size} picked for Home, ${i.lock.size} for the lock screen",
+                "; only syncs when you tap Sync now, last ${ago(i.syncedAt, now())}" + if (i.syncing) ", syncing right now" else "",
+                "; ${i.waiting} picked photos still to copy to this phone",
+                "; smaller copies only, because the key can't download whole photos".takeIf { i.soft },
+            ).joinToString("")
+        } + (trouble?.let { "; the last try" + (if (i.troubleAt > 0) ", ${ago(i.troubleAt, now())}," else "") + " had a problem: $it" } ?: "")
         return listOf(
             "Gmail: " + when {
                 !g.on -> "not connected"
@@ -188,13 +202,16 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
                 else -> "connected, last sync ${ago(t.syncedAt, now())}" + (t.error?.let { ", last try: ${StatusWords.google(it)}" } ?: "")
             },
             "Calendar: " + if (c.calendar.hasPermission()) "readable, ${c.calendar.calendars().size} calendars on the phone, " + (if (c.settings.current.calendarIds.isEmpty()) "all" else "${c.settings.current.calendarIds.size}") + " shown" else "not allowed",
-            "Immich: " + if (!i.connected) "not connected" else "connected, " + (if (i.albumId == null) "no album picked" else "${i.photos.size} photos in the album, ${i.home.size} picked for Home, ${i.lock.size} for the lock screen, last sync ${ago(i.syncedAt, now())}") +
-                (if (i.soft) ", smaller copies only" else "") + trouble,
-            "GitHub key for feedback: ${yesNo(c.github.login.value != null)}",
+            "Immich: $immich",
+            "GitHub: " + if (c.github.login.value != null) "connected, so feedback goes straight into an issue" else "not connected, so sending feedback opens a filled-in page on GitHub",
+            c.feedback.run {
+                val (sent, here) = entries.value.partition { it.sentAt != null }
+                "feedback notes: ${here.size} not sent, ${sent.size} on GitHub waiting for a fix, $left gone from here because they're fixed; last checked with GitHub ${ago(lookedAt, now())}"
+            },
         )
     }
 
-    private fun ai(): List<String> {
+    private suspend fun ai(): List<String> {
         val u = c.modelStore.usage()
         return when (c.modelStore.state.value) {
             ModelStore.State.None -> listOf("Gemma isn't imported")
@@ -202,7 +219,8 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
             is ModelStore.State.Problem -> listOf("Gemma's last import or check failed")
             is ModelStore.State.Ready -> listOf(
                 "Gemma is imported, and ${if (c.settings.current.modelOn) "on" else "switched off"}",
-                "last ran ${ago(u.lastBatchAt, now())}, ${u.runsToday} questions in ${u.secondsToday.toInt()} s today" + (u.lastError?.let { ", last problem: ${StatusWords.ai(it)}" } ?: ""),
+                (if (u.lastBatchAt == 0L) "hasn't read anything yet" else "last ran ${ago(u.lastBatchAt, now())}, ${u.runsToday} questions in ${u.secondsToday.toInt()} s today") +
+                    ", ${c.database().ideas().waiting().count { it.status == IdeaStatus.CHECKING }} suggestions waiting for it" + (if (ModelQueue.holdForCharging(context)) ", and it waits for the charger" else "") + (u.lastError?.let { ", last problem: ${StatusWords.ai(it)}" } ?: ""),
             )
         }
     }
@@ -225,9 +243,12 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
             },
             "in the way of ringing: ${AlarmHealth.check(context, b).joinToString(" ") { it.text }.ifEmpty { "nothing" }}",
             if (t.rang + t.missed == 0) "none rang since this was counted (build ${c.uses.sinceBuild})"
-            else "rang ${times(t.rang)}, last ${ago(t.lastRang, now())} and ${span(t.lastLate)} late (most ever ${span(t.mostLate)}); turned off ${times(t.off)}, ${t.challenges} with a challenge; snoozed ${times(t.snoozed)}; missed ${times(t.missed)}",
+            else "rang ${times(t.rang)}, last ${ago(t.lastRang, now())}, ${late(t.lastLate)} (the latest ever: ${late(t.mostLate)}); turned off ${times(t.off)}, ${t.challenges} with a challenge; snoozed ${times(t.snoozed)}; missed ${times(t.missed)}",
+            "ended while it was ringing, and started again: ${if (t.cutOff == 0) "never since this was counted" else "${times(t.cutOff)}, last ${ago(t.lastCutOff, now())}"}",
         )
     }
+
+    private fun late(ms: Long) = if (ms < 1_000) "on time" else "${span(ms)} late"
 
     private suspend fun look(): List<String> {
         val dark = context.applicationContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
@@ -250,16 +271,29 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
             "last went light: ${last ?: "not seen"}",
             "mode now: ${StatusWords.mode(a.mode.name)}, ${if (a.manual) "picked by hand" else "by itself"}",
             "${modes.size} modes, ${modes.count { StatusWords.mode(it.name) != it.name }} of your own, ${modes.count { looks[it.id]?.grayscale == true }} turn the screen gray",
-            "mode rules: " + list(RuleType.entries.mapNotNull { type -> rules.count { it.type == type }.takeIf { it > 0 }?.let { "$it ${type.name.lowercase()}" } }),
+            "what switches modes by itself: " + list(RuleType.entries.mapNotNull { type -> rules.count { it.type == type }.takeIf { it > 0 }?.let { "${type.title.lowercase()} (${if (it == 1) "1 rule" else "$it rules"})" } }),
         )
     }
 
     private fun wallpaper(): List<String> {
         val l = c.lockScreen.state.value
+        val home = c.looks.background
+        /** Turns only mean something with more than one photo. */
+        fun turns(b: Backdrop?, every: Int, place: Place): String {
+            val each = when (every) { 0 -> if (place == Place.Lock) "each time the screen turns off" else "each visit"; 1440 -> "once a day"; else -> "every ${span(every * 60_000L)}" }
+            return when (b) {
+                Backdrop.Immich -> ", ${c.immich.ready(place).size} photos on this phone, a new one $each"
+                Backdrop.Album -> ", ${c.looks.albumPhotos(if (place == Place.Lock) ModeLooksStore.LOCK else ModeLooksStore.BACKGROUND).size} photos, a new one $each"
+                else -> ""
+            }
+        }
         fun kind(b: Backdrop) = when (b) { Backdrop.Photo -> "one photo"; Backdrop.Album -> "an album"; Backdrop.Immich -> "Immich"; else -> "the phone's own" }
         return listOf(
-            "Home: ${kind(c.looks.background.backdrop)}",
-            "lock screen: " + (l.source?.let { "${kind(it)}, last changed ${ago(l.changedAt, now())}" + if (l.problem != null) ", and the last try failed" else "" } ?: "left to the phone"),
+            "Home: ${kind(home.backdrop)}${turns(home.backdrop, home.albumEvery, Place.Home)}",
+            "lock screen: " + (l.source?.let {
+                "${kind(it)}${turns(it, l.every, Place.Lock)}; last changed ${ago(l.changedAt, now())}" + (if (l.took > 0) " (it took ${quick(l.took)})" else "") +
+                    "; last time a change was skipped: " + (l.skipped?.let { s -> "${ago(l.skippedAt, now())}, because ${s.words}" } ?: "never")
+            } ?: "left to the phone"),
         )
     }
 
@@ -268,12 +302,12 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
         val strength = listOf("Firm", "Normal", "Light")
         return listOf(
             "rooms on the map: ${list(RoomLayout.decode(s.roomLayout).rooms.map { it.title })}",
-            "pull-down strip: ${onOff(s.feedHandle)}" + if (FeedTile.isAdded(context)) ", and the tile is added" else "",
+            "strip at the top that pulls the Feed down: ${onOff(s.feedHandle)}, its Quick Settings tile is ${if (FeedTile.isAdded(context)) "added" else "not added"}",
             "twist to open apps: ${onOff(s.voiceTwist)} (${strength.getOrNull(s.voiceTwistSensitivity)}), watching now: ${yesNo(c.twist.listening.value)}",
             "shake for commands: ${onOff(s.voiceShake)} (${strength.getOrNull(s.voiceShakeSensitivity)}), watching now: ${yesNo(c.twist.shakeListening.value)}, kept running: ${yesNo(c.twist.keptAlive.value)}",
             "suggestions from messages: ${onOff(s.ideasOn)}, adding sure ones by itself: ${onOff(s.ideasAutoAdd)}, ${s.ideasSkipApps.size} apps and ${s.ideasSkipChats.size} chats not read",
-            "Feed: ads hidden ${onOff(s.hidePromos)}, previews hidden ${onOff(s.hidePreviews)}, in step with Samsung's panel ${onOff(s.shadeSync)}, taking over the panel ${onOff(s.takeoverEnabled)}, ${s.quietApps.size} quiet apps",
-            "running notifications kept out of Samsung's bar right now: ${c.panelHider.hiding}, for ${s.panelHidden.size} apps",
+            "Feed: hiding ads ${onOff(s.hidePromos)}, hiding previews ${onOff(s.hidePreviews)}, clearing in step with Samsung's panel ${onOff(s.shadeSync)}, clearing the panel once the Feed has it ${onOff(s.takeoverEnabled)}, ${s.quietApps.size} quiet apps",
+            "always-on notifications kept out of Samsung's bar: ${c.panelHider.hiding} right now, from ${s.panelHidden.size} apps you chose",
             "faster animations: ${onOff(c.systemLook.fastAnimations.value)}",
             "weather: " + when { s.weatherLat != null -> "a city you typed"; c.weather.hasLocationPermission() -> "where you are"; else -> "not set up" },
         )
@@ -284,9 +318,15 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
         val regular = runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
         val whose = runCatching { Settings.Secure.getString(context.contentResolver, "voice_recognition_service") }.getOrNull().orEmpty()
         val maker = when { "google" in whose -> " (Google's)"; "samsung" in whose || "com.sec" in whose -> " (Samsung's)"; else -> "" }
-        return listOf("recognizers: on the phone ${yesNo(onPhone)}, regular ${yesNo(regular)}$maker") +
+        return listOf("what can turn speech into words here: an on-phone recognizer ${yesNo(onPhone)}, a regular one ${yesNo(regular)}$maker") +
             listOf("feedback notes" to VoiceInput.Kind.Dictation, "commands" to VoiceInput.Kind.Command, "app launcher" to VoiceInput.Kind.AppName)
-                .map { (what, kind) -> "$what: " + StatusWords.speech(c.speechLog.get(kind), now()) }
+                .map { (what, kind) -> "$what: " + StatusWords.speech(c.speechLog.get(kind), now()) } +
+            listOf(
+                "the mic in Feedback: " + if (c.micWay.box) "opens Android's voice box right away, because listening here missed you and the box didn't"
+                else "listens with the voice box's own recognizer first, then the on-phone one, then opens Android's voice box",
+                "the on-phone recognizer: " + c.phoneEar.run { StatusWords.onPhone(works, misses, proven, skip) },
+            ) +
+            c.speechLog.tries().mapIndexed { i, t -> (if (i == 0) "latest try, " else "before that, ") + StatusWords.turn(t) }
     }
 
     private fun taught(): List<String> {
@@ -295,37 +335,21 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
         return listOf(
             "Feed rules: ${list(StatusWords.rules(rules))}, caught ${times(rules.sumOf { hits[it.id]?.count ?: 0 })}",
             "explained by holding a Review card: ${list(StatusWords.tastes(c.tastes.tastes))}",
-            "kinds of suggestion quieted by No: ${Tastes.quieted(c.tastes.tally).size}",
+            "kinds of suggestion it stopped making because you kept saying No: ${Tastes.quieted(c.tastes.tally).size}",
         )
     }
 
     private suspend fun made(): List<String> {
         val db = c.database()
-        return listOf("${c.notes.notes.value.onPage().size} notes, ${db.todos().countListed()} to-dos, ${c.feedback.entries.value.size} feedback notes, ${db.feed().countVisible()} cards in the Feed")
+        return listOf("${c.notes.notes.value.onPage().size} notes, ${db.todos().countListed()} to-dos, ${db.feed().countVisible()} cards in the Feed")
     }
 
     private fun problems(): List<String> {
         val am = context.getSystemService(ActivityManager::class.java)
-        val ends = runCatching { am.getHistoricalProcessExitReasons(context.packageName, 0, 40) }.getOrDefault(emptyList())
-            .filter { now() - it.timestamp < 14 * DAY }
-            .groupBy { e -> ended(e.reason)?.let { it + process(e.processName) } }
-            .mapNotNull { (what, l) -> what?.let { "$it ${times(l.size)}, last ${ago(l.maxOf { e -> e.timestamp }, now())}" } }
-        return listOf("ended by Android in 14 days: ${list(ends)}", "database was reset: ${yesNo(c.dbHolder.wasReset.value)}") +
+        val ends = runCatching { am.getHistoricalProcessExitReasons(context.packageName, 0, 0) }.getOrDefault(emptyList())
+            .map { e -> StatusWords.End(e.processName, e.reason, e.importance, e.timestamp, overLimit = e.description?.contains("MemoryLimiter") == true) }
+        return StatusWords.ends(ends, now()) + "saved data was damaged and had to start over: ${yesNo(c.dbHolder.wasReset.value)}" +
             StatusWords.problems(c.problems.entries.value, now()).ifEmpty { listOf("no errors noted") }
-    }
-
-    private fun process(name: String?) = when (name?.substringAfter(':', "")) { "alarm" -> " (alarms)"; "extract" -> " (AI)"; else -> "" }
-
-    /** Null for the ordinary ways a process ends (an update, a permission change, Android tidying up). */
-    private fun ended(reason: Int): String? = when (reason) {
-        ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE -> "crashed"
-        ApplicationExitInfo.REASON_ANR -> "froze"
-        ApplicationExitInfo.REASON_LOW_MEMORY -> "out of memory"
-        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "used too much"
-        ApplicationExitInfo.REASON_USER_REQUESTED -> "stopped by hand"
-        ApplicationExitInfo.REASON_FREEZER -> "stopped while frozen"
-        ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "couldn't start"
-        else -> null
     }
 
     private fun utc(at: Long) = DateTimeFormatter.ofPattern("MMM d yyyy, HH:mm 'UTC'", Locale.US).format(Instant.ofEpochMilli(at).atOffset(ZoneOffset.UTC))

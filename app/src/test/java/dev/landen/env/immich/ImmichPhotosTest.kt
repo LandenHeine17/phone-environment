@@ -54,8 +54,10 @@ class ImmichPhotosTest {
 
     @Volatile private var album = listOf(1, 2, 3)
     @Volatile private var mayDownload = true
+    @Volatile private var offline = false
     private val server = StandIn { a ->
         when {
+            offline -> throw java.io.IOException("nobody there")
             a.path == "/api/server/version" -> Answer(200, """{"major":4,"minor":0,"patch":1}""")
             a.key != key -> Answer(401)
             a.path == "/api/albums" -> Answer(200, """[{"id":"${id(99)}","albumName":"Wallpapers","assetCount":3}]""")
@@ -125,6 +127,23 @@ class ImmichPhotosTest {
         assertEquals(1, p.ready(Place.Lock).size)
         assertTrue(p.state.value.problem!!.startsWith("Couldn't reach Immich"))
         assertEquals(3, p.state.value.photos.size)
+    }
+
+    @Test
+    fun aPickThatCouldntBeCopiedWaitsForSyncNow() = runBlocking {
+        val p = ready(photos())
+        offline = true
+        p.pick(id(1), Place.Home, true)
+        until { p.state.value.problem != null && p.state.value.waiting == 1 }
+        val again = photos()
+        assertEquals("also after a restart", 1, again.state.value.waiting)
+        offline = false
+        val before = server.asked.size
+        delay(1_500)
+        assertEquals("nothing is asked until you say so", before, server.asked.size)
+        again.sync()
+        assertEquals(1, again.ready(Place.Home).size)
+        assertEquals(0, again.state.value.waiting)
     }
 
     @Test

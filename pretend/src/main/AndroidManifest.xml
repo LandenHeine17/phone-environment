@@ -13,6 +13,12 @@
         <service android:name=".Ears" android:exported="true" android:label="Pretend ears">
             <intent-filter><action android:name="android.speech.RecognitionService" /></intent-filter>
         </service>
+        <activity android:name=".Box" android:exported="true" android:theme="@android:style/Theme.Material.Dialog">
+            <intent-filter>
+                <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <activity android:name=".Blank" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

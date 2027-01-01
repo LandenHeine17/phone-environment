@@ -43,9 +43,13 @@ data class ImmichState(
     val syncing: Boolean = false,
     /** Picked photos still on their way. */
     val getting: Int = 0,
+    /** Picked photos that didn't get here (no connection, say). Nothing tries again until you pick or sync. */
+    val waiting: Int = 0,
     val problem: String? = null,
     /** What kind of problem that is, when Immich itself was the trouble. */
     val trouble: ImmichError.Kind? = null,
+    /** When [trouble] happened. */
+    val troubleAt: Long = 0,
 ) {
     val connected: Boolean get() = address != null
     fun picks(place: Place): Set<String> = if (place == Place.Home) home else lock
@@ -55,7 +59,7 @@ data class ImmichState(
 }
 
 /**
- * An album on your Immich server, kept in step, and which of its photos you picked for Home and for the
+ * An album on your Immich server, read when you choose it or tap Sync now, and which of its photos you picked for Home and for the
  * lock screen. Only picked photos are copied to the phone (scaled to the screen), so they show with no
  * connection too. Immich is only ever read. Nothing of it is in the database, a backup or a log.
  */
@@ -101,7 +105,7 @@ class ImmichPhotos(context: Context, private val looks: ModeLooksStore, private 
             busy.withLock {
                 val locked = safe.lock(key.trim())
                 if (_state.value.soft) dir.deleteRecursively() // this key may get the full ones
-                prefs.edit { putString("address", url); putString("key", locked); remove("soft") }
+                prefs.edit { putString("address", url); putString("key", locked); remove("soft"); remove("trouble") }
                 _state.update { it.copy(address = url, soft = false, problem = null, trouble = null) }
             }
             null
@@ -143,7 +147,7 @@ class ImmichPhotos(context: Context, private val looks: ModeLooksStore, private 
     suspend fun useAlbum(album: ImmichAlbum) {
         busy.withLock {
             if (album.id != _state.value.albumId) {
-                prefs.edit { putString("album", album.id); putString("album_name", album.name); remove("synced") }
+                prefs.edit { putString("album", album.id); putString("album_name", album.name); remove("synced"); remove("trouble") }
                 list.delete()
                 _state.update { it.copy(albumId = album.id, albumName = album.name, photos = emptyList(), syncedAt = 0, problem = null, trouble = null) }
             }
@@ -151,12 +155,11 @@ class ImmichPhotos(context: Context, private val looks: ModeLooksStore, private 
         sync()
     }
 
-    /** Reads the album again if that's longer than [maxAgeMs] ago, and gets picked photos that aren't here yet. */
-    suspend fun sync(maxAgeMs: Long = 0) = withContext(Dispatchers.IO) {
+    /** Reads the album again and gets picked photos that aren't here yet. Only ever because you asked. */
+    suspend fun sync() = withContext(Dispatchers.IO) {
         busy.withLock {
             val s = _state.value
             val album = s.albumId ?: return@withLock
-            if (System.currentTimeMillis() - s.syncedAt in 0 until maxAgeMs) return@withLock
             _state.update { it.copy(syncing = true) }
             try {
                 val c = client()
@@ -165,7 +168,7 @@ class ImmichPhotos(context: Context, private val looks: ModeLooksStore, private 
                 val name = runCatching { c.albums(v).firstOrNull { it.id == album }?.name }.getOrNull() ?: s.albumName
                 val now = System.currentTimeMillis()
                 list.writeText(photos.joinToString("\n"))
-                prefs.edit { putLong("synced", now); putString("album_name", name) }
+                prefs.edit { putLong("synced", now); putString("album_name", name); remove("trouble") }
                 _state.update { it.copy(photos = photos, albumName = name, syncedAt = now, problem = null, trouble = null) }
                 tidy()
                 fetchPicked()
@@ -180,7 +183,10 @@ class ImmichPhotos(context: Context, private val looks: ModeLooksStore, private 
     private fun noted(e: Throwable) {
         if (e is kotlinx.coroutines.CancellationException) throw e
         Log.w(TAG, "sync: ${(e as? ImmichError)?.kind ?: e.javaClass.simpleName}")
-        _state.update { it.copy(getting = 0, problem = (e as? ImmichError)?.text ?: "Something went wrong getting your photos. Try again.", trouble = (e as? ImmichError)?.kind) }
+        val kind = (e as? ImmichError)?.kind
+        val now = System.currentTimeMillis()
+        prefs.edit { if (kind == null) remove("trouble") else { putString("trouble", kind.name); putLong("trouble_at", now) } }
+        _state.update { it.copy(getting = 0, problem = (e as? ImmichError)?.text ?: "Something went wrong getting your photos. Try again.", trouble = kind, troubleAt = now) }
     }
 
     // --- Picking ---
@@ -221,7 +227,7 @@ class ImmichPhotos(context: Context, private val looks: ModeLooksStore, private 
             }
             if (failed.isNotEmpty()) _state.update { it.copy(problem = if (failed.size == 1) "One photo couldn't be read, so it's left out." else "${failed.size} photos couldn't be read, so they're left out.") }
         } finally {
-            _state.update { it.copy(getting = 0) }
+            _state.update { it.copy(getting = 0, waiting = missing().size) }
             announce()
         }
         // Looked at for faces now, so the lock screen's change is quick while the phone wants to sleep.
@@ -310,7 +316,9 @@ class ImmichPhotos(context: Context, private val looks: ModeLooksStore, private 
             lock = picks(Place.Lock),
             syncedAt = prefs.getLong("synced", 0),
             soft = prefs.getBoolean("soft", false),
-        )
+            trouble = ImmichError.Kind.entries.firstOrNull { it.name == prefs.getString("trouble", null) },
+            troubleAt = prefs.getLong("trouble_at", 0),
+        ).let { s -> s.copy(waiting = (s.showing(Place.Home) + s.showing(Place.Lock)).distinct().count { !copy(it).exists() }) }
     }
 
     private companion object {

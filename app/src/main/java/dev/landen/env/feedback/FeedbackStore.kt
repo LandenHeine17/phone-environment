@@ -33,6 +33,11 @@ class FeedbackStore(context: Context, private val scope: CoroutineScope) {
         get() = kept.getBoolean("spoken", false)
         set(value) { kept.edit().putBoolean("spoken", value).apply() }
 
+    /** When the GitHub issues were last read, and how many notes have left because theirs was solved. */
+    val lookedAt: Long get() = kept.getLong("looked", 0)
+    val left: Int get() = kept.getInt("left", 0)
+    fun looked(now: Long = System.currentTimeMillis()) = kept.edit().putLong("looked", now).apply()
+
     private val file = File(context.filesDir, "feedback.json")
     private val writeLock = Mutex()
 
@@ -63,8 +68,14 @@ class FeedbackStore(context: Context, private val scope: CoroutineScope) {
     /** Drops the notes that are already in a GitHub issue. */
     fun clearSent() = update { list -> list.filter { it.sentAt == null } }
 
-    fun markSent(ids: Set<Long>, at: Long = System.currentTimeMillis()) =
-        update { list -> list.map { if (it.id in ids) it.copy(sentAt = at) else it } }
+    fun markSent(ids: Set<Long>, issue: Int? = null, at: Long = System.currentTimeMillis()) =
+        update { list -> list.map { if (it.id in ids) it.copy(sentAt = at, issue = issue) else it } }
+
+    /** Notes whose issue is solved leave. They're still on GitHub. */
+    fun dropSolved(ids: Set<Long>) {
+        kept.edit().putInt("left", left + ids.size).apply()
+        update { list -> list.filterNot { it.sentAt != null && it.id in ids } }
+    }
 
     /** From a backup: adds notes you don't already have. */
     fun merge(incoming: List<FeedbackEntry>) = update { list ->

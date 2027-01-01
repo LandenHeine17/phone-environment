@@ -61,8 +61,12 @@ class GitHubSender(
         _login.value = null
     }
 
+    /** The repo's issues, read with your key if it's set up. */
+    suspend fun issues(): List<FeedbackIssue> =
+        FeedbackIssues.read(repo, prefs.getString("key", null)?.let { k -> withContext(Dispatchers.IO) { runCatching { safe.unlock(k) }.getOrNull() } }, api)
+
     sealed interface Sent {
-        data class Done(val url: String) : Sent
+        data class Done(val url: String, val issue: Int? = null) : Sent
         data class Problem(val text: String) : Sent
     }
 
@@ -82,7 +86,7 @@ class GitHubSender(
                     .put("title", FeedbackFormat.issueTitle(ready))
                     .put("body", FeedbackFormat.issueBody(ready) { "https://github.com/$repo/blob/$BRANCH/$it?raw=true" }),
             )
-            Sent.Done(issue.optString("html_url"))
+            Sent.Done(issue.optString("html_url"), issue.optInt("number", 0).takeIf { it > 0 })
         } catch (e: Refused) {
             Log.w(TAG, "send: ${e.code}")
             Sent.Problem(

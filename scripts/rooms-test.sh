@@ -99,7 +99,7 @@ to_notes; shot 45-notes-first
 has "Notes has what was on the old page" 'text="milk"' "$(texts)"
 type_note "gate%s4417"
 has "a note you type is on the page" 'text="gate 4417"' "$(texts)"
-S am force-stop $P; to_notes
+S am force-stop $P; home; sleep 4; to_notes # Home is still starting for a moment, and a swipe then goes nowhere
 has "and still there after a restart" 'text="gate 4417"' "$(texts)"
 tap "gate 4417"; tap Keep; shot 46-keep-menu
 has "without Keep it offers to get it" "Get Google Keep" "$(texts)"

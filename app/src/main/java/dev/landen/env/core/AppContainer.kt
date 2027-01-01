@@ -171,6 +171,8 @@ class AppContainer(context: Context) {
 
     /** The database, opened (and migrated) off the main thread. Throws [dev.landen.env.data.DbUnavailable] if it can't open. */
     suspend fun database(): EnvDatabase = dbHolder.get()
+    val phoneEar: dev.landen.env.voice.PhoneEar by lazy { dev.landen.env.voice.PhoneEar(appContext) }
+    val micWay: dev.landen.env.voice.MicWay by lazy { dev.landen.env.voice.MicWay(appContext) }
     val speechLog: dev.landen.env.voice.SpeechLog by lazy { dev.landen.env.voice.SpeechLog(appContext) }
     val extractor: NotificationExtractor by lazy { 
         val launcher = appContext.getSystemService(android.content.pm.LauncherApps::class.java)

@@ -95,7 +95,8 @@ has "and one next to it" "Rover meeting, 1:30" "$week"
 has "all-day things on top" 'text="Finals week"' "$week"
 S input swipe $((W / 2)) $((H * 45 / 100)) $((W / 2)) $((H * 75 / 100)) 400; sleep 2; shot 81-week-morning
 has "scrolled up, a repeating class" "Lecture, 9:00" "$(texts)"
-S input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 40 / 100)) 300; sleep 1; S input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 45 / 100)) 300; sleep 2; shot 82-week-evening
+# Slow, and only once: a swipe that starts at the end of the day goes to the next room.
+S input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 40 / 100)) 900; sleep 2; shot 82-week-evening
 tap "Next week"; has "the arrow goes to next week" "Dec 20 – 26" "$(texts)"
 tap "Go to today"; has "and Today comes back" "Dec 13 – 19" "$(texts)"
 tap Month; shot 83-month
@@ -110,10 +111,11 @@ has "today by itself" "Tue, Dec 15" "$(texts)"
 tap List; shot 87-list
 has "the list of what's coming" "Next 7 days" "$(texts)"
 tap Month
-S am force-stop $P; to_plans; tap Calendar; sleep 1
+S am force-stop $P; home; sleep 4; to_plans; tap Calendar; sleep 1
 has "it remembers which one you like" "December 2026" "$(texts)"
-S input swipe $((W * 85 / 100)) $((H / 2)) $((W * 20 / 100)) $((H / 2)) 250; sleep 4
-has "a swipe still goes Home" "Search apps" "$(texts)"
+S input swipe $((W * 85 / 100)) $((H / 2)) $((W * 20 / 100)) $((H / 2)) 250; sleep 4; page=$(texts)
+case "$page" in *"Search apps"*) ;; *) say "   the first swipe got lost"; sleep 3; S input swipe $((W * 85 / 100)) $((H / 2)) $((W * 20 / 100)) $((H / 2)) 250; sleep 4; page=$(texts) ;; esac
+has "a swipe still goes Home" "Search apps" "$page"
 S pm revoke $P android.permission.READ_CALENDAR; to_plans; tap Calendar; shot 88-off
 has "without access it says so" "Calendar is off" "$(texts)"
 

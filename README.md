@@ -100,9 +100,9 @@ If Home is broken or crashing:
   with a photo of its own or plain black for any of them. Each picture is shaded as much as its light parts
   need, so text stays readable.
 - **Immich:** connect an album on your own Immich server (1.135 or newer) and tap the photos that
-  may show, separately for Home and for the lock screen. The album stays in step, but a new photo only shows once you
-  pick it. Picked photos are copied to the phone, so they show without a connection too. The lock screen's next one
-  goes up just after the screen turns off (15 minutes, an hour or a day apart, or every time); the wallpaper behind Samsung's own
+  may show, separately for Home and for the lock screen. It reads the album when you choose it and when you
+  tap **Sync now**, never by itself, and a new photo only shows once you pick it. Picked photos are copied to the phone, so they show without a connection too. The lock screen's next one
+  is cut to the screen ahead of time and goes up as the screen turns off (15 minutes, an hour or a day apart, or every time); the wallpaper behind Samsung's own
   home screen is never touched. The API key only needs `album.read`, `asset.read`, `asset.view` and
   `asset.download`. It's encrypted with a key in the phone's secure hardware, left out of backups, only sent to the
   address you typed, and never over plain http outside your own network or Tailscale.
@@ -136,8 +136,10 @@ If Home is broken or crashing:
   Chop the phone twice for commands: "add milk to my list", "set a timer for 5 minutes", "make a note:
   the gate code is 4417", "call mom", "text Sam I'm on my way". To-dos, notes and timers happen right
   away, calls and texts wait for your tap.
-- **Feedback:** say or type what to change, with up to 6 pictures a note. When the phone's speech recognizer ends with
-  nothing, the words it showed so far are kept. Without a key it opens a filled-in issue page
+- **Feedback:** say or type what to change, with up to 6 pictures a note. The mic asks the recognizer
+  behind Android's voice box first (usually Google's, which may send the audio to Google), then the on-phone one, and opens
+  the voice box itself when neither hears you. Words it showed along the way are kept. A note goes away once the GitHub
+  issue it's in is closed as done. Without a key it opens a filled-in issue page
   on GitHub, which can't take pictures from an app. With a GitHub key of yours (Settings → Accounts and AI → GitHub, only
   Contents and Issues on this repo) it makes the issue itself after asking you, and puts the pictures on a branch of
   their own, `feedback-pictures`. This repo is public, so those pictures are too.
@@ -146,7 +148,8 @@ If Home is broken or crashing:
   Claude (or copy it). Both read everything again at the tap, so it's never old. It's made of counts, switches and times,
   so no messages, names of people, chats or apps, notes, to-dos, events, places, accounts or addresses. Nothing is sent by
   itself. `StatusReportTest` puts something private in every store and checks that none of it comes out. This repo is
-  public: never put a real report in it.
+  public: never put a real report in it. **A new feature also adds its state there,** in the same change: whether it's on
+  and working, when it last did its thing and why it didn't, in words anyone understands, with a line in `StatusReportTest`.
 - **When something breaks:** three crashes in two minutes turn on safe mode (plain Home). A database
   that can't open is reset and Home says so. The problem log holds error types, never your messages.
 

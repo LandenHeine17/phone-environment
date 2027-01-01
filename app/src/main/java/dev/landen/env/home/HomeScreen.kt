@@ -62,6 +62,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.graphics.ImageBitmap
 import dev.landen.env.core.ui.WhileVisible
+import dev.landen.env.core.ui.rememberZone
 import dev.landen.env.core.ui.rememberHaptics
 import dev.landen.env.looks.HomeBackdrop
 import dev.landen.env.looks.ModeLook
@@ -366,7 +367,7 @@ private fun Clock(beside: @Composable () -> Unit) {
     val context = LocalContext.current
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     // Starts over each time Home shows again: a wait set before the phone slept runs late.
-    WhileVisible {
+    WhileVisible(rememberZone()) {
         while (true) {
             now = LocalDateTime.now()
             val nextMinute = now.truncatedTo(ChronoUnit.MINUTES).plusMinutes(1)

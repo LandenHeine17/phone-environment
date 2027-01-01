@@ -14,6 +14,8 @@ import dev.landen.env.modes.StarterModes
 import dev.landen.env.notifications.model.LearnAction
 import dev.landen.env.notifications.model.LearnScope
 import dev.landen.env.notifications.model.LearnedRule
+import dev.landen.env.voice.SpeechEnd
+import dev.landen.env.voice.SpeechLog
 
 /**
  * How Share status says things. Every line is made here from counts, switches and fixed lists, never by
@@ -197,6 +199,16 @@ internal object StatusWords {
         }
         "$what, $where"
     }.entries.sortedByDescending { it.value.size }.map { "${it.value.size} × ${it.key}" }
+
+    // --- Listening ---
+
+    /** "heard 3, nothing heard 1, last 2 h ago: nothing heard (error 7), on-phone recognizer" */
+    fun speech(e: SpeechLog.Entry?, now: Long): String {
+        if (e == null) return "not since this was counted"
+        val error = when (e.last.error) { 0 -> ""; SpeechEnd.NO_ANSWER -> " (it never answered)"; else -> " (error ${e.last.error})" }
+        return e.counts.filter { it.value > 0 }.map { "${it.key.words} ${times(it.value)}" }.joinToString(", ") +
+            ", last ${ago(e.at, now)}: ${e.last.how.words}$error, ${if (e.last.onDevice) "on-phone" else "regular"} recognizer"
+    }
 
     // --- Use ---
 

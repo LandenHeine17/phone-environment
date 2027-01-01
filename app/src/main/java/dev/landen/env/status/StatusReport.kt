@@ -12,6 +12,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import android.speech.SpeechRecognizer
 import dev.landen.env.BuildConfig
 import dev.landen.env.alarms.AlarmHealth
 import dev.landen.env.core.AppContainer
@@ -34,6 +35,7 @@ import dev.landen.env.status.StatusWords.onOff
 import dev.landen.env.status.StatusWords.span
 import dev.landen.env.status.StatusWords.times
 import dev.landen.env.status.StatusWords.yesNo
+import dev.landen.env.voice.VoiceInput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
@@ -86,6 +88,7 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
         part(out, "Dark and modes") { look() }
         part(out, "Wallpaper") { wallpaper() }
         part(out, "Switches") { switches() }
+        part(out, "Listening") { listening() }
         part(out, "Suggestions in 30 days") { StatusWords.suggestions(c.database().ideas().countsSince(now() - 30 * DAY)) }
         part(out, "Taught") { taught() }
         part(out, "Used since ${ago(c.uses.since, now())} (build ${c.uses.sinceBuild})") { StatusWords.used(c.uses::get, now()) }
@@ -274,6 +277,16 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
             "faster animations: ${onOff(c.systemLook.fastAnimations.value)}",
             "weather: " + when { s.weatherLat != null -> "a city you typed"; c.weather.hasLocationPermission() -> "where you are"; else -> "not set up" },
         )
+    }
+
+    private fun listening(): List<String> {
+        val onPhone = runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(context) }.getOrDefault(false)
+        val regular = runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
+        val whose = runCatching { Settings.Secure.getString(context.contentResolver, "voice_recognition_service") }.getOrNull().orEmpty()
+        val maker = when { "google" in whose -> " (Google's)"; "samsung" in whose || "com.sec" in whose -> " (Samsung's)"; else -> "" }
+        return listOf("recognizers: on the phone ${yesNo(onPhone)}, regular ${yesNo(regular)}$maker") +
+            listOf("feedback notes" to VoiceInput.Kind.Dictation, "commands" to VoiceInput.Kind.Command, "app launcher" to VoiceInput.Kind.AppName)
+                .map { (what, kind) -> "$what: " + StatusWords.speech(c.speechLog.get(kind), now()) }
     }
 
     private fun taught(): List<String> {

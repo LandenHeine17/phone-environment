@@ -43,6 +43,7 @@ import dev.landen.env.core.ui.Notice
 import dev.landen.env.core.ui.SectionLabel
 import dev.landen.env.core.ui.Tone
 import dev.landen.env.core.ui.rememberHaptics
+import dev.landen.env.core.ui.rememberZone
 import dev.landen.env.data.CalendarIdeaEntity
 import dev.landen.env.feed.MessageBar
 import dev.landen.env.ideas.CardFacts
@@ -75,6 +76,7 @@ fun ReviewScreen(container: AppContainer, onOpenLearned: () -> Unit, onBack: () 
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     val is24h = remember { DateFormat.is24HourFormat(context) }
+    val zone = rememberZone()
     val waiting by remember { container.ideas.observeReview().catch { emit(emptyList()) } }.collectAsStateWithLifecycle(emptyList())
     val skipped by remember { container.ideas.observeSkipped().catch { emit(emptyList()) } }.collectAsStateWithLifecycle(emptyList())
     val checking by remember { container.ideas.observeCheckingCount().catch { emit(0) } }.collectAsStateWithLifecycle(0)
@@ -153,7 +155,7 @@ fun ReviewScreen(container: AppContainer, onOpenLearned: () -> Unit, onBack: () 
                 items(ordered, key = { it.id }) { idea ->
                     ReviewCard(
                         idea = idea,
-                        whenLine = ReviewText.line(idea, now, is24h = is24h, terms = container.ideaSettings().terms),
+                        whenLine = ReviewText.line(idea, now, zone, is24h = is24h, terms = container.ideaSettings().terms),
                         load = { withContext(Dispatchers.IO) { runCatching { loadChat(container, idea) }.getOrNull() } },
                         actions = CardActions(
                             onTodo = { run("Added to To-do") { container.ideas.taskInstead(idea.id) } },
@@ -186,7 +188,7 @@ fun ReviewScreen(container: AppContainer, onOpenLearned: () -> Unit, onBack: () 
                     }
                     if (showSkipped) {
                         items(skipped, key = { "s-${it.id}" }) { idea ->
-                            SkippedRow(idea, now, is24h) { run("Moved to Review") { container.ideas.backToReview(idea.id) } }
+                            SkippedRow(idea, now, zone, is24h) { run("Moved to Review") { container.ideas.backToReview(idea.id) } }
                         }
                     }
                 }
@@ -282,14 +284,14 @@ private fun Small(text: String) = Text(
 )
 
 @Composable
-private fun SkippedRow(idea: CalendarIdeaEntity, now: Long, is24h: Boolean, onAsk: () -> Unit) {
+private fun SkippedRow(idea: CalendarIdeaEntity, now: Long, zone: ZoneId, is24h: Boolean, onAsk: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(idea.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val w = ReviewText.whenText(idea.startAt, idea.hasTime, now, is24h = is24h)
+            val w = ReviewText.whenText(idea.startAt, idea.hasTime, now, zone, is24h)
             Text(listOfNotNull(w, idea.chatName ?: idea.sender, idea.reason).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))

@@ -295,4 +295,38 @@ class ReviewAnswersTest {
         assertEquals(LocalDateTime.of(2027, 1, 9, 23, 59), at(dayOnly.startAt))
         assertEquals(null, dayOnly.endAt)
     }
+
+    @Test
+    fun thePhonesOwnNotificationsNeverAsk() {
+        runBlocking {
+            val at = LocalDateTime.of(2026, 12, 27, 22, 40).atZone(ZoneId.of("America/Denver")).toInstant().toEpochMilli()
+            fun from(pkg: String, text: String, phone: Boolean? = null) = IdeaInput(
+                packageName = pkg, appLabel = "x", section = Section.Updates, sender = "Reminder", title = "Reminder", text = text, postTime = at, isConversation = false, threadKey = "$pkg|$text",
+            ).let { if (phone == null) it else it.copy(fromPhone = phone) }
+            assertEquals(null, ideas.consider(from("android", "You're now in Mountain Standard Time (GMT-07:00)"), now = at))
+            assertEquals(null, ideas.consider(from("com.android.settings", "Please submit the form by Friday at 5pm"), now = at))
+            assertEquals("a part without an icon", null, ideas.consider(from("com.maker.part", "Please submit the form by Friday at 5pm", phone = true), now = at))
+            assertTrue("an app does", ideas.consider(from("com.some.app", "Please submit the form by Friday at 5pm"), now = at) != null)
+        }
+    }
+
+    /** What earlier builds left in Review. */
+    @Test
+    fun cardsFromThePhoneAndFromShopsArePutAwayAfterTheUpdate() {
+        runBlocking {
+            val at = System.currentTimeMillis()
+            val input = dinner(ZoneId.of(CalendarRules.ZONE))
+            val real = ideas.consider(input, now = input.postTime)!!
+            fun old(n: Int, pkg: String, label: String, title: String) =
+                real.copy(id = 0, title = title, sourcePackage = pkg, sourceLabel = label, sort = null, place = null, feedItemId = null, dedupeKey = "old$n", createdAt = at)
+            val zone = db.ideas().insert(old(1, "android", "Android System", "Plans"))
+            val ad = db.ideas().insert(old(2, "com.maverik.app", "Maverik", "Grab a fresh pizza for dinner"))
+            val asked = db.ideas().insert(old(3, "android", "Android System", "Plans again").copy(reason = "You asked to see it"))
+            ideas.readAgain(now = at)
+            assertEquals(IdeaStatus.SKIPPED, db.ideas().get(zone)!!.status)
+            assertEquals(IdeaStatus.SKIPPED, db.ideas().get(ad)!!.status)
+            assertEquals("one you brought back stays", IdeaStatus.REVIEW, db.ideas().get(asked)!!.status)
+            assertEquals(IdeaStatus.REVIEW, db.ideas().get(real.id)!!.status)
+        }
+    }
 }

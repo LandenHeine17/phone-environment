@@ -9,6 +9,9 @@ hasnt() { if echo "$3" | grep -qi -- "$2"; then bad "$1 ('$2' is there)"; else o
 db() { S "sqlite3 $D/databases/*.db \"$1\""; }
 chat() { S "am start-foreground-service -n $CHATS/dev.landen.pretend.Pretend --es do chat --es title '$1' --ez group $2 --esa lines '$3'" > /dev/null; sleep 3; }
 status() { S am start -n $P/.settings.SettingsActivity --es $P.SETTINGS_PAGE Main > /dev/null; sleep 3; tap "Share status"; sleep 4; }
+# What was copied, as another app gets it when you paste.
+pasted() { S rm -f /data/data/$KEEP/files/got.txt; S am start -S -n $KEEP/standin.Notes --ez clip true > /dev/null; sleep 3; S cat /data/data/$KEEP/files/got.txt; }
+made() { echo "$1" | grep -oE "made .* UTC"; }
 # The report as the page shows it.
 shown() { texts | python3 -c '
 import html, re, sys
@@ -24,6 +27,7 @@ adb install -g "$(dirname "$NEW")/pretend/chats.apk" > /dev/null || bad "the pre
 adb install -r stand-in.apk > /dev/null 2>&1 || bad "the stand-in didn't install"
 S pm revoke $P android.permission.WRITE_SECURE_SETTINGS
 S pm revoke $P android.permission.RECORD_AUDIO
+S pm revoke $P android.permission.ACCESS_FINE_LOCATION
 
 say "--- something private everywhere"
 home
@@ -65,19 +69,32 @@ S am start -a android.settings.SETTINGS > /dev/null; sleep 3; S input keyevent K
 status; text=$(shown)
 has "coming back it's read again" "laptop command (WRITE_SECURE_SETTINGS) went through: yes" "$text"
 
-say "--- sharing"
-tap Share; sleep 2; shot 72-share-sheet
+say "--- sharing, from a page that was left open"
+S pm grant $P android.permission.RECORD_AUDIO; clock 123007152026.00 # while the page is open
+tap Share; sleep 4; shot 72-share-sheet
 S input swipe $((W / 2)) $((H * 60 / 100)) $((W / 2)) $((H * 15 / 100)) 300; sleep 2; shot 72-share-sheet-up
 page=$(texts)
 for _ in 1 2 3; do [ -n "$(at "Stand-in" "$page")" ] && break; S input swipe $((W / 2)) $((H * 85 / 100)) $((W / 2)) $((H * 45 / 100)) 400; sleep 2; page="$page$(texts)"; [ -n "$(at "Stand-in")" ] && { page="$(texts)"; break; }; done
 hasnt "Phone Env itself isn't offered" 'text="Phone Env"' "$page"
 xy=$(at "Stand-in" "$page"); [ -n "$xy" ] && S input tap $xy || bad "the stand-in isn't in the share sheet"; sleep 3; shot 73-shared
 got=$(S cat /data/data/$KEEP/files/got.txt)
-check "what arrives is what was shown" "$text" "$got"
+has "the page was from before" "made Dec 30 2026, 14:0" "$text"
+has "what arrives was made at the tap" "made Dec 30 2026, 14:1" "$got"
+has "and has what changed meanwhile" "record audio" "$(echo "$got" | grep -- "- allowed:")"
 hasnt "and nothing private arrived" zebra "$got"
 S input keyevent KEYCODE_BACK; sleep 1; home
-status; tap Copy; sleep 1; shot 74-copied
-has "sharing is counted too" "Share status: once" "$(shown)"
+
+say "--- copying, from a page that was left open"
+status; text=$(shown); has "sharing is counted too" "Share status: once" "$text"
+S pm grant $P android.permission.ACCESS_FINE_LOCATION; clock 123007352026.00
+before=$(shown); check "the page is from before" "$(made "$text")" "$(made "$before")"
+tap Copy; sleep 3; shot 74-copied; text=$(shown); got=$(pasted)
+has "what's copied was made at the tap" "made Dec 30 2026, 14:3" "$got"
+has "and has what changed meanwhile" "access fine location" "$(echo "$got" | grep -- "- allowed:")"
+has "copying is counted too" "Share status: 2 times" "$got"
+check "the page shows exactly what was copied" "$got" "$text"
+hasnt "and nothing private was copied" zebra "$got"
+S input keyevent KEYCODE_BACK; home
 
 say "--- an error says where it was"
 S am force-stop $P; S "echo garbagegarbagegarbage > $D/databases/\$(ls $D/databases | grep -m1 'db\$'); rm -f $D/databases/*-wal $D/databases/*-shm"

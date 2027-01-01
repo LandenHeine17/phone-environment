@@ -1,6 +1,7 @@
 package dev.landen.env.tasks
 
 import dev.landen.env.data.TodoEntity
+import dev.landen.env.ideas.IdeaTime
 import dev.landen.env.todo.TodoRepository
 import java.time.Instant
 import java.time.LocalDate
@@ -76,7 +77,7 @@ object TasksMerge {
 
     /** Google's copy onto the phone's row. Keeps the time of day when the date didn't change. */
     fun apply(local: TodoEntity, r: RemoteTask, zone: ZoneId): TodoEntity {
-        val localDate = local.dueAt?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+        val localDate = local.dueAt?.let { IdeaTime.day(it, local.hasTime, zone) }
         val (dueAt, hasTime) = when {
             r.due == null -> null to false
             r.due == localDate -> local.dueAt to local.hasTime
@@ -117,7 +118,7 @@ object TasksMerge {
         return TaskBody(
             title = t.title,
             notes = if (at != null && t.hasTime) "Due at ${TIME.format(at)} (from Phone Env)" else null,
-            due = at?.toLocalDate()?.let { "${it}T00:00:00.000Z" },
+            due = t.dueAt?.let { "${IdeaTime.day(it, t.hasTime, zone)}T00:00:00.000Z" },
             completed = t.status == TodoRepository.STATUS_DONE,
         )
     }

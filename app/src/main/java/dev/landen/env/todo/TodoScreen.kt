@@ -73,11 +73,12 @@ import dev.landen.env.core.ui.Notice
 import dev.landen.env.core.ui.RowShape
 import dev.landen.env.core.ui.Tone
 import dev.landen.env.core.ui.rememberHaptics
+import dev.landen.env.core.ui.rememberZone
+import dev.landen.env.ideas.IdeaTime
 import dev.landen.env.core.ui.overPicture
 import dev.landen.env.data.TodoEntity
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.ZoneOffset
 
 private val Overdue = Color(0xFFFF8A80)
@@ -104,7 +105,7 @@ fun TodoScreen(
     val context = LocalContext.current
     val haptics = rememberHaptics()
     val is24h = remember { DateFormat.is24HourFormat(context) }
-    val zone = remember { ZoneId.systemDefault() }
+    val zone = rememberZone()
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     var menuOpen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -217,7 +218,7 @@ fun TodoScreen(
     }
     dateFor?.let { t ->
         DueDatePicker(
-            initial = t.dueAt?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() },
+            initial = t.dueAt?.let { IdeaTime.day(it, t.hasTime, zone) },
             onPick = { d -> viewModel.setDate(t, d); dateFor = null },
             onDismiss = { dateFor = null },
         )

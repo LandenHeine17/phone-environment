@@ -110,7 +110,8 @@ If Home is broken or crashing:
   rest. Move things around, make folders, add widgets.
 - **Feed:** your notifications, one row per conversation, sorted into People, School, Clubs & work,
   Updates and Noise. Reply, use the app's own buttons, or open it. Hold a card to hide ones like
-  it, or make them persistent, quiet or important. Ads stay out. Sign-in codes show for
+  it, or make them persistent, quiet or important. Ads stay out, and so does
+  what shops and gas stations push unless it's about an order or a payment. Sign-in codes show for
   60 seconds and are never saved. Banks, authenticators and password managers are never read.
   With Gmail connected, unread mail from your inbox's main tab comes in the same way, one card a conversation, and
   leaves once you've read it anywhere. Gmail's own notification about the same mail shares its card.
@@ -129,21 +130,23 @@ If Home is broken or crashing:
   answers: To-do, Calendar (through the phone's own calendar sync) or No. A No quiets that kind of message from that
   chat. Hold a card to say it in your own words ("don't suggest stuff like this", "only if they ask me", "no practices
   from anyone", "nothing before 9am"); it reads back what it understood before you save, and Settings → Feed → What I've learned can
-  forget it. An optional on-phone model (Gemma 3 1B) looks at each card before you do and throws out some that
+  forget it. Notifications from Android or Samsung themselves are never read for this. An optional on-phone model (Gemma 3 1B) looks at each card before you do and throws out some that
   aren't worth asking.
 - **Voice:** twist your wrist twice (or double-press the side key) and say an app's name to open it.
   Chop the phone twice for commands: "add milk to my list", "set a timer for 5 minutes", "make a note:
   the gate code is 4417", "call mom", "text Sam I'm on my way". To-dos, notes and timers happen right
   away, calls and texts wait for your tap.
-- **Feedback:** say or type what to change, with up to 6 pictures a note. Without a key it opens a filled-in issue page
+- **Feedback:** say or type what to change, with up to 6 pictures a note. When the phone's speech recognizer ends with
+  nothing, the words it showed so far are kept. Without a key it opens a filled-in issue page
   on GitHub, which can't take pictures from an app. With a GitHub key of yours (Settings → Accounts and AI → GitHub, only
   Contents and Issues on this repo) it makes the issue itself after asking you, and puts the pictures on a branch of
   their own, `feedback-pictures`. This repo is public, so those pictures are too.
 - **Share status:** Settings → Share status shows how Phone Env is set up and doing on this phone: the build, permissions,
   connections, alarms, which parts get used, how suggestions were answered, error types. You read it, then share it with
-  Claude (or copy it). It's made of counts, switches and times, so no messages, names of people, chats or apps, notes,
-  to-dos, events, places, accounts or addresses. Nothing is sent by itself. `StatusReportTest` puts something private in
-  every store and checks that none of it comes out. This repo is public: never put a real report in it.
+  Claude (or copy it). Both read everything again at the tap, so it's never old. It's made of counts, switches and times,
+  so no messages, names of people, chats or apps, notes, to-dos, events, places, accounts or addresses. Nothing is sent by
+  itself. `StatusReportTest` puts something private in every store and checks that none of it comes out. This repo is
+  public: never put a real report in it.
 - **When something breaks:** three crashes in two minutes turn on safe mode (plain Home). A database
   that can't open is reset and Home says so. The problem log holds error types, never your messages.
 

@@ -31,15 +31,16 @@ object MailCards {
             key = key(m.id),
             postTime = m.time.takeIf { it > 0 } ?: now,
             groupKey = m.thread,
-            category = "email",
+            // The mail is only kept in part here, and what gives an ad away is often at its end.
+            category = if (Promo.isAdMail(m.subject, m.body.ifBlank { m.snippet })) Promo.CATEGORY else "email",
             title = m.from,
             text = m.subject,
             bigText = "${m.subject}\n$text".trim(),
         )
     }
 
-    /** Google already keeps promotions out of the inbox's main tab, so only a subject that shouts counts, not a word somewhere in the mail. */
-    fun isAd(c: Captured) = Promo.looksLikeAd(c.text.orEmpty())
+    /** Google already keeps most promotions out of the inbox's main tab. The rest was spotted when the whole mail was there. */
+    fun isAd(c: Captured) = c.category == Promo.CATEGORY || Promo.looksLikeAd(c.text.orEmpty())
 
     /** The same email, once from Gmail's notification and once from the inbox. */
     fun same(senderA: String?, subjectA: String, timeA: Long, senderB: String?, subjectB: String, timeB: Long): Boolean =

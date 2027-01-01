@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,6 +34,7 @@ import dev.landen.env.core.ui.SectionLabel
 import dev.landen.env.core.ui.Tone
 import dev.landen.env.core.ui.WhileVisible
 import dev.landen.env.core.ui.rememberHaptics
+import dev.landen.env.core.ui.rememberZone
 import dev.landen.env.data.FeedMessageEntity
 import dev.landen.env.gmail.GmailState
 import dev.landen.env.notifications.CodeStore
@@ -188,6 +190,8 @@ fun FeedContent(state: FeedUiState, messages: List<FeedMessageEntity>, gmail: Gm
             }
         },
     ) {
+        // The times on the cards, after you travel.
+        key(rememberZone()) {
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 32.dp),
@@ -265,6 +269,7 @@ fun FeedContent(state: FeedUiState, messages: List<FeedMessageEntity>, gmail: Gm
                     }
                 }
             }
+        }
         }
     }
 

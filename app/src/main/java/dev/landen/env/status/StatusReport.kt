@@ -2,7 +2,6 @@ package dev.landen.env.status
 
 import android.app.ActivityManager
 import android.app.AlarmManager
-import android.app.ApplicationExitInfo
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.app.UiModeManager
@@ -293,26 +292,10 @@ class StatusReport(private val context: Context, private val c: AppContainer, pr
 
     private fun problems(): List<String> {
         val am = context.getSystemService(ActivityManager::class.java)
-        val ends = runCatching { am.getHistoricalProcessExitReasons(context.packageName, 0, 40) }.getOrDefault(emptyList())
-            .filter { now() - it.timestamp < 14 * DAY }
-            .groupBy { e -> ended(e.reason)?.let { it + process(e.processName) } }
-            .mapNotNull { (what, l) -> what?.let { "$it ${times(l.size)}, last ${ago(l.maxOf { e -> e.timestamp }, now())}" } }
-        return listOf("ended by Android in 14 days: ${list(ends)}", "database was reset: ${yesNo(c.dbHolder.wasReset.value)}") +
+        val ends = runCatching { am.getHistoricalProcessExitReasons(context.packageName, 0, 0) }.getOrDefault(emptyList())
+            .map { e -> StatusWords.End(e.processName, e.reason, e.importance, e.timestamp, overLimit = e.description?.contains("MemoryLimiter") == true) }
+        return StatusWords.ends(ends, now()) + "database was reset: ${yesNo(c.dbHolder.wasReset.value)}" +
             StatusWords.problems(c.problems.entries.value, now()).ifEmpty { listOf("no errors noted") }
-    }
-
-    private fun process(name: String?) = when (name?.substringAfter(':', "")) { "alarm" -> " (alarms)"; "extract" -> " (AI)"; else -> "" }
-
-    /** Null for the ordinary ways a process ends (an update, a permission change, Android tidying up). */
-    private fun ended(reason: Int): String? = when (reason) {
-        ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE -> "crashed"
-        ApplicationExitInfo.REASON_ANR -> "froze"
-        ApplicationExitInfo.REASON_LOW_MEMORY -> "out of memory"
-        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "used too much"
-        ApplicationExitInfo.REASON_USER_REQUESTED -> "stopped by hand"
-        ApplicationExitInfo.REASON_FREEZER -> "stopped while frozen"
-        ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "couldn't start"
-        else -> null
     }
 
     private fun utc(at: Long) = DateTimeFormatter.ofPattern("MMM d yyyy, HH:mm 'UTC'", Locale.US).format(Instant.ofEpochMilli(at).atOffset(ZoneOffset.UTC))
